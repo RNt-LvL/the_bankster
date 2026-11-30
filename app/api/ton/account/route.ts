@@ -74,7 +74,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       address,
       balanceNano: String(balanceData.result),
-      priceUsd,
+      priceUsd: pricesResponse?.ton ?? null,
+      usdtBalance,
+      usdtPriceUsd: pricesResponse?.usdt ?? null,
       transactions,
       fetchedAt: new Date().toISOString()
     }, {
