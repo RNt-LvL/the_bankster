@@ -129,7 +129,7 @@ export default function Home() {
         <div className="tabs"><button className="tab-active">Balances</button><button onClick={() => setActive("Activity")}>History</button></div>
 
         <section className="total-card">
-          <div><p className="overline">TOTAL ASSETS</p><div className="total-value">{tonBalance ?? "—"} <small>TON</small></div>{tonValueUsd !== null && <p className="usd-estimate">≈ {formatUsd(tonValueUsd)} estimated value</p>}<p className="muted">{tonLoading ? "Loading verified on-chain balance…" : tonError || (address ? "Read-only data from TON mainnet." : "Connect a wallet to load your on-chain balance.")}</p></div>
+          <div><p className="overline">{mode === "personal" ? "TOTAL WALLET ASSETS" : "CONNECTED WALLET BALANCE · DEMO"}</p><div className="total-value">{tonBalance ?? "—"} <small>TON</small></div>{tonValueUsd !== null && <p className="usd-estimate">≈ {formatUsd(tonValueUsd)} estimated value</p>}<p className="muted">{mode === "business" ? "Demo only — this is the connected wallet, not a company treasury." : tonLoading ? "Loading verified on-chain balance…" : tonError || (address ? "Read-only data from TON mainnet." : "Connect a wallet to load your on-chain balance.")}</p></div>
           <div className="quick-actions">
             <button disabled title="Not available in demo">↗ <span>Withdraw</span></button>
             <button disabled title="Not available in demo">＋ <span>Top up</span></button>
@@ -140,14 +140,14 @@ export default function Home() {
 
         <div className="content-grid">
           <section className="data-card asset-card">
-            <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? "My assets" : "Business assets"}</h2></div><span className="count">{tonAccount ? "1 ASSET" : "0 ASSETS"}</span></div>
+            <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? "My assets" : "Connected wallet"}</h2></div><span className="count">{tonAccount ? "1 ASSET" : "0 ASSETS"}</span></div>
             <div className="asset-filters"><span className="filter-active">All</span><span>Stablecoins</span><span>Crypto</span><span className="filter-note">Verified data only</span></div>
             <div className="table-head"><span>ASSET</span><span>BALANCE</span><span>PRICE</span><span>ALLOCATION</span></div>
             {tonAccount ? <div className="asset-live-row"><span><b>Toncoin</b><small>TON · TON mainnet</small></span><b>{tonBalance} TON</b><small>{tonAccount.priceUsd !== null ? `${formatUsd(tonAccount.priceUsd)} / TON` : "Market price unavailable"}</small><small>{tonValueUsd !== null ? `${formatUsd(tonValueUsd)} estimated value` : "USD value unavailable"}</small></div> : <div className="empty-assets"><span className="empty-mark">◇</span><b>{tonLoading ? "Loading wallet data" : "No verified assets to display"}</b><small>{tonError || "Connect a wallet to load supported assets."}</small></div>}
           </section>
 
           <section className="data-card transactions-card">
-            <div className="card-heading"><div><span className="card-icon">↔</span><h2>{mode === "personal" ? "Transactions" : "Business activity"}</h2></div><span className="arrow">›</span></div>
+            <div className="card-heading"><div><span className="card-icon">↔</span><h2>{mode === "personal" ? "Transactions" : "Wallet activity"}</h2></div><span className="arrow">›</span></div>
             <div className="transaction-head"><span>TYPE</span><span>AMOUNT</span><span>DATE</span></div>
             {tonAccount?.transactions.length ? <div className="live-transactions">{tonAccount.transactions.map((tx, index) => <div className="live-transaction" key={tx.hash ?? index}><span><b>{tx.outgoing.length ? "Outgoing" : "Incoming"}</b><small>{formatTransactionDate(tx.timestamp)}</small></span><span>{tx.outgoing.length ? `−${(Number(tx.outgoing.reduce((sum, item) => sum + BigInt(item.nano || "0"), 0n)) / 1_000_000_000).toLocaleString("en-US", { maximumFractionDigits: 4 })} TON` : `+${(Number(BigInt(tx.incomingNano || "0")) / 1_000_000_000).toLocaleString("en-US", { maximumFractionDigits: 4 })} TON`}</span><a href={tx.hash ? `https://tonviewer.com/transaction/${tx.hash}` : undefined} target="_blank" rel="noreferrer">{tx.hash ? "View ↗" : "—"}</a></div>)}</div> : <div className="empty-transactions"><span className="empty-mark">⌁</span><b>{tonLoading ? "Loading activity" : "No verified transactions"}</b><small>{tonError || (address ? "No recent transactions returned by TON." : "Connect a wallet to view on-chain activity.")}</small></div>}
           </section>
