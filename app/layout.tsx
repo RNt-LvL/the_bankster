@@ -3,8 +3,8 @@ import "./globals.css";
 import { WalletProvider } from "./providers";
 
 export const metadata: Metadata = {
-  title: "the bankster",
-  description: "A TON wallet experience inside Telegram"
+  title: "THE BANKSTER — Digital Finance",
+  description: "A digital asset dashboard for individuals and businesses."
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
