@@ -44,9 +44,16 @@ export async function GET(request: NextRequest) {
     }
 
     const [balanceData, transactionsData] = await Promise.all([balanceResponse.json(), transactionsResponse.json()]);
-    const jettonWallet = Array.isArray(jettonResponse?.jetton_wallets) ? jettonResponse.jetton_wallets[0] : null;
-    const usdtBalance = jettonWallet && jettonWallet.jetton === "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs" && /^\d+$/.test(String(jettonWallet.balance))
-      ? String(jettonWallet.balance) : "0";
+    const jettonWallets = jettonResponse?.jetton_wallets;
+    const jettonWallet = Array.isArray(jettonWallets) ? jettonWallets[0] : null;
+    // Keep provider errors and unexpected response shapes distinct from a verified zero balance.
+    const usdtBalance = Array.isArray(jettonWallets)
+      ? jettonWallets.length === 0
+        ? "0"
+        : jettonWallet?.jetton === "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs" && /^\\d+$/.test(String(jettonWallet.balance))
+          ? String(jettonWallet.balance)
+          : null
+      : null;
 
     if (!balanceData.ok || !transactionsData.ok || typeof balanceData.result !== "string" && typeof balanceData.result !== "number") {
       return NextResponse.json({ error: "TON data could not be verified." }, { status: 502 });
