@@ -11,7 +11,7 @@ type TonTransaction = {
   incomingFrom: string | null;
   outgoing: Array<{ nano: string; destination: string | null }>;
 };
-type TonAccount = { balanceNano: string; priceUsd: number | null; usdtBalance: string; usdtPriceUsd: number | null; transactions: TonTransaction[]; fetchedAt: string };
+type TonAccount = { balanceNano: string; priceUsd: number | null; usdtBalance: string | null; usdtPriceUsd: number | null; transactions: TonTransaction[]; fetchedAt: string };
 
 export default function Home() {
   const address = useTonAddress();
@@ -61,7 +61,8 @@ export default function Home() {
   const tonValueUsd = tonAmount !== null && tonAccount?.priceUsd !== null && tonAccount?.priceUsd !== undefined
     ? tonAmount * tonAccount.priceUsd
     : null;
-  const usdtAmount = tonAccount ? Number(BigInt(tonAccount.usdtBalance || "0")) / 1_000_000 : null;
+  const usdtAmount = tonAccount?.usdtBalance !== null && tonAccount?.usdtBalance !== undefined
+    ? Number(BigInt(tonAccount.usdtBalance)) / 1_000_000 : null;
   const usdtValueUsd = usdtAmount !== null && tonAccount?.usdtPriceUsd !== null && tonAccount?.usdtPriceUsd !== undefined
     ? usdtAmount * tonAccount.usdtPriceUsd : null;
   const totalValueUsd = tonValueUsd !== null || usdtValueUsd !== null
@@ -157,7 +158,7 @@ export default function Home() {
             <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? "My assets" : "Connected wallet"}</h2></div><span className="count">{tonAccount ? (usdtAmount !== null && usdtAmount > 0 ? "2 ASSETS" : "1 ASSET") : "0 ASSETS"}</span></div>
             <div className="asset-filters"><span className="filter-active">All</span><span>Stablecoins</span><span>Crypto</span><span className="filter-note">Verified data only</span></div>
             <div className="table-head"><span>ASSET</span><span>BALANCE</span><span>PRICE</span><span>ALLOCATION</span></div>
-            {tonAccount ? <div className="asset-rows"><div className="asset-live-row"><span><b>Toncoin</b><small>TON · TON mainnet</small></span><b>{tonBalance} TON</b><small>{tonAccount.priceUsd !== null ? `${formatUsd(tonAccount.priceUsd)} / TON` : "Market price unavailable"}</small><small>{tonValueUsd !== null ? `${formatUsd(tonValueUsd)} estimated value` : "USD value unavailable"}</small></div>{usdtAmount !== null && usdtAmount > 0 && <div className="asset-live-row"><span><b>Tether USD</b><small>USDT · verified TON jetton</small></span><b>{usdtAmount.toLocaleString("en-US",{maximumFractionDigits:2})} USDT</b><small>{tonAccount.usdtPriceUsd !== null ? `${formatUsd(tonAccount.usdtPriceUsd)} / USDT` : "Market price unavailable"}</small><small>{usdtValueUsd !== null ? `${formatUsd(usdtValueUsd)} estimated value` : "USD value unavailable"}</small></div>}</div> : <div className="empty-assets"><span className="empty-mark">◇</span><b>{tonLoading ? "Loading wallet data" : "No verified assets to display"}</b><small>{tonError || "Connect a wallet to load supported assets."}</small></div>}
+            {tonAccount ? <div className="asset-rows"><div className="asset-live-row"><span><b>Toncoin</b><small>TON · TON mainnet</small></span><b>{tonBalance} TON</b><small>{tonAccount.priceUsd !== null ? `${formatUsd(tonAccount.priceUsd)} / TON` : "Market price unavailable"}</small><small>{tonValueUsd !== null ? `${formatUsd(tonValueUsd)} estimated value` : "USD value unavailable"}</small></div>{usdtAmount !== null && usdtAmount > 0 && <div className="asset-live-row"><span><b>Tether USD</b><small>USDT · verified TON jetton</small></span><b>{usdtAmount.toLocaleString("en-US",{maximumFractionDigits:2})} USDT</b><small>{tonAccount.usdtPriceUsd !== null ? `${formatUsd(tonAccount.usdtPriceUsd)} / USDT` : "Market price unavailable"}</small><small>{usdtValueUsd !== null ? `${formatUsd(usdtValueUsd)} estimated value` : "USD value unavailable"}</small></div>}{tonAccount.usdtBalance === null && <div className="asset-live-row"><span><b>Tether USD</b><small>USDT · TON mainnet</small></span><b>Unavailable</b><small>Jetton data provider did not return a verified balance.</small><small>Retry later</small></div>}</div> : <div className="empty-assets"><span className="empty-mark">◇</span><b>{tonLoading ? "Loading wallet data" : "No verified assets to display"}</b><small>{tonError || "Connect a wallet to load supported assets."}</small></div>}
           </section>
 
           <section className="data-card transactions-card">
