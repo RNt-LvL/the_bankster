@@ -1,0 +1,75 @@
+import { NextRequest, NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+export const revalidate = 0;
+
+const TONCENTER = "https://toncenter.com/api/v2";
+
+function validTonAddress(value: string) {
+  return /^(?:-?\\d+:[0-9a-fA-F]{64}|[A-Za-z0-9_-]{46,50})$/.test(value);
+}
+
+export async function GET(request: NextRequest) {
+  const address = request.nextUrl.searchParams.get("address")?.trim() ?? "";
+  if (!validTonAddress(address)) {
+    return NextResponse.json({ error: "A valid TON wallet address is required." }, { status: 400 });
+  }
+
+  try {
+    const [balanceResponse, transactionsResponse] = await Promise.all([
+      fetch(`${TONCENTER}/getAddressBalance?address=${encodeURIComponent(address)}`, {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(10000)
+      }),
+      fetch(`${TONCENTER}/getTransactions?address=${encodeURIComponent(address)}&limit=10`, {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(10000)
+      })
+    ]);
+
+    if (!balanceResponse.ok || !transactionsResponse.ok) {
+      return NextResponse.json({ error: "TON data provider is temporarily unavailable." }, { status: 502 });
+    }
+
+    const [balanceData, transactionsData] = await Promise.all([
+      balanceResponse.json(),
+      transactionsResponse.json()
+    ]);
+
+    if (!balanceData.ok || !transactionsData.ok || typeof balanceData.result !== "string" && typeof balanceData.result !== "number") {
+      return NextResponse.json({ error: "TON data could not be verified." }, { status: 502 });
+    }
+
+    const transactions = Array.isArray(transactionsData.result)
+      ? transactionsData.result.map((tx: {
+          utime?: number;
+          transaction_id?: { hash?: string; lt?: string };
+          in_msg?: { value?: string; source?: string; destination?: string; message?: string };
+          out_msgs?: Array<{ value?: string; source?: string; destination?: string }>;
+        }) => ({
+          hash: tx.transaction_id?.hash ?? null,
+          logicalTime: tx.transaction_id?.lt ?? null,
+          timestamp: typeof tx.utime === "number" ? tx.utime : null,
+          incomingNano: tx.in_msg?.value ?? "0",
+          incomingFrom: tx.in_msg?.source ?? null,
+          outgoing: (tx.out_msgs ?? []).map((message) => ({
+            nano: message.value ?? "0",
+            destination: message.destination ?? null
+          }))
+        }))
+      : [];
+
+    return NextResponse.json({
+      address,
+      balanceNano: String(balanceData.result),
+      transactions,
+      fetchedAt: new Date().toISOString()
+    }, {
+      headers: { "Cache-Control": "no-store, max-age=0" }
+    });
+  } catch {
+    return NextResponse.json({ error: "Could not reach the TON data provider. Please retry." }, { status: 502 });
+  }
+}
