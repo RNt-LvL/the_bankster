@@ -4,6 +4,14 @@ import { useEffect, useState } from "react";
 import { TonConnectButton, useTonAddress, useTonWallet } from "@tonconnect/ui-react";
 
 type Mode = "personal" | "business";
+type TonTransaction = {
+  hash: string | null;
+  timestamp: number | null;
+  incomingNano: string;
+  incomingFrom: string | null;
+  outgoing: Array<{ nano: string; destination: string | null }>;
+};
+type TonAccount = { balanceNano: string; transactions: TonTransaction[]; fetchedAt: string };
 
 export default function Home() {
   const address = useTonAddress();
@@ -11,11 +19,50 @@ export default function Home() {
   const [mode, setMode] = useState<Mode>("personal");
   const [active, setActive] = useState("Accounts");
   const [copied, setCopied] = useState(false);
+  const [tonAccount, setTonAccount] = useState<TonAccount | null>(null);
+  const [tonError, setTonError] = useState("");
+  const [tonLoading, setTonLoading] = useState(false);
 
   useEffect(() => {
     window.Telegram?.WebApp?.ready();
     window.Telegram?.WebApp?.expand();
   }, []);
+
+  useEffect(() => {
+    if (!address) {
+      setTonAccount(null);
+      setTonError("");
+      return;
+    }
+    const controller = new AbortController();
+    setTonLoading(true);
+    setTonError("");
+    fetch(`/api/ton/account?address=${encodeURIComponent(address)}`, { signal: controller.signal })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "TON data is unavailable.");
+        return data as TonAccount;
+      })
+      .then(setTonAccount)
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setTonAccount(null);
+          setTonError(error instanceof Error ? error.message : "Could not load TON data.");
+        }
+      })
+      .finally(() => { if (!controller.signal.aborted) setTonLoading(false); });
+    return () => controller.abort();
+  }, [address]);
+
+  const tonBalance = tonAccount
+    ? (Number(tonAccount.balanceNano) / 1_000_000_000).toLocaleString("en-US", { maximumFractionDigits: 4 })
+    : null;
+
+  function formatTransactionDate(timestamp: number | null) {
+    return timestamp
+      ? new Date(timestamp * 1000).toLocaleString()
+      : "Date unavailable";
+  }
 
   async function copyAddress() {
     if (!address) return;
@@ -75,7 +122,7 @@ export default function Home() {
         <div className="tabs"><button className="tab-active">Balances</button><button onClick={() => setActive("Activity")}>History</button></div>
 
         <section className="total-card">
-          <div><p className="overline">TOTAL ASSETS</p><div className="total-value">— <small>USD</small></div><p className="muted">Live balance will appear after read-only blockchain data is connected.</p></div>
+          <div><p className="overline">TOTAL ASSETS</p><div className="total-value">{tonBalance ?? "—"} <small>TON</small></div><p className="muted">{tonLoading ? "Loading verified on-chain balance…" : tonError || (address ? "Read-only data from TON mainnet." : "Connect a wallet to load your on-chain balance.")}</p></div>
           <div className="quick-actions">
             <button disabled title="Not available in demo">↗ <span>Withdraw</span></button>
             <button disabled title="Not available in demo">＋ <span>Top up</span></button>
@@ -89,13 +136,13 @@ export default function Home() {
             <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? "My assets" : "Business assets"}</h2></div><span className="count">0 ASSETS</span></div>
             <div className="asset-filters"><span className="filter-active">All</span><span>Stablecoins</span><span>Crypto</span><span className="filter-note">Verified data only</span></div>
             <div className="table-head"><span>ASSET</span><span>BALANCE</span><span>PRICE</span><span>ALLOCATION</span></div>
-            <div className="empty-assets"><span className="empty-mark">◇</span><b>No assets to display</b><small>Connect a wallet to load supported assets.</small></div>
+            {tonAccount ? <div className="asset-live-row"><span><b>Toncoin</b><small>TON · TON mainnet</small></span><b>{tonBalance} TON</b><small>Live on-chain balance</small></div> : <div className="empty-assets"><span className="empty-mark">◇</span><b>{tonLoading ? "Loading wallet data" : "No verified assets to display"}</b><small>{tonError || "Connect a wallet to load supported assets."}</small></div>}
           </section>
 
           <section className="data-card transactions-card">
             <div className="card-heading"><div><span className="card-icon">↔</span><h2>{mode === "personal" ? "Transactions" : "Business activity"}</h2></div><span className="arrow">›</span></div>
             <div className="transaction-head"><span>TYPE</span><span>AMOUNT</span><span>DATE</span></div>
-            <div className="empty-transactions"><span className="empty-mark">⌁</span><b>No transactions yet</b><small>Verified activity will appear here.</small></div>
+            {tonAccount?.transactions.length ? <div className="live-transactions">{tonAccount.transactions.map((tx, index) => <div className="live-transaction" key={tx.hash ?? index}><span><b>{tx.outgoing.length ? "Outgoing" : "Incoming"}</b><small>{formatTransactionDate(tx.timestamp)}</small></span><span>{tx.outgoing.length ? "Sent" : "Received"}</span><a href={tx.hash ? `https://tonviewer.com/transaction/${tx.hash}` : undefined} target="_blank" rel="noreferrer">{tx.hash ? "View ↗" : "—"}</a></div>)}</div> : <div className="empty-transactions"><span className="empty-mark">⌁</span><b>{tonLoading ? "Loading activity" : "No verified transactions"}</b><small>{tonError || (address ? "No recent transactions returned by TON." : "Connect a wallet to view on-chain activity.")}</small></div>}
           </section>
         </div>
         <footer className="page-footer"><span>THE BANKSTER</span><span>PRIVATE · BUSINESS · DIGITAL ASSETS</span></footer>
