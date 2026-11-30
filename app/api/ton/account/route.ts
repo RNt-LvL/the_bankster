@@ -85,21 +85,25 @@ export async function GET(request: NextRequest) {
 
     const transactions = Array.isArray(transactionsData.result)
       ? transactionsData.result.map((tx: {
-          utime?: number;
-          transaction_id?: { hash?: string; lt?: string };
-          in_msg?: { value?: string; source?: string; destination?: string; message?: string };
-          out_msgs?: Array<{ value?: string; source?: string; destination?: string }>;
-        }) => ({
-          hash: tx.transaction_id?.hash ?? null,
-          logicalTime: tx.transaction_id?.lt ?? null,
-          timestamp: typeof tx.utime === "number" ? tx.utime : null,
-          incomingNano: tx.in_msg?.value ?? "0",
-          incomingFrom: tx.in_msg?.source ?? null,
-          outgoing: (tx.out_msgs ?? []).map((message) => ({
-            nano: message.value ?? "0",
-            destination: message.destination ?? null
-          }))
-        }))
+          utime?: unknown;
+          transaction_id?: { hash?: unknown; lt?: unknown };
+          in_msg?: { value?: unknown; source?: unknown };
+          out_msgs?: Array<{ value?: unknown; destination?: unknown }>;
+        }) => {
+          const safeNano = (value: unknown) =>
+            typeof value === "string" && /^\\d+$/.test(value) ? value : "0";
+          return {
+            hash: typeof tx.transaction_id?.hash === "string" ? tx.transaction_id.hash : null,
+            logicalTime: typeof tx.transaction_id?.lt === "string" ? tx.transaction_id.lt : null,
+            timestamp: typeof tx.utime === "number" && Number.isFinite(tx.utime) && tx.utime > 0 ? tx.utime : null,
+            incomingNano: safeNano(tx.in_msg?.value),
+            incomingFrom: typeof tx.in_msg?.source === "string" ? tx.in_msg.source : null,
+            outgoing: Array.isArray(tx.out_msgs) ? tx.out_msgs.map((message) => ({
+              nano: safeNano(message?.value),
+              destination: typeof message?.destination === "string" ? message.destination : null
+            })) : []
+          };
+        })
       : [];
 
     return NextResponse.json({
