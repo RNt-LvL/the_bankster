@@ -6,7 +6,7 @@ export const revalidate = 0;
 const TONCENTER = "https://toncenter.com/api/v2";
 
 function validTonAddress(value: string) {
-  return /^(?:-?\\d+:[0-9a-fA-F]{64}|[A-Za-z0-9_-]{46,50})$/.test(value);
+  return /^(?:-?\d+:[0-9a-fA-F]{64}|[A-Za-z0-9_-]{48})$/.test(value);
 }
 
 export async function GET(request: NextRequest) {
