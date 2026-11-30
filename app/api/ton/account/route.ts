@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const [balanceResponse, transactionsResponse] = await Promise.all([
+    const [balanceResponse, transactionsResponse, priceUsd] = await Promise.all([
       fetch(`${TONCENTER}/getAddressBalance?address=${encodeURIComponent(address)}`, {
         headers: { accept: "application/json" },
         cache: "no-store",
@@ -26,7 +26,22 @@ export async function GET(request: NextRequest) {
         headers: { accept: "application/json" },
         cache: "no-store",
         signal: AbortSignal.timeout(10000)
-      })
+      }),
+      fetch("https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd", {
+        headers: {
+          accept: "application/json",
+          ...(process.env.COINGECKO_DEMO_API_KEY
+            ? { "x-cg-demo-api-key": process.env.COINGECKO_DEMO_API_KEY }
+            : {})
+        },
+        next: { revalidate: 60 },
+        signal: AbortSignal.timeout(5000)
+      }).then(async (response) => {
+        if (!response.ok) return null;
+        const data = await response.json();
+        const price = data?.["the-open-network"]?.usd;
+        return typeof price === "number" && Number.isFinite(price) ? price : null;
+      }).catch(() => null)
     ]);
 
     if (!balanceResponse.ok || !transactionsResponse.ok) {
@@ -64,6 +79,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       address,
       balanceNano: String(balanceData.result),
+      priceUsd,
       transactions,
       fetchedAt: new Date().toISOString()
     }, {
