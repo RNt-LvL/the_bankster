@@ -32,9 +32,12 @@ export default function Home() {
     if (!address) {
       setTonAccount(null);
       setTonError("");
+      setTonLoading(false);
       return;
     }
     const controller = new AbortController();
+    // Clear the previous wallet immediately so balances never flash across accounts.
+    setTonAccount(null);
     setTonLoading(true);
     setTonError("");
     fetch(`/api/ton/account?address=${encodeURIComponent(address)}`, { signal: controller.signal })
