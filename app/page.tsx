@@ -3,12 +3,6 @@
 import { useEffect, useState } from "react";
 import { TonConnectButton, useTonAddress, useTonWallet } from "@tonconnect/ui-react";
 
-declare global {
-  interface Window {
-    Telegram?: { WebApp?: { ready: () => void; expand: () => void } };
-  }
-}
-
 type Mode = "personal" | "business";
 
 export default function Home() {
