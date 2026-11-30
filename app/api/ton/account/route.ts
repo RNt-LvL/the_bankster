@@ -79,7 +79,7 @@ export async function GET(request: NextRequest) {
           : null
       : null;
 
-    if (!balanceData.ok || !transactionsData.ok || typeof balanceData.result !== "string" && typeof balanceData.result !== "number") {
+    if (!balanceData.ok || !transactionsData.ok || typeof balanceData.result !== "string" || !/^\d+$/.test(balanceData.result) || !Array.isArray(transactionsData.result)) {
       return NextResponse.json({ error: "TON data could not be verified." }, { status: 502 });
     }
 
@@ -91,7 +91,7 @@ export async function GET(request: NextRequest) {
           out_msgs?: Array<{ value?: unknown; destination?: unknown }>;
         }) => {
           const safeNano = (value: unknown) =>
-            typeof value === "string" && /^\\d+$/.test(value) ? value : "0";
+            typeof value === "string" && /^\d+$/.test(value) ? value : "0";
           return {
             hash: typeof tx.transaction_id?.hash === "string" ? tx.transaction_id.hash : null,
             logicalTime: typeof tx.transaction_id?.lt === "string" ? tx.transaction_id.lt : null,
