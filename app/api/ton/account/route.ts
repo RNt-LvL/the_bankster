@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
 
     const [balanceData, transactionsData] = await Promise.all([balanceResponse.json(), transactionsResponse.json()]);
     const jettonWallet = Array.isArray(jettonResponse?.jetton_wallets) ? jettonResponse.jetton_wallets[0] : null;
-    const usdtBalance = jettonWallet && jettonWallet.jetton === "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs" && /^\\d+$/.test(String(jettonWallet.balance))
+    const usdtBalance = jettonWallet && jettonWallet.jetton === "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs" && /^\d+$/.test(String(jettonWallet.balance))
       ? String(jettonWallet.balance) : "0";
 
     if (!balanceData.ok || !transactionsData.ok || typeof balanceData.result !== "string" && typeof balanceData.result !== "number") {
