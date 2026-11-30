@@ -68,7 +68,7 @@ export async function GET(request: NextRequest) {
     const jettonWallets = jettonResponse?.jetton_wallets;
     const usdtMasterRaw = normalizeTonAddress("EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs");
     const matchingUsdtWallet = Array.isArray(jettonWallets)
-      ? jettonWallets.find((wallet: { jetton?: unknown }) => normalizeTonAddress(wallet?.jetton) === usdtMasterRaw)
+      ? jettonWallets.find((wallet: { jetton?: unknown; balance?: unknown }) => normalizeTonAddress(wallet?.jetton) === usdtMasterRaw)
       : null;
     // The endpoint is filtered by the USDT master; still verify the returned master before trusting its balance.
     const usdtBalance = Array.isArray(jettonWallets)
