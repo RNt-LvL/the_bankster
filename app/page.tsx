@@ -133,7 +133,7 @@ export default function Home() {
 
         <div className="content-grid">
           <section className="data-card asset-card">
-            <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? "My assets" : "Business assets"}</h2></div><span className="count">0 ASSETS</span></div>
+            <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? "My assets" : "Business assets"}</h2></div><span className="count">{tonAccount ? "1 ASSET" : "0 ASSETS"}</span></div>
             <div className="asset-filters"><span className="filter-active">All</span><span>Stablecoins</span><span>Crypto</span><span className="filter-note">Verified data only</span></div>
             <div className="table-head"><span>ASSET</span><span>BALANCE</span><span>PRICE</span><span>ALLOCATION</span></div>
             {tonAccount ? <div className="asset-live-row"><span><b>Toncoin</b><small>TON · TON mainnet</small></span><b>{tonBalance} TON</b><small>Live on-chain balance</small></div> : <div className="empty-assets"><span className="empty-mark">◇</span><b>{tonLoading ? "Loading wallet data" : "No verified assets to display"}</b><small>{tonError || "Connect a wallet to load supported assets."}</small></div>}
@@ -146,7 +146,7 @@ export default function Home() {
           </section>
         </div>
         <footer className="page-footer"><span>THE BANKSTER</span><span>PRIVATE · BUSINESS · DIGITAL ASSETS</span></footer>
-        <p className="safety-note">Prototype only. No funds are held or transferred here. Balances, prices and transaction history are not connected. Never share your recovery phrase or private keys.</p>
+        <p className="safety-note">Read-only TON wallet preview. This app does not hold or transfer funds. Displayed TON balance and recent activity are fetched from the TON blockchain; token prices and other assets are not yet integrated. Never share your recovery phrase or private keys.</p>
       </section>
     </main>
   );
