@@ -9,6 +9,27 @@ function validTonAddress(value: string) {
   return /^(?:-?\d+:[0-9a-fA-F]{64}|[A-Za-z0-9_-]{48})$/.test(value);
 }
 
+function normalizeTonAddress(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const rawMatch = value.match(/^(-?\d+):([0-9a-fA-F]{64})$/);
+  if (rawMatch) return `${Number(rawMatch[1])}:${rawMatch[2].toLowerCase()}`;
+  if (!/^[A-Za-z0-9_-]{48}$/.test(value)) return null;
+
+  const bytes = Buffer.from(value.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+  if (bytes.length !== 36 || (bytes[0] !== 0x11 && bytes[0] !== 0x51)) return null;
+  let crc = 0;
+  for (const byte of bytes.subarray(0, 34)) {
+    crc ^= byte << 8;
+    for (let bit = 0; bit < 8; bit++) {
+      crc = (crc & 0x8000) !== 0 ? (crc << 1) ^ 0x1021 : crc << 1;
+      crc &= 0xffff;
+    }
+  }
+  if (bytes[34] !== (crc >> 8) || bytes[35] !== (crc & 0xff)) return null;
+  const workchain = bytes[1] > 127 ? bytes[1] - 256 : bytes[1];
+  return `${workchain}:${bytes.subarray(2, 34).toString("hex")}`;
+}
+
 export async function GET(request: NextRequest) {
   const address = request.nextUrl.searchParams.get("address")?.trim() ?? "";
   if (!validTonAddress(address)) {
@@ -45,13 +66,16 @@ export async function GET(request: NextRequest) {
 
     const [balanceData, transactionsData] = await Promise.all([balanceResponse.json(), transactionsResponse.json()]);
     const jettonWallets = jettonResponse?.jetton_wallets;
-    const jettonWallet = Array.isArray(jettonWallets) ? jettonWallets[0] : null;
-    // Keep provider errors and unexpected response shapes distinct from a verified zero balance.
+    const usdtMasterRaw = normalizeTonAddress("EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs");
+    const matchingUsdtWallet = Array.isArray(jettonWallets)
+      ? jettonWallets.find((wallet: { jetton?: unknown }) => normalizeTonAddress(wallet?.jetton) === usdtMasterRaw)
+      : null;
+    // The endpoint is filtered by the USDT master; still verify the returned master before trusting its balance.
     const usdtBalance = Array.isArray(jettonWallets)
       ? jettonWallets.length === 0
         ? "0"
-        : typeof jettonWallet?.jetton === "string" && /^\d+$/.test(String(jettonWallet.balance))
-          ? String(jettonWallet.balance)
+        : matchingUsdtWallet && /^\d+$/.test(String(matchingUsdtWallet.balance))
+          ? String(matchingUsdtWallet.balance)
           : null
       : null;
 
