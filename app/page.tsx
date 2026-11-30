@@ -11,7 +11,7 @@ type TonTransaction = {
   incomingFrom: string | null;
   outgoing: Array<{ nano: string; destination: string | null }>;
 };
-type TonAccount = { balanceNano: string; transactions: TonTransaction[]; fetchedAt: string };
+type TonAccount = { balanceNano: string; priceUsd: number | null; transactions: TonTransaction[]; fetchedAt: string };
 
 export default function Home() {
   const address = useTonAddress();
@@ -54,9 +54,16 @@ export default function Home() {
     return () => controller.abort();
   }, [address]);
 
-  const tonBalance = tonAccount
-    ? (Number(tonAccount.balanceNano) / 1_000_000_000).toLocaleString("en-US", { maximumFractionDigits: 4 })
+  const tonAmount = tonAccount ? Number(tonAccount.balanceNano) / 1_000_000_000 : null;
+  const tonBalance = tonAmount === null
+    ? null
+    : tonAmount.toLocaleString("en-US", { maximumFractionDigits: 4 });
+  const tonValueUsd = tonAmount !== null && tonAccount?.priceUsd !== null && tonAccount?.priceUsd !== undefined
+    ? tonAmount * tonAccount.priceUsd
     : null;
+  const formatUsd = (value: number) => value.toLocaleString("en-US", {
+    style: "currency", currency: "USD", maximumFractionDigits: 2
+  });
 
   function formatTransactionDate(timestamp: number | null) {
     return timestamp
@@ -122,7 +129,7 @@ export default function Home() {
         <div className="tabs"><button className="tab-active">Balances</button><button onClick={() => setActive("Activity")}>History</button></div>
 
         <section className="total-card">
-          <div><p className="overline">TOTAL ASSETS</p><div className="total-value">{tonBalance ?? "—"} <small>TON</small></div><p className="muted">{tonLoading ? "Loading verified on-chain balance…" : tonError || (address ? "Read-only data from TON mainnet." : "Connect a wallet to load your on-chain balance.")}</p></div>
+          <div><p className="overline">TOTAL ASSETS</p><div className="total-value">{tonBalance ?? "—"} <small>TON</small></div>{tonValueUsd !== null && <p className="usd-estimate">≈ {formatUsd(tonValueUsd)} estimated value</p>}<p className="muted">{tonLoading ? "Loading verified on-chain balance…" : tonError || (address ? "Read-only data from TON mainnet." : "Connect a wallet to load your on-chain balance.")}</p></div>
           <div className="quick-actions">
             <button disabled title="Not available in demo">↗ <span>Withdraw</span></button>
             <button disabled title="Not available in demo">＋ <span>Top up</span></button>
@@ -136,7 +143,7 @@ export default function Home() {
             <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? "My assets" : "Business assets"}</h2></div><span className="count">{tonAccount ? "1 ASSET" : "0 ASSETS"}</span></div>
             <div className="asset-filters"><span className="filter-active">All</span><span>Stablecoins</span><span>Crypto</span><span className="filter-note">Verified data only</span></div>
             <div className="table-head"><span>ASSET</span><span>BALANCE</span><span>PRICE</span><span>ALLOCATION</span></div>
-            {tonAccount ? <div className="asset-live-row"><span><b>Toncoin</b><small>TON · TON mainnet</small></span><b>{tonBalance} TON</b><small>Live on-chain balance</small></div> : <div className="empty-assets"><span className="empty-mark">◇</span><b>{tonLoading ? "Loading wallet data" : "No verified assets to display"}</b><small>{tonError || "Connect a wallet to load supported assets."}</small></div>}
+            {tonAccount ? <div className="asset-live-row"><span><b>Toncoin</b><small>TON · TON mainnet</small></span><b>{tonBalance} TON</b><small>{tonAccount.priceUsd !== null ? `${formatUsd(tonAccount.priceUsd)} / TON` : "Market price unavailable"}</small><small>{tonValueUsd !== null ? `${formatUsd(tonValueUsd)} estimated value` : "USD value unavailable"}</small></div> : <div className="empty-assets"><span className="empty-mark">◇</span><b>{tonLoading ? "Loading wallet data" : "No verified assets to display"}</b><small>{tonError || "Connect a wallet to load supported assets."}</small></div>}
           </section>
 
           <section className="data-card transactions-card">
@@ -146,7 +153,7 @@ export default function Home() {
           </section>
         </div>
         <footer className="page-footer"><span>THE BANKSTER</span><span>PRIVATE · BUSINESS · DIGITAL ASSETS</span></footer>
-        <p className="safety-note">Read-only TON wallet preview. This app does not hold or transfer funds. Displayed TON balance and recent activity are fetched from the TON blockchain; token prices and other assets are not yet integrated. Never share your recovery phrase or private keys.</p>
+        <p className="safety-note">Read-only TON wallet preview. This app does not hold or transfer funds. TON balance and activity come from TON mainnet; USD estimates use market data from CoinGecko and may be delayed or unavailable. Other tokens are not yet integrated. Never share your recovery phrase or private keys.</p><p className="price-attribution">Market data provided by CoinGecko.</p>
       </section>
     </main>
   );
