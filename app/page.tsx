@@ -143,6 +143,15 @@ export default function Home() {
           </div>
         </section>
 
+        {mode === "business" && <section className="business-overview">
+          <div className="business-overview-heading"><div><p className="overline">BUSINESS WORKSPACE</p><h2>Company operations</h2></div><span className="setup-status">SETUP REQUIRED</span></div>
+          <div className="business-metrics">
+            <div><small>INVOICES</small><b>—</b><span>Not connected</span></div>
+            <div><small>CUSTOMERS</small><b>—</b><span>Not connected</span></div>
+            <div><small>PAYMENT VOLUME</small><b>—</b><span>No payment processor</span></div>
+          </div>
+          <p className="business-note">This workspace is a product preview. Business accounts, invoice records, customer data and payment processing have not been connected yet.</p>
+        </section>}
         <div className="content-grid">
           <section className="data-card asset-card">
             <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? "My assets" : "Connected wallet"}</h2></div><span className="count">{tonAccount ? (usdtAmount !== null && usdtAmount > 0 ? "2 ASSETS" : "1 ASSET") : "0 ASSETS"}</span></div>
