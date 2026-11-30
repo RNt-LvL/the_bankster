@@ -19,3 +19,8 @@
 
 .usd-estimate{font:600 12px 'DM Mono',monospace;color:#4e5661;margin:2px 0 0}.price-attribution{text-align:center;color:#a0a5ad;font-size:9px;margin:4px 0 0}.asset-live-row{grid-template-columns:1.3fr 1fr .8fr .9fr}.asset-live-row>small{text-align:right}.asset-live-row>b{text-align:right}
 @media(max-width:650px){.asset-live-row{grid-template-columns:1fr auto;gap:7px 10px}.asset-live-row>small{text-align:right}}
+
+.asset-rows{display:flex;flex-direction:column}
+.asset-rows .asset-live-row{grid-template-columns:1.3fr 1fr .8fr .9fr}
+.asset-rows .asset-live-row>small,.asset-rows .asset-live-row>b{text-align:right}
+@media(max-width:650px){.asset-rows .asset-live-row{grid-template-columns:1fr auto;gap:7px 10px}.asset-rows .asset-live-row>small{text-align:right}}
