@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
     const usdtBalance = Array.isArray(jettonWallets)
       ? jettonWallets.length === 0
         ? "0"
-        : jettonWallet?.jetton === "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs" && /^\\d+$/.test(String(jettonWallet.balance))
+        : typeof jettonWallet?.jetton === "string" && /^\d+$/.test(String(jettonWallet.balance))
           ? String(jettonWallet.balance)
           : null
       : null;
