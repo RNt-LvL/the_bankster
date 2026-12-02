@@ -16,3 +16,8 @@ test("preserves ordinary values and empty cells", () => {
   assert.equal(buildCsv([["Customer", "Amount"], ["Acme", 100], ["", 0]]),
     "\uFEFFCustomer,Amount\r\nAcme,100\r\n,0");
 });
+
+test("neutralizes formula prefixes preceded by a BOM or whitespace", () => {
+  assert.equal(buildCsv([["\uFEFF=1+1", " \uFEFF+SUM(A1:A2)"]]),
+    "\uFEFF'=1+1,' \uFEFF+SUM(A1:A2)");
+});
