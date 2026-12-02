@@ -14,12 +14,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function safeNano(value: unknown): string {
-  return typeof value === "string" && /^\\d+$/.test(value) ? value : "0";
+  return typeof value === "string" && /^\d+$/.test(value) ? value : "0";
 }
 
 /** Parse and validate the TON Center v2 balance response. */
 export function parseTonBalanceResponse(value: unknown): string | null {
-  if (!isRecord(value) || value.ok !== true || typeof value.result !== "string" || !/^\\d+$/.test(value.result)) {
+  if (!isRecord(value) || value.ok !== true || typeof value.result !== "string" || !/^\d+$/.test(value.result)) {
     return null;
   }
   return value.result;
@@ -66,7 +66,7 @@ export function parseJettonBalanceResponse(value: unknown, expectedMaster: strin
     return normalizeTonAddress(item.jetton) === expected;
   });
 
-  if (!isRecord(matchingWallet) || typeof matchingWallet.balance !== "string" || !/^\\d+$/.test(matchingWallet.balance)) {
+  if (!isRecord(matchingWallet) || typeof matchingWallet.balance !== "string" || !/^\d+$/.test(matchingWallet.balance)) {
     return null;
   }
   return matchingWallet.balance;
