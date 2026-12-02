@@ -2,16 +2,23 @@ import { NextRequest, NextResponse } from "next/server";
 import { normalizeTonAddress } from "../../../../lib/ton-address";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const TONCENTER = "https://toncenter.com/api/v2";
 
+function apiError(message: string, status: number) {
+  return NextResponse.json(
+    { error: message },
+    { status, headers: { "Cache-Control": "no-store, max-age=0" } }
+  );
+}
 
 export async function GET(request: NextRequest) {
   const addressInput = request.nextUrl.searchParams.get("address")?.trim() ?? "";
   const address = normalizeTonAddress(addressInput);
   if (!address) {
-    return NextResponse.json({ error: "A valid TON wallet address is required." }, { status: 400 });
+    return apiError("A valid TON wallet address is required.", 400);
   }
 
   try {
@@ -39,7 +46,7 @@ export async function GET(request: NextRequest) {
     ]);
 
     if (!balanceResponse.ok || !transactionsResponse.ok) {
-      return NextResponse.json({ error: "TON data provider is temporarily unavailable." }, { status: 502 });
+      return apiError("TON data provider is temporarily unavailable.", 502);
     }
 
     const [balanceData, transactionsData] = await Promise.all([balanceResponse.json(), transactionsResponse.json()]);
@@ -58,7 +65,7 @@ export async function GET(request: NextRequest) {
       : null;
 
     if (!balanceData.ok || !transactionsData.ok || typeof balanceData.result !== "string" || !/^\d+$/.test(balanceData.result) || !Array.isArray(transactionsData.result)) {
-      return NextResponse.json({ error: "TON data could not be verified." }, { status: 502 });
+      return apiError("TON data could not be verified.", 502);
     }
 
     const transactions = Array.isArray(transactionsData.result)
@@ -96,6 +103,6 @@ export async function GET(request: NextRequest) {
       headers: { "Cache-Control": "no-store, max-age=0" }
     });
   } catch {
-    return NextResponse.json({ error: "Could not reach the TON data provider. Please retry." }, { status: 502 });
+    return apiError("Could not reach the TON data provider. Please retry.", 502);
   }
 }
