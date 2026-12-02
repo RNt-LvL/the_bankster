@@ -17,7 +17,7 @@ function friendlyAddress(tag = 0x11, workchain = 0, seed = 7) {
   }
   bytes[34] = crc >> 8;
   bytes[35] = crc & 0xff;
-  return bytes.toString("base64").replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  return bytes.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
 test("normalizes raw addresses and lowercases the account hash", () => {
