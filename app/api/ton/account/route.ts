@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { normalizeTonAddress } from "../../../../lib/ton-address";
+import { parseJettonBalanceResponse, parseTonBalanceResponse, parseTonTransactionsResponse } from "../../../../lib/ton-account";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -50,50 +51,18 @@ export async function GET(request: NextRequest) {
     }
 
     const [balanceData, transactionsData] = await Promise.all([balanceResponse.json(), transactionsResponse.json()]);
-    const jettonWallets = jettonResponse?.jetton_wallets;
-    const usdtMasterRaw = normalizeTonAddress("EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs");
-    const matchingUsdtWallet = Array.isArray(jettonWallets)
-      ? jettonWallets.find((wallet: { jetton?: unknown; balance?: unknown }) => normalizeTonAddress(wallet?.jetton) === usdtMasterRaw)
-      : null;
-    // The endpoint is filtered by the USDT master; still verify the returned master before trusting its balance.
-    const usdtBalance = Array.isArray(jettonWallets)
-      ? jettonWallets.length === 0
-        ? "0"
-        : matchingUsdtWallet && /^\d+$/.test(String(matchingUsdtWallet.balance))
-          ? String(matchingUsdtWallet.balance)
-          : null
-      : null;
+    const balanceNano = parseTonBalanceResponse(balanceData);
+    const transactions = parseTonTransactionsResponse(transactionsData);
+    const usdtMaster = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
+    const usdtBalance = parseJettonBalanceResponse(jettonResponse, usdtMaster);
 
-    if (!balanceData.ok || !transactionsData.ok || typeof balanceData.result !== "string" || !/^\d+$/.test(balanceData.result) || !Array.isArray(transactionsData.result)) {
+    if (balanceNano === null || transactions === null) {
       return apiError("TON data could not be verified.", 502);
     }
 
-    const transactions = Array.isArray(transactionsData.result)
-      ? transactionsData.result.map((tx: {
-          utime?: unknown;
-          transaction_id?: { hash?: unknown; lt?: unknown };
-          in_msg?: { value?: unknown; source?: unknown };
-          out_msgs?: Array<{ value?: unknown; destination?: unknown }>;
-        }) => {
-          const safeNano = (value: unknown) =>
-            typeof value === "string" && /^\d+$/.test(value) ? value : "0";
-          return {
-            hash: typeof tx.transaction_id?.hash === "string" ? tx.transaction_id.hash : null,
-            logicalTime: typeof tx.transaction_id?.lt === "string" ? tx.transaction_id.lt : null,
-            timestamp: typeof tx.utime === "number" && Number.isFinite(tx.utime) && tx.utime > 0 ? tx.utime : null,
-            incomingNano: safeNano(tx.in_msg?.value),
-            incomingFrom: typeof tx.in_msg?.source === "string" ? tx.in_msg.source : null,
-            outgoing: Array.isArray(tx.out_msgs) ? tx.out_msgs.map((message) => ({
-              nano: safeNano(message?.value),
-              destination: typeof message?.destination === "string" ? message.destination : null
-            })) : []
-          };
-        })
-      : [];
-
     return NextResponse.json({
       address,
-      balanceNano: String(balanceData.result),
+      balanceNano,
       priceUsd: pricesResponse?.ton ?? null,
       usdtBalance,
       usdtPriceUsd: pricesResponse?.usdt ?? null,
