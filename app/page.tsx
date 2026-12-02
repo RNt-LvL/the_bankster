@@ -309,7 +309,24 @@ export default function Home() {
     <main className="app-shell" dir={language === "ar" ? "rtl" : "ltr"}>
       <aside className="sidebar">
         <a className="logo" href="#" aria-label="The Bankster home">
-          <span className="logo-symbol" aria-hidden="true"><span className="crest-aura"></span><img className="snow-leopard-mark" src="https://upload.wikimedia.org/wikipedia/commons/9/90/Coat_of_arms_of_Tatarstan.svg" alt="" /></span>
+          <span className="logo-symbol" aria-hidden="true"><svg className="snow-leopard-mark" viewBox="0 0 128 88" focusable="false">
+  <defs><linearGradient id="bars-metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff"/><stop offset=".52" stopColor="#c8c8d2"/><stop offset="1" stopColor="#8d82ff"/></linearGradient></defs>
+  <g className="bars-wing" fill="url(#bars-metal)">
+    <path d="M56 48C43 29 27 13 5 7c9 12 14 24 15 36C14 35 8 33 1 34c10 14 24 24 43 29l12-15Z"/>
+    <path d="M42 42 17 17c7 15 16 26 29 34M32 52 9 40c8 11 17 18 29 23M48 56 26 55" fill="none" stroke="#8d82ff" strokeWidth="2" strokeLinecap="round"/>
+  </g>
+  <g className="bars-cat" fill="url(#bars-metal)" stroke="url(#bars-metal)" strokeLinejoin="round">
+    <path d="M37 52c11-11 24-17 39-17l14 5 11-8 9 1 11 10-5 7-13 1-7 11-13 2-8 17-8 1 3-17-15-2-12 15-8-1 7-19-13 5-9-5Z" strokeWidth="1.3"/>
+    <path d="m88 39 5-18 12 11 10-3-3 15-12 8Z" strokeWidth="1.2"/>
+    <path d="m92 24 2-13 12 11m6 5 10-4-4 14" strokeWidth="1.5"/>
+    <path d="M108 45q7-4 13 1l-9 5" strokeWidth="1.2"/>
+    <path d="M38 52C25 51 15 59 16 68c1 8 12 10 19 3 3-3 3-7 0-9-3-2-7 0-8 3" fill="none" strokeWidth="4" strokeLinecap="round"/>
+  </g>
+  <path d="M99 42q5-4 9-1" fill="none" stroke="#17181d" strokeWidth="2" strokeLinecap="round"/>
+  <path d="m116 48 7 2-7 3" fill="none" stroke="#8d82ff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+  <g fill="#8d82ff"><circle cx="49" cy="45" r="2"/><circle cx="59" cy="40" r="1.7"/><circle cx="69" cy="39" r="1.5"/><path d="m91 34 3-3 3 3-3 3Z"/></g>
+  <path d="M20 78q34 11 75-1" fill="none" stroke="#8d82ff" strokeWidth="1.2" strokeLinecap="round" opacity=".7"/>
+</svg></span><img className="snow-leopard-mark" src="https://upload.wikimedia.org/wikipedia/commons/9/90/Coat_of_arms_of_Tatarstan.svg" alt="" /></span>
           <span className="logo-type"><small>THE</small><b>BANKSTER</b></span>
         </a>
         <div className="workspace">
@@ -337,7 +354,24 @@ export default function Home() {
 
       <section className="main-panel">
         <header className="mobile-header">
-          <a className="logo dark-logo" href="#"><span className="logo-symbol" aria-hidden="true"><span className="crest-aura"></span><img className="snow-leopard-mark" src="https://upload.wikimedia.org/wikipedia/commons/9/90/Coat_of_arms_of_Tatarstan.svg" alt="" /></span><span className="logo-type"><small>THE</small><b>BANKSTER</b></span></a>
+          <a className="logo dark-logo" href="#"><span className="logo-symbol" aria-hidden="true"><svg className="snow-leopard-mark" viewBox="0 0 128 88" focusable="false">
+  <defs><linearGradient id="bars-metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff"/><stop offset=".52" stopColor="#c8c8d2"/><stop offset="1" stopColor="#8d82ff"/></linearGradient></defs>
+  <g className="bars-wing" fill="url(#bars-metal)">
+    <path d="M56 48C43 29 27 13 5 7c9 12 14 24 15 36C14 35 8 33 1 34c10 14 24 24 43 29l12-15Z"/>
+    <path d="M42 42 17 17c7 15 16 26 29 34M32 52 9 40c8 11 17 18 29 23M48 56 26 55" fill="none" stroke="#8d82ff" strokeWidth="2" strokeLinecap="round"/>
+  </g>
+  <g className="bars-cat" fill="url(#bars-metal)" stroke="url(#bars-metal)" strokeLinejoin="round">
+    <path d="M37 52c11-11 24-17 39-17l14 5 11-8 9 1 11 10-5 7-13 1-7 11-13 2-8 17-8 1 3-17-15-2-12 15-8-1 7-19-13 5-9-5Z" strokeWidth="1.3"/>
+    <path d="m88 39 5-18 12 11 10-3-3 15-12 8Z" strokeWidth="1.2"/>
+    <path d="m92 24 2-13 12 11m6 5 10-4-4 14" strokeWidth="1.5"/>
+    <path d="M108 45q7-4 13 1l-9 5" strokeWidth="1.2"/>
+    <path d="M38 52C25 51 15 59 16 68c1 8 12 10 19 3 3-3 3-7 0-9-3-2-7 0-8 3" fill="none" strokeWidth="4" strokeLinecap="round"/>
+  </g>
+  <path d="M99 42q5-4 9-1" fill="none" stroke="#17181d" strokeWidth="2" strokeLinecap="round"/>
+  <path d="m116 48 7 2-7 3" fill="none" stroke="#8d82ff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+  <g fill="#8d82ff"><circle cx="49" cy="45" r="2"/><circle cx="59" cy="40" r="1.7"/><circle cx="69" cy="39" r="1.5"/><path d="m91 34 3-3 3 3-3 3Z"/></g>
+  <path d="M20 78q34 11 75-1" fill="none" stroke="#8d82ff" strokeWidth="1.2" strokeLinecap="round" opacity=".7"/>
+</svg></span><img className="snow-leopard-mark" src="https://upload.wikimedia.org/wikipedia/commons/9/90/Coat_of_arms_of_Tatarstan.svg" alt="" /></span><span className="logo-type"><small>THE</small><b>BANKSTER</b></span></a>
           <div className="mobile-header-tools">
             <label className="language-picker mobile-language-picker" aria-label={t("Language")}>{language === "tt" ? <span className="tatarstan-flag-wrap" role="img" aria-label="Флаг Татарстана с государственным гербом"><svg className="tatarstan-flag" viewBox="0 0 60 30" aria-hidden="true"><rect width="60" height="14" fill="#009A49" /><rect y="14" width="60" height="2" fill="#fff" /><rect y="16" width="60" height="14" fill="#E4181C" /></svg><img className="tatarstan-emblem" src="https://upload.wikimedia.org/wikipedia/commons/9/90/Coat_of_arms_of_Tatarstan.svg" alt="" /></span> : <span aria-hidden="true">🌐</span>}<select value={language} onChange={(event) => setLanguage(event.target.value as Language)} aria-label={t("Language")}>{(Object.keys(LANGUAGE_LABELS) as Language[]).map((code) => <option key={code} value={code}>{LANGUAGE_LABELS[code]}</option>)}</select></label>
             <span className="preview-tag">{t("DEMO MODE")}</span>
