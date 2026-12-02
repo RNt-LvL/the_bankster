@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { normalizeTonAddress } from "../../../lib/ton-address";
+import { normalizeTonAddress } from "../../../../lib/ton-address";
 
 export const runtime = "nodejs";
 export const revalidate = 0;
