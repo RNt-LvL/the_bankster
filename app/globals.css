@@ -284,18 +284,18 @@ body{
   .asset-rows .asset-live-row>small.asset-allocation{grid-column:2;grid-row:2}
 }
 
-/* BANKSTER monogram: the leopard profile is carved into the B counter. */
+/* BANKSTER signature: bold B monogram with a snow leopard profile nested into its bowl. */
 .logo-symbol{width:44px;height:44px;min-width:44px;display:grid;place-items:center;position:relative;overflow:visible;background:transparent;border:0;border-radius:0;box-shadow:none}
-.snow-leopard-mark{position:relative;z-index:1;width:42px;height:46px;display:block;overflow:visible;filter:drop-shadow(0 2px 3px rgba(0,0,0,.12))}
-.monogram-b{transition:fill .25s ease}
+.snow-leopard-mark{position:relative;z-index:1;width:44px;height:44px;display:block;overflow:visible;filter:drop-shadow(0 2px 3px rgba(0,0,0,.12))}
+.monogram-b{fill:#e9e9ef}
+.leopard-initial{fill:#9185ff;stroke:#9185ff;stroke-width:1.2;stroke-linejoin:round}
+.leopard-initial .leopard-eye,.leopard-initial .leopard-muzzle,.leopard-initial .leopard-spots{fill:none;stroke:#15161b;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.monogram-accent{fill:none;stroke:#9185ff;stroke-width:2;stroke-linecap:round;opacity:.9}
 .dark-logo .monogram-b{fill:#25262d}
-.dark-logo .logo-symbol{width:40px;height:42px;min-width:40px}
-.dark-logo .snow-leopard-mark{width:38px;height:42px}
+.dark-logo .leopard-initial .leopard-eye,.dark-logo .leopard-initial .leopard-muzzle,.dark-logo .leopard-initial .leopard-spots{stroke:#f8f8fb}
 @media(prefers-reduced-motion:no-preference){
- .logo-symbol{transition:transform .25s ease}
- .logo:hover .logo-symbol{transform:translateY(-1px)}
- .logo:hover .monogram-b{fill:#fff}
- .dark-logo:hover .monogram-b{fill:#514b8e}
+ .logo-symbol{transition:transform .25s ease,filter .25s ease}
+ .logo:hover .logo-symbol{transform:translateY(-1px);filter:drop-shadow(0 3px 8px rgba(141,130,255,.2))}
 }
-@media(prefers-reduced-motion:reduce){.logo-symbol,.monogram-b{transition:none!important}}
-@media(max-width:650px){.dark-logo .logo-symbol{width:36px;height:38px;min-width:36px}.dark-logo .snow-leopard-mark{width:34px;height:38px}}
+@media(prefers-reduced-motion:reduce){.logo-symbol{transition:none!important}}
+@media(max-width:650px){.dark-logo .logo-symbol{width:38px;height:38px;min-width:38px}.dark-logo .snow-leopard-mark{width:38px;height:38px}}
