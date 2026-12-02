@@ -18,9 +18,11 @@ const TONAPI = "https://tonapi.io/v2";
 const USDT_MASTER = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
 
 const ACCOUNT_CACHE_TTL_MS = 30_000;
+const ACCOUNT_FAILURE_CACHE_TTL_MS = 60_000;
 const JETTON_CACHE_TTL_MS = 5 * 60_000;
 const JETTON_FAILURE_CACHE_TTL_MS = 5 * 60_000;
 const accountCache = new Map<string, { expiresAt: number; payload: Record<string, unknown> }>();
+const accountFailureCache = new Map<string, number>();
 const jettonCache = new Map<string, { expiresAt: number; balance: string | null }>();
 let marketPriceCache: { expiresAt: number; prices: { ton: number | null; usdt: number | null } } | null = null;
 
@@ -96,6 +98,12 @@ export async function GET(request: NextRequest) {
   }
   if (cached) accountCache.delete(address);
 
+  const failedUntil = accountFailureCache.get(address);
+  if (failedUntil && failedUntil > Date.now()) {
+    return apiError("TON providers could not verify this balance. Please retry in about a minute.", 503);
+  }
+  if (failedUntil) accountFailureCache.delete(address);
+
   const cachedJetton = jettonCache.get(address);
   const hasCachedJetton = Boolean(cachedJetton && cachedJetton.expiresAt > Date.now());
   if (cachedJetton && !hasCachedJetton) jettonCache.delete(address);
@@ -153,9 +161,15 @@ export async function GET(request: NextRequest) {
     }
 
     if (balanceNano === null) {
-      return apiError("TON balance could not be verified by either provider. Please retry.", 502);
+      accountFailureCache.set(address, Date.now() + ACCOUNT_FAILURE_CACHE_TTL_MS);
+      if (accountFailureCache.size > 100) {
+        const oldestAddress = accountFailureCache.keys().next().value;
+        if (oldestAddress) accountFailureCache.delete(oldestAddress);
+      }
+      return apiError("TON balance could not be verified by either provider. Please retry in about a minute.", 502);
     }
 
+    accountFailureCache.delete(address);
     // Optional history and token metadata must not block a verified balance.
     const payload = {
       address,
