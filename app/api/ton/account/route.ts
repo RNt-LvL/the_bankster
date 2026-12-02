@@ -5,10 +5,6 @@ export const revalidate = 0;
 
 const TONCENTER = "https://toncenter.com/api/v2";
 
-function validTonAddress(value: string) {
-  return /^(?:-?\d+:[0-9a-fA-F]{64}|[A-Za-z0-9_-]{48})$/.test(value);
-}
-
 function normalizeTonAddress(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const rawMatch = value.match(/^(-?\d+):([0-9a-fA-F]{64})$/);
@@ -31,8 +27,9 @@ function normalizeTonAddress(value: unknown): string | null {
 }
 
 export async function GET(request: NextRequest) {
-  const address = request.nextUrl.searchParams.get("address")?.trim() ?? "";
-  if (!validTonAddress(address)) {
+  const addressInput = request.nextUrl.searchParams.get("address")?.trim() ?? "";
+  const address = normalizeTonAddress(addressInput);
+  if (!address) {
     return NextResponse.json({ error: "A valid TON wallet address is required." }, { status: 400 });
   }
 
