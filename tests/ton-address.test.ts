@@ -52,3 +52,43 @@ test("normalizes the known TON USDT master address to its canonical raw form", (
     "0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe"
   );
 });
+
+
+import { parseJettonBalanceResponse, parseTonBalanceResponse, parseTonTransactionsResponse } from "../lib/ton-account.ts";
+
+test("accepts only a valid TON Center balance payload", () => {
+  assert.equal(parseTonBalanceResponse({ ok: true, result: "123456" }), "123456");
+  assert.equal(parseTonBalanceResponse({ ok: true, result: 123456 }), null);
+  assert.equal(parseTonBalanceResponse({ ok: false, result: "123456" }), null);
+  assert.equal(parseTonBalanceResponse({ ok: true, result: "-1" }), null);
+});
+
+test("validates and safely maps TON Center transaction payloads", () => {
+  assert.deepEqual(parseTonTransactionsResponse({ ok: true, result: [{
+    utime: 1700000000,
+    transaction_id: { hash: "abc", lt: "42" },
+    in_msg: { value: "1000", source: "0:sender" },
+    out_msgs: [{ value: "200", destination: "0:receiver" }]
+  }] }), [{
+    hash: "abc",
+    logicalTime: "42",
+    timestamp: 1700000000,
+    incomingNano: "1000",
+    incomingFrom: "0:sender",
+    outgoing: [{ nano: "200", destination: "0:receiver" }]
+  }]);
+  assert.deepEqual(parseTonTransactionsResponse({ ok: true, result: [{}] }), [{
+    hash: null, logicalTime: null, timestamp: null, incomingNano: "0", incomingFrom: null, outgoing: []
+  }]);
+  assert.equal(parseTonTransactionsResponse({ ok: false, result: [] }), null);
+  assert.equal(parseTonTransactionsResponse({ ok: true, result: {} }), null);
+});
+
+test("trusts a jetton balance only for the expected master contract", () => {
+  const master = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
+  assert.equal(parseJettonBalanceResponse({ jetton_wallets: [] }, master), "0");
+  assert.equal(parseJettonBalanceResponse({ jetton_wallets: [{ jetton: master, balance: "500" }] }, master), "500");
+  assert.equal(parseJettonBalanceResponse({ jetton_wallets: [{ jetton: "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", balance: "500" }] }, master), null);
+  assert.equal(parseJettonBalanceResponse({ jetton_wallets: [{ jetton: master, balance: "-5" }] }, master), null);
+  assert.equal(parseJettonBalanceResponse(null, master), null);
+});
