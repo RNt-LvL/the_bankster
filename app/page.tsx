@@ -310,7 +310,7 @@ export default function Home() {
       <aside className="sidebar">
         <a className="logo" href="#" aria-label="The Bankster home">
           <span className="logo-symbol" aria-hidden="true"><svg className="snow-leopard-mark" viewBox="0 0 72 72" role="presentation" focusable="false">
-  <path className="monogram-b" fillRule="evenodd" d="M8 5H37C54 5 64 13 64 27C64 36 60 42 52 46C62 49 68 56 68 65C68 80 57 88 38 88H8V5ZM22 17V40H36C45 40 50 36 50 28C50 21 45 17 36 17H22ZM22 51V76H38C48 76 54 72 54 63C54 55 48 51 38 51H22Z"/>
+  <path className="monogram-b" fillRule="evenodd" d="M8 4H37C54 4 64 12 64 26C64 35 60 41 52 45C62 48 68 55 68 63C68 67 57 68 38 68H8V4ZM22 15V39H36C45 39 50 35 50 27C50 20 45 15 36 15H22ZM22 50V61H38C48 61 54 57 54 52C54 51 48 50 38 50H22Z"/>
   <g className="leopard-initial" transform="translate(0 0)">
     <path d="M31 58L35 53L38 46L45 42L51 43L55 39L60 42L63 47L60 50L55 50L53 55L47 57L44 65L39 66L41 58L36 62L31 61Z"/>
     <path d="M50 43L51 36L57 41L61 39L62 47" />
