@@ -397,7 +397,7 @@ export default function Home() {
             <label>{t("Email address")}<input type="email" value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} placeholder="name@example.com" maxLength={120} required /></label>
             <button type="submit">＋ {t("Add customer")}</button>
           </form>
-          {backupMessage && <p className="demo-disclaimer" role="status">{backupMessage}</p>}
+          {(storageWarning || backupMessage) && <p className="demo-disclaimer" role={storageWarning ? "alert" : "status"}>{storageWarning || backupMessage}</p>}
           <div className="demo-records">{demoCustomers.length ? [...demoCustomers].sort((a, b) => a.name.localeCompare(b.name, locale)).map((customer) => <div className="demo-record" key={customer.id}><span><b>{customer.name}</b><small>{customer.email}</small></span><button type="button" disabled={demoInvoices.some((invoice) => invoice.customer === customer.name)} title={demoInvoices.some((invoice) => invoice.customer === customer.name) ? t("Cannot remove a customer with draft invoices. Remove or reassign their invoices first.") : t("Remove")} onClick={() => setDemoCustomers((items) => items.filter((item) => item.id !== customer.id))}>{t("Remove")}</button></div>) : <div className="empty-transactions"><b>{t("No customers added")}</b><small>{t("Add a sample customer. Data stays in this browser only.")}</small></div>}</div>
           <p className="demo-disclaimer">{t("Demo only. Customer details are stored in this browser, not uploaded to a server or shared with a team.")}</p>
         </section>}
@@ -408,7 +408,7 @@ export default function Home() {
             <label>{t("Amount (USDT)")}<input type="number" min="0.01" max="1000000000000" step="0.01" value={invoiceAmount} onChange={(event) => setInvoiceAmount(event.target.value)} placeholder="100.00" required /></label>
             <button type="submit" disabled={!demoCustomers.length}>＋ {t("Create draft")}</button>
           </form>
-          {backupMessage && <p className="demo-disclaimer" role="status">{backupMessage}</p>}
+          {(storageWarning || backupMessage) && <p className="demo-disclaimer" role={storageWarning ? "alert" : "status"}>{storageWarning || backupMessage}</p>}
           <div className="demo-records">{demoInvoices.length ? [...demoInvoices].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).map((invoice) => <div className="demo-record" key={invoice.id}><span><b>{invoice.customer}</b><small>{new Date(invoice.createdAt).toLocaleDateString(locale)} · {t(invoice.status)}</small><select aria-label={t("Customer")} title={t("Customer")} value={invoice.customer} onChange={(event) => setDemoInvoices((items) => items.map((item) => item.id === invoice.id ? { ...item, customer: event.target.value } : item))}>{demoCustomers.map((customer) => <option key={customer.id} value={customer.name}>{customer.name}</option>)}</select></span><strong>{invoice.amount.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {invoice.currency}</strong><button type="button" onClick={() => setDemoInvoices((items) => items.filter((item) => item.id !== invoice.id))}>{t("Remove")}</button></div>) : <div className="empty-transactions"><b>{t("No draft invoices")}</b><small>{t("Add a customer first, then create a local draft.")}</small></div>}</div>
           <p className="demo-disclaimer">{t("Drafts only. No invoice is sent, no payment link is generated, and no funds are collected. Data stays in this browser.")}</p>
         </section>}
