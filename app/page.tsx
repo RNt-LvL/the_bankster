@@ -309,27 +309,26 @@ export default function Home() {
     <main className="app-shell" dir={language === "ar" ? "rtl" : "ltr"}>
       <aside className="sidebar">
         <a className="logo" href="#" aria-label="The Bankster home">
-          <span className="logo-symbol" aria-hidden="true"><svg className="snow-leopard-mark" viewBox="0 0 112 80" role="img" aria-label="Ак Барс — крылатый снежный барс, символ Татарстана">
-              <g className="bars-wing bars-wing-left" fill="currentColor">
-                <path d="M48 40C34 28 19 17 4 13c7 10 11 19 13 27-6-4-11-6-16-5 10 10 22 17 37 19 3-6 6-10 10-14Z"/>
-                <path d="M38 43 13 24c8 13 16 21 25 25Zm-7 7L8 37c7 9 14 14 23 17Z" fill="#77718f" opacity=".72"/>
-              </g>
-              <g className="bars-wing bars-wing-right" fill="currentColor">
-                <path d="M59 39C69 23 82 10 101 5c-5 10-7 18-7 26 5-5 10-8 16-9-7 12-17 22-31 29-7-4-13-8-20-12Z"/>
-                <path d="m70 39 23-25c-5 13-12 22-22 29Zm8 9 23-17c-7 10-14 16-23 21Z" fill="#77718f" opacity=".72"/>
-              </g>
-              <path d="M31 49c5-10 17-16 31-15 10 1 17 6 23 12l8-2 8 5-3 7-11 1-5 13h-7l2-14-17-1-8 15h-7l4-16-13 3-5-8Z" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/>
-              <path d="M29 49C18 51 9 60 13 68c4 7 15 5 18-2 2-4 0-7-4-7-3 0-5 2-5 4" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>
-              <path d="M76 45c-1-10 3-20 12-25l8-1 7 6-2 8-8 4-8 12Z" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/>
-              <path d="m85 24 1-8 8 5m8 5 7-3-3 10" fill="currentColor" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/>
-              <path d="M96 32q3-3 6 0" fill="none" stroke="#17181d" strokeWidth="2" strokeLinecap="round"/>
-              <path d="m105 35 5 2-5 3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-              <g fill="#8f83d6">
-                <circle cx="39" cy="43" r="2.1"/><circle cx="48" cy="39" r="1.8"/><circle cx="57" cy="43" r="1.7"/><circle cx="68" cy="47" r="1.5"/>
-                <path d="M90 39q3-3 5 0-2 4-5 0Z"/>
-              </g>
-              <path d="M39 54h4m25 1h4" stroke="#17181d" strokeWidth="1.5" strokeLinecap="round"/>
-            </svg></span>
+          <span className="logo-symbol" aria-hidden="true"><svg className="snow-leopard-mark" viewBox="0 0 128 96" focusable="false">
+  <g className="bars-wing bars-wing-left">
+    <path d="M53 48C37 31 19 18 3 16c8 9 13 19 15 29C12 39 7 37 1 38c10 12 23 19 41 22l11-12Z" fill="currentColor"/>
+    <path d="M39 43 12 24c8 14 17 23 29 28M31 53 7 43c8 9 16 14 27 17M44 57 23 53" fill="none" stroke="#8d82ff" strokeWidth="2.2" strokeLinecap="round"/>
+  </g>
+  <g className="bars-wing bars-wing-right">
+    <path d="M75 48c16-17 34-30 50-32-8 9-13 19-15 29 6-6 11-8 17-7-10 12-23 19-41 22L75 48Z" fill="currentColor"/>
+    <path d="m89 43 27-19c-8 14-17 23-29 28m10 1 24-10c-8 9-16 14-27 17m-10-3 21-4" fill="none" stroke="#8d82ff" strokeWidth="2.2" strokeLinecap="round"/>
+  </g>
+  <path className="bars-head" d="M43 38 38 19l20 9q6-4 12 0l20-9-5 19q9 12 5 27-5 18-26 24-21-6-26-24-4-15 5-27Z" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/>
+  <path d="m45 37 11-5 8 7 8-7 11 5-5 12-14 5-14-5Z" fill="#17181d" opacity=".16"/>
+  <path className="bars-eye" d="m48 48 12-4-3 7-9 2Zm32 0-12-4 3 7 9 2Z" fill="#8d82ff"/>
+  <path d="m57 62 7-4 7 4-7 8-7-8Z" fill="#8d82ff"/>
+  <path d="M64 69v8m-8-5q8 5 16 0" fill="none" stroke="#17181d" strokeWidth="2" strokeLinecap="round"/>
+  <g fill="#8d82ff">
+    <path d="m39 55 5 2-4 4-4-3Zm50 0-5 2 4 4 4-3ZM46 66l5 1-3 4-4-2Zm36 0-5 1 3 4 4-2Z"/>
+    <circle cx="55" cy="37" r="1.7"/><circle cx="64" cy="33" r="1.7"/><circle cx="73" cy="37" r="1.7"/>
+  </g>
+  <path d="M20 78q18 14 44 14t44-14" fill="none" stroke="#8d82ff" strokeWidth="1.5" strokeLinecap="round" opacity=".8"/>
+</svg></span>
           <span className="logo-type"><small>THE</small><b>BANKSTER</b></span>
         </a>
         <div className="workspace">
@@ -357,27 +356,26 @@ export default function Home() {
 
       <section className="main-panel">
         <header className="mobile-header">
-          <a className="logo dark-logo" href="#"><span className="logo-symbol" aria-hidden="true"><svg className="snow-leopard-mark" viewBox="0 0 112 80" role="img" aria-label="Ак Барс — крылатый снежный барс, символ Татарстана">
-              <g className="bars-wing bars-wing-left" fill="currentColor">
-                <path d="M48 40C34 28 19 17 4 13c7 10 11 19 13 27-6-4-11-6-16-5 10 10 22 17 37 19 3-6 6-10 10-14Z"/>
-                <path d="M38 43 13 24c8 13 16 21 25 25Zm-7 7L8 37c7 9 14 14 23 17Z" fill="#77718f" opacity=".72"/>
-              </g>
-              <g className="bars-wing bars-wing-right" fill="currentColor">
-                <path d="M59 39C69 23 82 10 101 5c-5 10-7 18-7 26 5-5 10-8 16-9-7 12-17 22-31 29-7-4-13-8-20-12Z"/>
-                <path d="m70 39 23-25c-5 13-12 22-22 29Zm8 9 23-17c-7 10-14 16-23 21Z" fill="#77718f" opacity=".72"/>
-              </g>
-              <path d="M31 49c5-10 17-16 31-15 10 1 17 6 23 12l8-2 8 5-3 7-11 1-5 13h-7l2-14-17-1-8 15h-7l4-16-13 3-5-8Z" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/>
-              <path d="M29 49C18 51 9 60 13 68c4 7 15 5 18-2 2-4 0-7-4-7-3 0-5 2-5 4" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>
-              <path d="M76 45c-1-10 3-20 12-25l8-1 7 6-2 8-8 4-8 12Z" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/>
-              <path d="m85 24 1-8 8 5m8 5 7-3-3 10" fill="currentColor" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/>
-              <path d="M96 32q3-3 6 0" fill="none" stroke="#17181d" strokeWidth="2" strokeLinecap="round"/>
-              <path d="m105 35 5 2-5 3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-              <g fill="#8f83d6">
-                <circle cx="39" cy="43" r="2.1"/><circle cx="48" cy="39" r="1.8"/><circle cx="57" cy="43" r="1.7"/><circle cx="68" cy="47" r="1.5"/>
-                <path d="M90 39q3-3 5 0-2 4-5 0Z"/>
-              </g>
-              <path d="M39 54h4m25 1h4" stroke="#17181d" strokeWidth="1.5" strokeLinecap="round"/>
-            </svg></span><span className="logo-type"><small>THE</small><b>BANKSTER</b></span></a>
+          <a className="logo dark-logo" href="#"><span className="logo-symbol" aria-hidden="true"><svg className="snow-leopard-mark" viewBox="0 0 128 96" focusable="false">
+  <g className="bars-wing bars-wing-left">
+    <path d="M53 48C37 31 19 18 3 16c8 9 13 19 15 29C12 39 7 37 1 38c10 12 23 19 41 22l11-12Z" fill="currentColor"/>
+    <path d="M39 43 12 24c8 14 17 23 29 28M31 53 7 43c8 9 16 14 27 17M44 57 23 53" fill="none" stroke="#8d82ff" strokeWidth="2.2" strokeLinecap="round"/>
+  </g>
+  <g className="bars-wing bars-wing-right">
+    <path d="M75 48c16-17 34-30 50-32-8 9-13 19-15 29 6-6 11-8 17-7-10 12-23 19-41 22L75 48Z" fill="currentColor"/>
+    <path d="m89 43 27-19c-8 14-17 23-29 28m10 1 24-10c-8 9-16 14-27 17m-10-3 21-4" fill="none" stroke="#8d82ff" strokeWidth="2.2" strokeLinecap="round"/>
+  </g>
+  <path className="bars-head" d="M43 38 38 19l20 9q6-4 12 0l20-9-5 19q9 12 5 27-5 18-26 24-21-6-26-24-4-15 5-27Z" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/>
+  <path d="m45 37 11-5 8 7 8-7 11 5-5 12-14 5-14-5Z" fill="#17181d" opacity=".16"/>
+  <path className="bars-eye" d="m48 48 12-4-3 7-9 2Zm32 0-12-4 3 7 9 2Z" fill="#8d82ff"/>
+  <path d="m57 62 7-4 7 4-7 8-7-8Z" fill="#8d82ff"/>
+  <path d="M64 69v8m-8-5q8 5 16 0" fill="none" stroke="#17181d" strokeWidth="2" strokeLinecap="round"/>
+  <g fill="#8d82ff">
+    <path d="m39 55 5 2-4 4-4-3Zm50 0-5 2 4 4 4-3ZM46 66l5 1-3 4-4-2Zm36 0-5 1 3 4 4-2Z"/>
+    <circle cx="55" cy="37" r="1.7"/><circle cx="64" cy="33" r="1.7"/><circle cx="73" cy="37" r="1.7"/>
+  </g>
+  <path d="M20 78q18 14 44 14t44-14" fill="none" stroke="#8d82ff" strokeWidth="1.5" strokeLinecap="round" opacity=".8"/>
+</svg></span><span className="logo-type"><small>THE</small><b>BANKSTER</b></span></a>
           <div className="mobile-header-tools">
             <label className="language-picker mobile-language-picker" aria-label={t("Language")}>{language === "tt" ? <span className="tatarstan-flag-wrap" role="img" aria-label="Флаг Татарстана с государственным гербом"><svg className="tatarstan-flag" viewBox="0 0 60 30" aria-hidden="true"><rect width="60" height="14" fill="#009A49" /><rect y="14" width="60" height="2" fill="#fff" /><rect y="16" width="60" height="14" fill="#E4181C" /></svg><img className="tatarstan-emblem" src="https://upload.wikimedia.org/wikipedia/commons/9/90/Coat_of_arms_of_Tatarstan.svg" alt="" /></span> : <span aria-hidden="true">🌐</span>}<select value={language} onChange={(event) => setLanguage(event.target.value as Language)} aria-label={t("Language")}>{(Object.keys(LANGUAGE_LABELS) as Language[]).map((code) => <option key={code} value={code}>{LANGUAGE_LABELS[code]}</option>)}</select></label>
             <span className="preview-tag">{t("DEMO MODE")}</span>
