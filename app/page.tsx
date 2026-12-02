@@ -28,6 +28,7 @@ export default function Home() {
   const [language, setLanguage] = useState<Language>("en");
   const [languageLoaded, setLanguageLoaded] = useState(false);
   const t = (value: string) => TRANSLATIONS[language][value] ?? value;
+  const locale = ({ en: "en-US", zh: "zh-CN", hi: "hi-IN", es: "es-ES", ar: "ar", ru: "ru-RU", tt: "tt-RU" } as Record<Language, string>)[language];
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem("the-bankster-language");
@@ -234,7 +235,7 @@ export default function Home() {
   const tonAmount = tonAccount ? Number(tonAccount.balanceNano) / 1_000_000_000 : null;
   const tonBalance = tonAmount === null
     ? null
-    : tonAmount.toLocaleString("en-US", { maximumFractionDigits: 4 });
+    : tonAmount.toLocaleString(locale, { maximumFractionDigits: 4 });
   const tonValueUsd = tonAmount !== null && tonAccount?.priceUsd !== null && tonAccount?.priceUsd !== undefined
     ? tonAmount * tonAccount.priceUsd
     : null;
@@ -244,13 +245,13 @@ export default function Home() {
     ? usdtAmount * tonAccount.usdtPriceUsd : null;
   const totalValueUsd = tonValueUsd !== null || usdtValueUsd !== null
     ? (tonValueUsd ?? 0) + (usdtValueUsd ?? 0) : null;
-  const formatUsd = (value: number) => value.toLocaleString("en-US", {
+  const formatUsd = (value: number) => value.toLocaleString(locale, {
     style: "currency", currency: "USD", maximumFractionDigits: 2
   });
 
   function formatTransactionDate(timestamp: number | null) {
     return timestamp
-      ? new Date(timestamp * 1000).toLocaleString()
+      ? new Date(timestamp * 1000).toLocaleString(locale)
       : t("Date unavailable");
   }
 
@@ -288,7 +289,7 @@ export default function Home() {
         <nav className="nav-list">
           {nav.map((item) => (
             <button key={item} className={active === item ? "nav-item active" : "nav-item"} onClick={() => setActive(item)}>
-              <span className="nav-icon">{({Home:"⌂",Overview:"⌂",Analytics:"▥",Accounts:"◎",Cards:"▤",Activity:"↔",Invoices:"▧",Customers:"♙",Team:"♧",Settings:"⚙"} as Record<string,string>)[item]}</span>{item}
+              <span className="nav-icon">{({Home:"⌂",Overview:"⌂",Analytics:"▥",Accounts:"◎",Cards:"▤",Activity:"↔",Invoices:"▧",Customers:"♙",Team:"♧",Settings:"⚙"} as Record<string,string>)[item]}</span>{t(item)}
             </button>
           ))}
         </nav>
@@ -336,19 +337,19 @@ export default function Home() {
             <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? t("My assets") : t("Connected wallet")}</h2></div><div className="asset-card-actions"><span className="count">{tonAccount ? (usdtAmount !== null ? "2 ASSETS" : "1 ASSET") : "0 ASSETS"}</span>{address && <button className="refresh-button" onClick={() => setRefreshKey((key) => key + 1)} disabled={tonLoading}>{tonLoading ? t("Refreshing…") : t("Refresh ↻")}</button>}</div></div>
             <div className="asset-filters"><span className="filter-active">{t("All")}</span><span>{t("Stablecoins")}</span><span>{t("Crypto")}</span><span className="filter-note">{t("Verified data only")}</span></div>
             <div className="table-head"><span>{t("ASSET")}</span><span>{t("BALANCE")}</span><span>{t("PRICE")}</span><span>{t("ALLOCATION")}</span></div>
-            {tonAccount ? <div className="asset-rows"><div className="asset-live-row"><span><b>{t("Toncoin")}</b><small>TON · TON mainnet</small></span><b>{tonBalance} TON</b><small>{tonAccount.priceUsd !== null ? `${formatUsd(tonAccount.priceUsd)} / TON` : t("Market price unavailable")}</small><small>{tonValueUsd !== null ? `${formatUsd(tonValueUsd)} estimated value` : t("USD value unavailable")}</small></div>{usdtAmount !== null && <div className="asset-live-row"><span><b>Tether USD</b><small>USDT · verified TON jetton</small></span><b>{usdtAmount.toLocaleString("en-US",{maximumFractionDigits:2})} USDT</b><small>{tonAccount.usdtPriceUsd !== null ? `${formatUsd(tonAccount.usdtPriceUsd)} / USDT` : t("Market price unavailable")}</small><small>{usdtValueUsd !== null ? `${formatUsd(usdtValueUsd)} estimated value` : usdtAmount === 0 ? t("No USDT held in this wallet") : t("USD value unavailable")}</small></div>}{tonAccount.usdtBalance === null && <div className="asset-live-row"><span><b>Tether USD</b><small>USDT · TON mainnet</small></span><b>{t("Unavailable")}</b><small>{t("Jetton data provider did not return a verified balance.")}</small><small>{t("Retry later")}</small></div>}</div> : <div className="empty-assets"><span className="empty-mark">◇</span><b>{tonLoading ? t("Loading wallet data") : t("No verified assets to display")}</b><small>{tonError || t("Connect a wallet to load supported assets.")}</small></div>}
+            {tonAccount ? <div className="asset-rows"><div className="asset-live-row"><span><b>{t("Toncoin")}</b><small>TON · TON mainnet</small></span><b>{tonBalance} TON</b><small>{tonAccount.priceUsd !== null ? `${formatUsd(tonAccount.priceUsd)} / TON` : t("Market price unavailable")}</small><small>{tonValueUsd !== null ? `${formatUsd(tonValueUsd)} estimated value` : t("USD value unavailable")}</small></div>{usdtAmount !== null && <div className="asset-live-row"><span><b>Tether USD</b><small>USDT · verified TON jetton</small></span><b>{usdtAmount.toLocaleString(locale,{maximumFractionDigits:2})} USDT</b><small>{tonAccount.usdtPriceUsd !== null ? `${formatUsd(tonAccount.usdtPriceUsd)} / USDT` : t("Market price unavailable")}</small><small>{usdtValueUsd !== null ? `${formatUsd(usdtValueUsd)} estimated value` : usdtAmount === 0 ? t("No USDT held in this wallet") : t("USD value unavailable")}</small></div>}{tonAccount.usdtBalance === null && <div className="asset-live-row"><span><b>Tether USD</b><small>USDT · TON mainnet</small></span><b>{t("Unavailable")}</b><small>{t("Jetton data provider did not return a verified balance.")}</small><small>{t("Retry later")}</small></div>}</div> : <div className="empty-assets"><span className="empty-mark">◇</span><b>{tonLoading ? t("Loading wallet data") : t("No verified assets to display")}</b><small>{tonError || t("Connect a wallet to load supported assets.")}</small></div>}
           </section>
 
           <section className="data-card transactions-card">
             <div className="card-heading"><div><span className="card-icon">↔</span><h2>{mode === "personal" ? t("Transactions") : t("Wallet activity")}</h2></div><span className="arrow">›</span></div>
             <div className="transaction-head"><span>{t("TYPE")}</span><span>{t("AMOUNT")}</span><span>{t("DATE")}</span></div>
-            {tonAccount?.transactions.length ? <div className="live-transactions">{tonAccount.transactions.map((tx, index) => <div className="live-transaction" key={tx.hash ?? index}><span><b>{tx.outgoing.length ? t("Outgoing") : t("Incoming")}</b><small>{formatTransactionDate(tx.timestamp)}</small></span><span>{tx.outgoing.length ? `−${(Number(tx.outgoing.reduce((sum, item) => sum + BigInt(item.nano || "0"), 0n)) / 1_000_000_000).toLocaleString("en-US", { maximumFractionDigits: 4 })} TON` : `+${(Number(BigInt(tx.incomingNano || "0")) / 1_000_000_000).toLocaleString("en-US", { maximumFractionDigits: 4 })} TON`}</span><a href={tx.hash ? `https://tonviewer.com/transaction/${tx.hash}` : undefined} target="_blank" rel="noreferrer">{tx.hash ? "View ↗" : "—"}</a></div>)}</div> : <div className="empty-transactions"><span className="empty-mark">⌁</span><b>{tonLoading ? t("Loading activity") : t("No verified transactions")}</b><small>{tonError || (address ? t("No recent transactions returned by TON.") : t("Connect a wallet to view on-chain activity."))}</small></div>}
+            {tonAccount?.transactions.length ? <div className="live-transactions">{tonAccount.transactions.map((tx, index) => <div className="live-transaction" key={tx.hash ?? index}><span><b>{tx.outgoing.length ? t("Outgoing") : t("Incoming")}</b><small>{formatTransactionDate(tx.timestamp)}</small></span><span>{tx.outgoing.length ? `−${(Number(tx.outgoing.reduce((sum, item) => sum + BigInt(item.nano || "0"), 0n)) / 1_000_000_000).toLocaleString(locale, { maximumFractionDigits: 4 })} TON` : `+${(Number(BigInt(tx.incomingNano || "0")) / 1_000_000_000).toLocaleString(locale, { maximumFractionDigits: 4 })} TON`}</span><a href={tx.hash ? `https://tonviewer.com/transaction/${tx.hash}` : undefined} target="_blank" rel="noreferrer">{tx.hash ? "View ↗" : "—"}</a></div>)}</div> : <div className="empty-transactions"><span className="empty-mark">⌁</span><b>{tonLoading ? t("Loading activity") : t("No verified transactions")}</b><small>{tonError || (address ? t("No recent transactions returned by TON.") : t("Connect a wallet to view on-chain activity."))}</small></div>}
           </section>
         </div>}
         {active === "Activity" && <section className="data-card activity-page">
           <div className="card-heading"><div><span className="card-icon">↔</span><h2>{t("Recent transactions")}</h2></div><span className="count">{t("TON MAINNET")}</span></div>
           <div className="transaction-head"><span>{t("TYPE")}</span><span>{t("AMOUNT")}</span><span>{t("DATE")}</span></div>
-          {tonAccount?.transactions.length ? <div className="live-transactions">{tonAccount.transactions.map((tx, index) => <div className="live-transaction" key={tx.hash ?? index}><span><b>{tx.outgoing.length ? t("Outgoing") : t("Incoming")}</b><small>{formatTransactionDate(tx.timestamp)}</small></span><span>{tx.outgoing.length ? `−${(Number(tx.outgoing.reduce((sum, item) => sum + BigInt(item.nano || "0"), 0n)) / 1_000_000_000).toLocaleString("en-US", { maximumFractionDigits: 4 })} TON` : `+${(Number(BigInt(tx.incomingNano || "0")) / 1_000_000_000).toLocaleString("en-US", { maximumFractionDigits: 4 })} TON`}</span><a href={tx.hash ? `https://tonviewer.com/transaction/${tx.hash}` : undefined} target="_blank" rel="noreferrer">{tx.hash ? "View ↗" : "—"}</a></div>)}</div> : <div className="empty-transactions"><span className="empty-mark">⌁</span><b>{tonLoading ? t("Loading activity") : t("No verified transactions")}</b><small>{tonError || (address ? t("No recent transactions returned by TON.") : t("Connect a wallet to view on-chain activity."))}</small></div>}
+          {tonAccount?.transactions.length ? <div className="live-transactions">{tonAccount.transactions.map((tx, index) => <div className="live-transaction" key={tx.hash ?? index}><span><b>{tx.outgoing.length ? t("Outgoing") : t("Incoming")}</b><small>{formatTransactionDate(tx.timestamp)}</small></span><span>{tx.outgoing.length ? `−${(Number(tx.outgoing.reduce((sum, item) => sum + BigInt(item.nano || "0"), 0n)) / 1_000_000_000).toLocaleString(locale, { maximumFractionDigits: 4 })} TON` : `+${(Number(BigInt(tx.incomingNano || "0")) / 1_000_000_000).toLocaleString(locale, { maximumFractionDigits: 4 })} TON`}</span><a href={tx.hash ? `https://tonviewer.com/transaction/${tx.hash}` : undefined} target="_blank" rel="noreferrer">{tx.hash ? "View ↗" : "—"}</a></div>)}</div> : <div className="empty-transactions"><span className="empty-mark">⌁</span><b>{tonLoading ? t("Loading activity") : t("No verified transactions")}</b><small>{tonError || (address ? t("No recent transactions returned by TON.") : t("Connect a wallet to view on-chain activity."))}</small></div>}
         </section>}
         {mode === "business" && active === "Customers" && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">♙</span><h2>{t("Customers")}</h2></div><div className="demo-heading-actions"><span className="count">{t("LOCAL DEMO")}</span><button type="button" className="export-button" onClick={exportCustomers} disabled={!demoCustomers.length}>{t("Export CSV ↓")}</button></div></div>
@@ -367,7 +368,7 @@ export default function Home() {
             <label>{t("Amount (USDT)")}<input type="number" min="0.01" step="0.01" value={invoiceAmount} onChange={(event) => setInvoiceAmount(event.target.value)} placeholder="100.00" required /></label>
             <button type="submit" disabled={!demoCustomers.length}>＋ {t("Create draft")}</button>
           </form>
-          <div className="demo-records">{demoInvoices.length ? demoInvoices.map((invoice) => <div className="demo-record" key={invoice.id}><span><b>{invoice.customer}</b><small>{new Date(invoice.createdAt).toLocaleDateString()} · {invoice.status}</small></span><strong>{invoice.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {invoice.currency}</strong><button type="button" onClick={() => setDemoInvoices((items) => items.filter((item) => item.id !== invoice.id))}>{t("Remove")}</button></div>) : <div className="empty-transactions"><b>{t("No draft invoices")}</b><small>{t("Add a customer first, then create a local draft.")}</small></div>}</div>
+          <div className="demo-records">{demoInvoices.length ? demoInvoices.map((invoice) => <div className="demo-record" key={invoice.id}><span><b>{invoice.customer}</b><small>{new Date(invoice.createdAt).toLocaleDateString(locale)} · {invoice.status}</small></span><strong>{invoice.amount.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {invoice.currency}</strong><button type="button" onClick={() => setDemoInvoices((items) => items.filter((item) => item.id !== invoice.id))}>{t("Remove")}</button></div>) : <div className="empty-transactions"><b>{t("No draft invoices")}</b><small>{t("Add a customer first, then create a local draft.")}</small></div>}</div>
           <p className="demo-disclaimer">Drafts only. No invoice is sent, no payment link is generated, and no funds are collected. Data stays in this browser.</p>
         </section>}
         {active !== "Accounts" && active !== "Home" && active !== "Overview" && active !== "Activity" && active !== "Customers" && active !== "Invoices" && <section className="data-card workspace-placeholder">
