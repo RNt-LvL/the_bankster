@@ -17,6 +17,9 @@ const TONCENTER = "https://toncenter.com/api/v2";
 const TONAPI = "https://tonapi.io/v2";
 const USDT_MASTER = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
 
+const ACCOUNT_CACHE_TTL_MS = 30_000;
+const accountCache = new Map<string, { expiresAt: number; payload: Record<string, unknown> }>();
+
 function apiError(message: string, status: number) {
   return NextResponse.json(
     { error: message },
@@ -49,6 +52,12 @@ export async function GET(request: NextRequest) {
   const addressInput = request.nextUrl.searchParams.get("address")?.trim() ?? "";
   const address = normalizeTonAddress(addressInput);
   if (!address) return apiError("A valid TON wallet address is required.", 400);
+
+  const cached = accountCache.get(address);
+  if (cached && cached.expiresAt > Date.now()) {
+    return NextResponse.json(cached.payload, { headers: { "Cache-Control": "no-store, max-age=0" } });
+  }
+  if (cached) accountCache.delete(address);
 
   try {
     const [balanceData, transactionsData, jettonData, tonApiAccountData, tonApiTransactionsData, tonApiJettonData, pricesResponse] = await Promise.all([
@@ -109,7 +118,7 @@ export async function GET(request: NextRequest) {
 
     // Recent activity is useful but should not prevent the wallet balance from
     // loading when both transaction indexers are temporarily unavailable.
-    return NextResponse.json({
+    const payload = {
       address,
       balanceNano,
       priceUsd: pricesResponse?.ton ?? null,
@@ -117,7 +126,13 @@ export async function GET(request: NextRequest) {
       usdtPriceUsd: pricesResponse?.usdt ?? null,
       transactions: transactions ?? [],
       fetchedAt: new Date().toISOString()
-    }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+    };
+    accountCache.set(address, { expiresAt: Date.now() + ACCOUNT_CACHE_TTL_MS, payload });
+    if (accountCache.size > 100) {
+      const oldestAddress = accountCache.keys().next().value;
+      if (oldestAddress) accountCache.delete(oldestAddress);
+    }
+    return NextResponse.json(payload, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch (error) {
     console.error("[ton-account] unexpected route failure", error instanceof Error ? error.name : "unknown");
     return apiError("Could not reach TON data providers. Please retry.", 502);
