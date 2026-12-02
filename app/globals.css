@@ -46,7 +46,7 @@
 
 .demo-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:18px;border-bottom:1px solid #e8eaed}
 .demo-form label{display:flex;flex-direction:column;gap:7px;color:#777f89;font-size:10px;font-weight:700;letter-spacing:.04em}
-.demo-form input,.demo-form select{width:100%;min-width:0;border:1px solid #dfe3e8;border-radius:9px;padding:11px 12px;background:#fff;color:#20242a;font:12px inherit;outline:none}
+.demo-form input,.demo-form select{width:100%;min-width:0;border:1px solid #dfe3e8;border-radius:9px;padding:11px 12px;background:#fff;color:#20242a;font:inherit;font-size:12px;outline:none}
 .demo-form input:focus,.demo-form select:focus{border-color:#87909b;box-shadow:0 0 0 3px #87909b20}
 .demo-form button{align-self:end;border:0;border-radius:9px;padding:12px 14px;background:#17191d;color:#fff;font-size:11px;font-weight:700;cursor:pointer}
 .demo-form button:disabled{opacity:.4;cursor:not-allowed}
