@@ -296,7 +296,17 @@ export default function Home() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <label className="language-picker" aria-label={t("Language")}>{language === "tt" ? <svg className="tatarstan-flag" viewBox="0 0 60 30" role="img" aria-label="Флаг Татарстана"><rect width="60" height="14" fill="#009A49" /><rect y="14" width="60" height="2" fill="#fff" /><rect y="16" width="60" height="14" fill="#E4181C" /></svg> : <span>🌐</span>}<select value={language} onChange={(event) => setLanguage(event.target.value as Language)}>{(Object.keys(LANGUAGE_LABELS) as Language[]).map((code) => <option key={code} value={code}>{LANGUAGE_LABELS[code]}</option>)}</select></label>
+          <label className="language-picker" aria-label={t("Language")}>{language === "tt" ? <svg className="tatarstan-flag" viewBox="0 0 60 30" role="img" aria-label="Флаг Татарстана с белым барсом">
+            <rect width="60" height="14" fill="#009A49" />
+            <rect y="14" width="60" height="2" fill="#fff" />
+            <rect y="16" width="60" height="14" fill="#E4181C" />
+            <circle cx="30" cy="15" r="9.2" fill="#E4181C" stroke="#fff" strokeWidth="1.15" />
+            <circle cx="30" cy="15" r="7.5" fill="none" stroke="#fff" strokeWidth=".45" opacity=".85" />
+            <path d="M22.4 12.8 18.5 9.7 24.7 10.8 27.1 12.1 30 10.9 32.9 12.1 35.3 10.8 41.5 9.7 37.6 12.8 35.4 14.2 37.2 17.1 35.8 20.1 32.7 20.6 30.7 18.8 28.7 20.6 25.6 20.1 24.2 17.1 26 14.2Z" fill="#fff" stroke="#087A43" strokeWidth=".55" strokeLinejoin="round" />
+            <path d="M26.1 14.1 28.1 13.2 30 14 31.9 13.2 33.9 14.1 33.2 16.3 31.4 17.1 30 16.2 28.6 17.1 26.8 16.3Z" fill="#fff" />
+            <circle cx="30" cy="14.8" r=".55" fill="#087A43" />
+            <path d="M27.5 17.3 25.6 19.5 27.7 19.1 29.1 17.8M32.5 17.3 34.4 19.5 32.3 19.1 30.9 17.8" fill="none" stroke="#087A43" strokeWidth=".65" strokeLinecap="round" />
+          </svg> : <span>🌐</span>}<select value={language} onChange={(event) => setLanguage(event.target.value as Language)}>{(Object.keys(LANGUAGE_LABELS) as Language[]).map((code) => <option key={code} value={code}>{LANGUAGE_LABELS[code]}</option>)}</select></label>
           <div className="profile"><div className="profile-avatar">{address ? address.slice(2,4).toUpperCase() : "G"}</div><div><b>{address ? t("Connected wallet") : t("Guest account")}</b><small>{address ? address.slice(0,6)+"…"+address.slice(-5) : t("Preview workspace")}</small></div></div>
           {address && <button className="copy-address" onClick={copyAddress}>{copied ? t("Address copied") : t("Copy wallet address")}</button>}
         </div>
