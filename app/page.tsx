@@ -167,9 +167,10 @@ export default function Home() {
         throw new Error("Backup data failed validation. Your current records were not changed.");
       }
       if (new Set(customers.map((item) => item.id)).size !== customers.length ||
+          new Set(customers.map((item) => item.name.trim().toLowerCase())).size !== customers.length ||
           new Set(customers.map((item) => item.email.trim().toLowerCase())).size !== customers.length ||
           new Set(invoices.map((item) => item.id)).size !== invoices.length) {
-        throw new Error("Backup contains duplicate record IDs. Your current records were not changed.");
+        throw new Error("Backup contains duplicate customer names, email addresses, or record IDs. Your current records were not changed.");
       }
       if (!window.confirm(`Restore ${customers.length} customers and ${invoices.length} draft invoices? This replaces the records currently saved in this browser.`)) return;
       const restored = JSON.stringify({ customers, invoices });
@@ -192,8 +193,16 @@ export default function Home() {
     event.preventDefault();
     const name = customerName.trim(), email = customerEmail.trim();
     if (!name || !email || name.length > 80 || email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
+    if (demoCustomers.length >= 10000) {
+      setBackupMessage("The local demo limit of 10,000 customers has been reached.");
+      return;
+    }
     if (demoCustomers.some((item) => item.email.trim().toLowerCase() === email.toLowerCase())) {
       setBackupMessage("A customer with this email already exists.");
+      return;
+    }
+    if (demoCustomers.some((item) => item.name.trim().toLowerCase() === name.toLowerCase())) {
+      setBackupMessage("A customer with this name already exists. Use a unique name so draft invoices stay linked correctly.");
       return;
     }
     setDemoCustomers((items) => [...items, { id: crypto.randomUUID(), name, email }]);
