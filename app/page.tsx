@@ -167,6 +167,7 @@ export default function Home() {
         throw new Error("Backup data failed validation. Your current records were not changed.");
       }
       if (new Set(customers.map((item) => item.id)).size !== customers.length ||
+          new Set(customers.map((item) => item.email.trim().toLowerCase())).size !== customers.length ||
           new Set(invoices.map((item) => item.id)).size !== invoices.length) {
         throw new Error("Backup contains duplicate record IDs. Your current records were not changed.");
       }
@@ -389,7 +390,7 @@ export default function Home() {
           <div className="card-heading"><div><span className="card-icon">▧</span><h2>{t("Invoices")}</h2></div><div className="demo-heading-actions"><span className="count">{t("DRAFTS ONLY")}</span><button type="button" className="export-button" onClick={exportInvoices} disabled={!demoInvoices.length}>{t("Export CSV ↓")}</button></div></div>
           <form className="demo-form" onSubmit={addDemoInvoice}>
             <label>{t("Customer")}<select value={invoiceCustomer} onChange={(event) => setInvoiceCustomer(event.target.value)} required><option value="">{t("Choose customer")}</option>{demoCustomers.map((customer) => <option key={customer.id} value={customer.name}>{customer.name}</option>)}</select></label>
-            <label>{t("Amount (USDT)")}<input type="number" min="0.01" step="0.01" value={invoiceAmount} onChange={(event) => setInvoiceAmount(event.target.value)} placeholder="100.00" required /></label>
+            <label>{t("Amount (USDT)")}<input type="number" min="0.01" max="1000000000000" step="0.01" value={invoiceAmount} onChange={(event) => setInvoiceAmount(event.target.value)} placeholder="100.00" required /></label>
             <button type="submit" disabled={!demoCustomers.length}>＋ {t("Create draft")}</button>
           </form>
           {backupMessage && <p className="demo-disclaimer" role="status">{backupMessage}</p>}
