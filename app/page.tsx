@@ -30,6 +30,7 @@ export default function Home() {
   const [demoCustomers, setDemoCustomers] = useState<DemoCustomer[]>([]);
   const [demoInvoices, setDemoInvoices] = useState<DemoInvoice[]>([]);
   const [demoLoaded, setDemoLoaded] = useState(false);
+  const [storageReady, setStorageReady] = useState(false);
   const [storageWarning, setStorageWarning] = useState("");
   const [backupMessage, setBackupMessage] = useState("");
   const backupInputRef = useRef<HTMLInputElement>(null);
@@ -42,22 +43,36 @@ export default function Home() {
     try {
       const saved = window.localStorage.getItem(DEMO_STORAGE_KEY);
       if (saved) {
-        const parsed = JSON.parse(saved) as { customers?: DemoCustomer[]; invoices?: DemoInvoice[] };
-        setDemoCustomers(Array.isArray(parsed.customers) ? parsed.customers : []);
-        setDemoInvoices(Array.isArray(parsed.invoices) ? parsed.invoices : []);
+        const parsed: unknown = JSON.parse(saved);
+        if (!parsed || typeof parsed !== "object") throw new Error("Saved workspace data is invalid.");
+        const data = parsed as { customers?: unknown; invoices?: unknown };
+        if (!Array.isArray(data.customers) || !Array.isArray(data.invoices)) {
+          throw new Error("Saved workspace data is incomplete. Import a backup to recover it.");
+        }
+        const customers = data.customers as DemoCustomer[];
+        const invoices = data.invoices as DemoInvoice[];
+        const validCustomers = customers.every((item) => item && typeof item.id === "string" && typeof item.name === "string" && typeof item.email === "string");
+        const validInvoices = invoices.every((item) => item && typeof item.id === "string" && typeof item.customer === "string" && typeof item.amount === "number" && Number.isFinite(item.amount) && item.amount > 0 && item.currency === "USDT" && typeof item.createdAt === "string" && !Number.isNaN(Date.parse(item.createdAt)) && item.status === "Draft");
+        if (!validCustomers || !validInvoices) throw new Error("Saved workspace data failed validation. Import a backup to recover it.");
+        setDemoCustomers(customers);
+        setDemoInvoices(invoices);
       }
-    } catch { /* Ignore malformed local demo data. */ }
+      setStorageReady(true);
+    } catch (error) {
+      setStorageWarning(error instanceof Error ? error.message : "Could not read browser storage. Import a backup to recover your records.");
+    }
     setDemoLoaded(true);
   }, []);
 
   useEffect(() => {
-    if (!demoLoaded) return;
+    if (!demoLoaded || !storageReady) return;
     try {
       window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify({ customers: demoCustomers, invoices: demoInvoices }));
+      setStorageWarning("");
     } catch {
-      setStorageWarning("Browser storage is unavailable or full. Export a backup before leaving this page.");
+      setStorageWarning("Browser storage is unavailable or full. Your latest changes may not be saved; export a backup now.");
     }
-  }, [demoCustomers, demoInvoices, demoLoaded]);
+  }, [demoCustomers, demoInvoices, demoLoaded, storageReady]);
 
   function downloadCsv(filename: string, rows: Array<Array<string | number>>) {
     const blob = new Blob([buildCsv(rows)], { type: "text/csv;charset=utf-8" });
@@ -128,9 +143,20 @@ export default function Home() {
       if (!validCustomers || !validInvoices || customers.length > 10000 || invoices.length > 10000) {
         throw new Error("Backup data failed validation. Your current records were not changed.");
       }
+      if (new Set(customers.map((item) => item.id)).size !== customers.length ||
+          new Set(invoices.map((item) => item.id)).size !== invoices.length) {
+        throw new Error("Backup contains duplicate record IDs. Your current records were not changed.");
+      }
       if (!window.confirm(`Restore ${customers.length} customers and ${invoices.length} draft invoices? This replaces the records currently saved in this browser.`)) return;
+      const restored = JSON.stringify({ customers, invoices });
+      try {
+        window.localStorage.setItem(DEMO_STORAGE_KEY, restored);
+      } catch {
+        throw new Error("Could not save this backup in browser storage (it may be full). Your current records were not changed.");
+      }
       setDemoCustomers(customers);
       setDemoInvoices(invoices);
+      setStorageReady(true);
       setStorageWarning("");
       setBackupMessage("Backup restored in this browser. Export a fresh copy after making changes.");
     } catch (error) {
@@ -267,6 +293,7 @@ export default function Home() {
         </div>
 
         <div className="tabs"><button className={active !== "Activity" ? "tab-active" : ""} onClick={() => setActive("Accounts")}>Balances</button><button className={active === "Activity" ? "tab-active" : ""} onClick={() => setActive("Activity")}>History</button></div>
+        {mode === "business" && storageWarning && <p className="demo-disclaimer" role="alert">{storageWarning}</p>}
 
         <section className="total-card">
           <div><p className="overline">{mode === "personal" ? "TOTAL WALLET ASSETS" : "CONNECTED WALLET BALANCE · DEMO"}</p><div className="total-value">{tonBalance ?? "—"} <small>TON</small></div>{totalValueUsd !== null && <p className="usd-estimate">≈ {formatUsd(totalValueUsd)} estimated portfolio value</p>}<p className="muted">{mode === "business" ? "Demo only — this is the connected wallet, not a company treasury." : tonLoading ? "Loading verified on-chain balance…" : tonError || (address ? "Read-only data from TON mainnet." : "Connect a wallet to load your on-chain balance.")}</p></div>
