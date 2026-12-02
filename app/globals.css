@@ -283,3 +283,22 @@ body{
 @media(max-width:650px){
   .asset-rows .asset-live-row>small.asset-allocation{grid-column:2;grid-row:2}
 }
+
+/* Ak Bars — the winged snow leopard, the living signature of Tatarstan. */
+.logo-symbol{width:44px;height:44px;min-width:44px;border:1px solid rgba(220,218,255,.52);border-radius:50%;display:grid;place-items:center;position:relative;overflow:visible;color:#f5f3ff;background:radial-gradient(circle at 50% 42%,rgba(124,113,196,.2),rgba(255,255,255,.015) 68%);box-shadow:0 0 0 4px rgba(255,255,255,.025),0 0 24px rgba(117,105,194,.13),inset 0 0 14px rgba(255,255,255,.055)}
+.logo-symbol:before{content:"";position:absolute;inset:-4px;border:1px solid rgba(170,160,230,.18);border-radius:50%;pointer-events:none}
+.snow-leopard-mark{width:39px;height:39px;overflow:visible;display:block}
+.dark-logo .logo-symbol{color:#22232b;border-color:rgba(70,66,103,.38);background:radial-gradient(circle at 50% 42%,rgba(104,97,168,.14),rgba(255,255,255,.1) 68%);box-shadow:0 0 0 3px rgba(104,97,168,.04),0 0 16px rgba(104,97,168,.1),inset 0 0 10px rgba(104,97,168,.06)}
+.dark-logo .snow-leopard-mark{width:36px;height:36px}
+@media(prefers-reduced-motion:no-preference){
+ .bars-wing{transform-box:fill-box;transition:transform 420ms cubic-bezier(.2,.8,.2,1)}
+ .bars-wing-left{transform-origin:100% 80%;animation:bars-wing-left 5.8s ease-in-out infinite}
+ .bars-wing-right{transform-origin:0% 80%;animation:bars-wing-right 5.8s ease-in-out infinite}
+ .logo:hover .bars-wing-left{transform:rotate(-8deg) translateY(-1px)}
+ .logo:hover .bars-wing-right{transform:rotate(8deg) translateY(-1px)}
+ .logo:hover .logo-symbol{box-shadow:0 0 0 4px rgba(255,255,255,.04),0 0 30px rgba(141,130,255,.28),inset 0 0 16px rgba(255,255,255,.08)}
+ @keyframes bars-wing-left{0%,100%{transform:rotate(0)}50%{transform:rotate(-3deg)}}
+ @keyframes bars-wing-right{0%,100%{transform:rotate(0)}50%{transform:rotate(3deg)}}
+}
+@media(prefers-reduced-motion:reduce){.bars-wing{animation:none!important;transition:none!important}}
+@media(max-width:650px){.dark-logo .logo-symbol{width:42px;height:42px;min-width:42px}.dark-logo .snow-leopard-mark{width:35px;height:35px}}
