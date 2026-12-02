@@ -136,7 +136,7 @@ export default function Home() {
           <div className="heading-right"><span className="demo-pill"><i /> DEMO MODE</span><div className="connect"><TonConnectButton /></div></div>
         </div>
 
-        <div className="tabs"><button className="tab-active">Balances</button><button onClick={() => setActive("Activity")}>History</button></div>
+        <div className="tabs"><button className={active !== "Activity" ? "tab-active" : ""} onClick={() => setActive("Accounts")}>Balances</button><button className={active === "Activity" ? "tab-active" : ""} onClick={() => setActive("Activity")}>History</button></div>
 
         <section className="total-card">
           <div><p className="overline">{mode === "personal" ? "TOTAL WALLET ASSETS" : "CONNECTED WALLET BALANCE · DEMO"}</p><div className="total-value">{tonBalance ?? "—"} <small>TON</small></div>{totalValueUsd !== null && <p className="usd-estimate">≈ {formatUsd(totalValueUsd)} estimated portfolio value</p>}<p className="muted">{mode === "business" ? "Demo only — this is the connected wallet, not a company treasury." : tonLoading ? "Loading verified on-chain balance…" : tonError || (address ? "Read-only data from TON mainnet." : "Connect a wallet to load your on-chain balance.")}</p></div>
@@ -148,7 +148,7 @@ export default function Home() {
           </div>
         </section>
 
-        {mode === "business" && <section className="business-overview">
+        {mode === "business" && active === "Overview" && <section className="business-overview">
           <div className="business-overview-heading"><div><p className="overline">BUSINESS WORKSPACE</p><h2>Company operations</h2></div><span className="setup-status">SETUP REQUIRED</span></div>
           <div className="business-metrics">
             <div><small>INVOICES</small><b>—</b><span>Not connected</span></div>
@@ -157,7 +157,7 @@ export default function Home() {
           </div>
           <p className="business-note">This workspace is a product preview. Business accounts, invoice records, customer data and payment processing have not been connected yet.</p>
         </section>}
-        <div className="content-grid">
+        {(active === "Accounts" || active === "Home" || active === "Overview") && <div className="content-grid">
           <section className="data-card asset-card">
             <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? "My assets" : "Connected wallet"}</h2></div><div className="asset-card-actions"><span className="count">{tonAccount ? (usdtAmount !== null ? "2 ASSETS" : "1 ASSET") : "0 ASSETS"}</span>{address && <button className="refresh-button" onClick={() => setRefreshKey((key) => key + 1)} disabled={tonLoading}>{tonLoading ? "Refreshing…" : "Refresh ↻"}</button>}</div></div>
             <div className="asset-filters"><span className="filter-active">All</span><span>Stablecoins</span><span>Crypto</span><span className="filter-note">Verified data only</span></div>
@@ -170,7 +170,16 @@ export default function Home() {
             <div className="transaction-head"><span>TYPE</span><span>AMOUNT</span><span>DATE</span></div>
             {tonAccount?.transactions.length ? <div className="live-transactions">{tonAccount.transactions.map((tx, index) => <div className="live-transaction" key={tx.hash ?? index}><span><b>{tx.outgoing.length ? "Outgoing" : "Incoming"}</b><small>{formatTransactionDate(tx.timestamp)}</small></span><span>{tx.outgoing.length ? `−${(Number(tx.outgoing.reduce((sum, item) => sum + BigInt(item.nano || "0"), 0n)) / 1_000_000_000).toLocaleString("en-US", { maximumFractionDigits: 4 })} TON` : `+${(Number(BigInt(tx.incomingNano || "0")) / 1_000_000_000).toLocaleString("en-US", { maximumFractionDigits: 4 })} TON`}</span><a href={tx.hash ? `https://tonviewer.com/transaction/${tx.hash}` : undefined} target="_blank" rel="noreferrer">{tx.hash ? "View ↗" : "—"}</a></div>)}</div> : <div className="empty-transactions"><span className="empty-mark">⌁</span><b>{tonLoading ? "Loading activity" : "No verified transactions"}</b><small>{tonError || (address ? "No recent transactions returned by TON." : "Connect a wallet to view on-chain activity.")}</small></div>}
           </section>
-        </div>
+        </div>}
+        {active === "Activity" && <section className="data-card activity-page">
+          <div className="card-heading"><div><span className="card-icon">↔</span><h2>Recent transactions</h2></div><span className="count">TON MAINNET</span></div>
+          <div className="transaction-head"><span>TYPE</span><span>AMOUNT</span><span>DATE</span></div>
+          {tonAccount?.transactions.length ? <div className="live-transactions">{tonAccount.transactions.map((tx, index) => <div className="live-transaction" key={tx.hash ?? index}><span><b>{tx.outgoing.length ? "Outgoing" : "Incoming"}</b><small>{formatTransactionDate(tx.timestamp)}</small></span><span>{tx.outgoing.length ? `−${(Number(tx.outgoing.reduce((sum, item) => sum + BigInt(item.nano || "0"), 0n)) / 1_000_000_000).toLocaleString("en-US", { maximumFractionDigits: 4 })} TON` : `+${(Number(BigInt(tx.incomingNano || "0")) / 1_000_000_000).toLocaleString("en-US", { maximumFractionDigits: 4 })} TON`}</span><a href={tx.hash ? `https://tonviewer.com/transaction/${tx.hash}` : undefined} target="_blank" rel="noreferrer">{tx.hash ? "View ↗" : "—"}</a></div>)}</div> : <div className="empty-transactions"><span className="empty-mark">⌁</span><b>{tonLoading ? "Loading activity" : "No verified transactions"}</b><small>{tonError || (address ? "No recent transactions returned by TON." : "Connect a wallet to view on-chain activity.")}</small></div>}
+        </section>}
+        {active !== "Accounts" && active !== "Home" && active !== "Overview" && active !== "Activity" && <section className="data-card workspace-placeholder">
+          <div className="card-heading"><div><span className="card-icon">{active === "Analytics" ? "▥" : active === "Settings" ? "⚙" : "◇"}</span><h2>{active}</h2></div><span className="count">NOT CONNECTED</span></div>
+          <div className="placeholder-content"><span className="empty-mark">◇</span><b>{active} is not connected yet</b><p>{active === "Analytics" ? "Verified reporting will appear here when the required account and transaction data sources are connected." : active === "Cards" ? "Card issuing and card transaction services are not integrated in this preview." : active === "Invoices" ? "Business invoicing is not connected. No invoices can be created or paid here." : active === "Customers" ? "Customer records and a secure business database have not been connected." : active === "Team" ? "Business users, invitations and role permissions are not configured yet." : "Account preferences and security controls will be added when the authenticated account service is available."}</p></div>
+        </section>}
         <footer className="page-footer"><span>THE BANKSTER</span><span>PRIVATE · BUSINESS · DIGITAL ASSETS</span></footer>
         <p className="safety-note">Read-only TON wallet preview. This app does not hold or transfer funds. TON balance and activity come from TON mainnet; USD estimates use market data from CoinGecko and may be delayed or unavailable. USDT is recognized only by its verified master contract; other tokens are not yet integrated. Never share your recovery phrase or private keys.</p><p className="price-attribution">Market data provided by CoinGecko.</p>
       </section>
