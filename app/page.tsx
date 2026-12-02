@@ -70,7 +70,7 @@ export default function Home() {
         const customers = data.customers as DemoCustomer[];
         const invoices = data.invoices as DemoInvoice[];
         const validCustomers = customers.every((item) => item && typeof item.id === "string" && typeof item.name === "string" && typeof item.email === "string");
-        const validInvoices = invoices.every((item) => item && typeof item.id === "string" && typeof item.customer === "string" && typeof item.amount === "number" && Number.isFinite(item.amount) && item.amount > 0 && item.currency === "USDT" && typeof item.createdAt === "string" && !Number.isNaN(Date.parse(item.createdAt)) && item.status === "Draft" && customers.some((customer) => customer.name === item.customer));
+        const validInvoices = invoices.every((item) => item && typeof item.id === "string" && typeof item.customer === "string" && typeof item.amount === "number" && Number.isFinite(item.amount) && item.amount > 0 && item.currency === "USDT" && typeof item.createdAt === "string" && !Number.isNaN(Date.parse(item.createdAt)) && item.status === "Draft");
         if (!validCustomers || !validInvoices) throw new Error("Saved workspace data failed validation. Import a backup to recover it.");
         setDemoCustomers(customers);
         setDemoInvoices(invoices);
@@ -157,7 +157,7 @@ export default function Home() {
       const validInvoices = invoices.every((item) => item && typeof item.id === "string" &&
         typeof item.customer === "string" && typeof item.amount === "number" &&
         Number.isFinite(item.amount) && item.amount > 0 && item.currency === "USDT" &&
-        typeof item.createdAt === "string" && !Number.isNaN(Date.parse(item.createdAt)) && item.status === "Draft");
+        typeof item.createdAt === "string" && !Number.isNaN(Date.parse(item.createdAt)) && item.status === "Draft" && customers.some((customer) => customer.name === item.customer));
       if (!validCustomers || !validInvoices || customers.length > 10000 || invoices.length > 10000) {
         throw new Error("Backup data failed validation. Your current records were not changed.");
       }
