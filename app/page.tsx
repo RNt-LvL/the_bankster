@@ -296,7 +296,7 @@ export default function Home() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <label className="language-picker" aria-label={t("Language")}>{language === "tt" ? <svg className="tatarstan-flag" viewBox="0 0 60 40" role="img" aria-label="Флаг Татарстана"><rect width="60" height="18.67" fill="#009A49" /><rect y="18.67" width="60" height="2.66" fill="#fff" /><rect y="21.33" width="60" height="18.67" fill="#E4181C" /></svg> : <span>🌐</span>}<select value={language} onChange={(event) => setLanguage(event.target.value as Language)}>{(Object.keys(LANGUAGE_LABELS) as Language[]).map((code) => <option key={code} value={code}>{LANGUAGE_LABELS[code]}</option>)}</select></label>
+          <label className="language-picker" aria-label={t("Language")}>{language === "tt" ? <svg className="tatarstan-flag" viewBox="0 0 60 30" role="img" aria-label="Флаг Татарстана"><rect width="60" height="14" fill="#009A49" /><rect y="14" width="60" height="2" fill="#fff" /><rect y="16" width="60" height="14" fill="#E4181C" /></svg> : <span>🌐</span>}<select value={language} onChange={(event) => setLanguage(event.target.value as Language)}>{(Object.keys(LANGUAGE_LABELS) as Language[]).map((code) => <option key={code} value={code}>{LANGUAGE_LABELS[code]}</option>)}</select></label>
           <div className="profile"><div className="profile-avatar">{address ? address.slice(2,4).toUpperCase() : "G"}</div><div><b>{address ? t("Connected wallet") : t("Guest account")}</b><small>{address ? address.slice(0,6)+"…"+address.slice(-5) : t("Preview workspace")}</small></div></div>
           {address && <button className="copy-address" onClick={copyAddress}>{copied ? t("Address copied") : t("Copy wallet address")}</button>}
         </div>
