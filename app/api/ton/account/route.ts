@@ -19,7 +19,7 @@ const USDT_MASTER = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
 
 const ACCOUNT_CACHE_TTL_MS = 30_000;
 const JETTON_CACHE_TTL_MS = 5 * 60_000;
-const JETTON_FAILURE_CACHE_TTL_MS = 60_000;
+const JETTON_FAILURE_CACHE_TTL_MS = 5 * 60_000;
 const accountCache = new Map<string, { expiresAt: number; payload: Record<string, unknown> }>();
 const jettonCache = new Map<string, { expiresAt: number; balance: string | null }>();
 
