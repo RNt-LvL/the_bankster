@@ -2,7 +2,7 @@ export function buildCsv(rows: Array<Array<string | number>>): string {
   const escapeCell = (value: string | number) => {
     let cell = String(value);
     // Prevent spreadsheet formula execution when exported values are opened in Excel/Sheets.
-    if (/^[\s]*[=+@-]/.test(cell)) cell = `'${cell}`;
+    if (/^[\uFEFF\s]*[=+@-]/.test(cell)) cell = `'${cell}`;
     return /[",\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
   };
 
