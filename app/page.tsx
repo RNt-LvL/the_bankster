@@ -309,7 +309,7 @@ export default function Home() {
     <main className="app-shell" dir={language === "ar" ? "rtl" : "ltr"}>
       <aside className="sidebar">
         <a className="logo" href="#" aria-label="The Bankster home">
-          <span className="logo-symbol" aria-hidden="true"><svg className="snow-leopard-mark" viewBox="0 0 84 92" role="presentation" focusable="false">
+          <span className="logo-symbol" aria-hidden="true"><svg className="snow-leopard-mark" viewBox="0 0 84 108" role="presentation" focusable="false">
   <path className="monogram-b" fill="#e8e8ef" fillRule="evenodd" d="
     M14 7H45C63 7 73 16 73 31C73 41 68 48 59 52C70 55 77 64 77 76C77 92 65 101 45 101H14V7Z
     M29 20V43H43C52 43 57 39 57 31C57 24 52 20 43 20H29Z
@@ -343,7 +343,7 @@ export default function Home() {
 
       <section className="main-panel">
         <header className="mobile-header">
-          <a className="logo dark-logo" href="#"><span className="logo-symbol" aria-hidden="true"><svg className="snow-leopard-mark" viewBox="0 0 84 92" role="presentation" focusable="false">
+          <a className="logo dark-logo" href="#"><span className="logo-symbol" aria-hidden="true"><svg className="snow-leopard-mark" viewBox="0 0 84 108" role="presentation" focusable="false">
   <path className="monogram-b" fill="#e8e8ef" fillRule="evenodd" d="
     M14 7H45C63 7 73 16 73 31C73 41 68 48 59 52C70 55 77 64 77 76C77 92 65 101 45 101H14V7Z
     M29 20V43H43C52 43 57 39 57 31C57 24 52 20 43 20H29Z
