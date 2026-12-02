@@ -2,7 +2,13 @@
   "name": "the-bankster-mini-app",
   "version": "0.1.0",
   "private": true,
-  "scripts": { "dev": "next dev", "build": "next build", "start": "next start", "lint": "next lint" },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "test": "node --experimental-strip-types --test tests/*.test.ts"
+  },
   "dependencies": {
     "@tonconnect/ui-react": "latest",
     "next": "latest",
@@ -10,5 +16,9 @@
     "react-dom": "latest",
     "telegram-web-app": "latest"
   },
-  "devDependencies": { "@types/node": "latest", "@types/react": "latest", "typescript": "latest" }
+  "devDependencies": {
+    "@types/node": "latest",
+    "@types/react": "latest",
+    "typescript": "latest"
+  }
 }
