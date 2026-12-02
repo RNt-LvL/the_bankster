@@ -265,3 +265,21 @@ body{
   .page-heading,.tabs,.total-card,.content-grid,.business-overview,.activity-page,.workspace-placeholder,
   .business-metrics>div{animation:none!important;filter:none!important}
 }
+
+
+/* Allocation column displays portfolio share, not the asset's USD value. */
+.asset-rows .asset-live-row>small.asset-allocation{
+  justify-self:end;
+  width:max-content;
+  min-width:54px;
+  padding:5px 8px;
+  border:1px solid #e8e5fb;
+  border-radius:999px;
+  background:linear-gradient(120deg,#f6f4ff,#fbfaff);
+  color:#625a9e;
+  font:600 10px 'DM Mono',monospace;
+  text-align:center;
+}
+@media(max-width:650px){
+  .asset-rows .asset-live-row>small.asset-allocation{grid-column:2;grid-row:2}
+}
