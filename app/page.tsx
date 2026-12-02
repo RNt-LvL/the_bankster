@@ -310,6 +310,10 @@ export default function Home() {
             <span className="preview-tag">{t("DEMO MODE")}</span>
           </div>
         </header>
+        <div className="mobile-workspace-controls">
+          <label aria-label={t("Account type")}><span>{t("Account type")}</span><select value={mode} onChange={(event) => { const nextMode = event.target.value as "personal" | "business"; setMode(nextMode); setActive("Accounts"); }}><option value="personal">B2C · {t("Personal account")}</option><option value="business">B2B · {t("Demo business")}</option></select></label>
+          <label aria-label={t("WORKSPACE")}><span>{t("WORKSPACE")}</span><select value={active} onChange={(event) => setActive(event.target.value)}>{nav.map((item) => <option key={item} value={item}>{t(item)}</option>)}</select></label>
+        </div>
         <div className="page-heading">
           <div><p className="overline">{t(mode === "personal" ? "PERSONAL FINANCE" : "BUSINESS FINANCE")}</p><h1>{t(active)} <span>/</span> <small>{t(mode === "personal" ? "Primary Account" : "Company Account")}</small></h1></div>
           <div className="heading-right"><span className="demo-pill"><i /> {t("DEMO MODE")}</span><div className="connect"><button type="button" className="connect-wallet-button" onClick={() => { void tonConnectUI.openModal(); }}>{address ? t("Wallet connected") : t("Connect Wallet")}</button></div></div>
