@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTonAddress, useTonWallet, useTonConnectUI } from "@tonconnect/ui-react";
 import { buildCsv } from "../lib/csv.ts";
+import BrandMark from "../components/BrandMark";
 
 type Mode = "personal" | "business";
 type TonTransaction = {
@@ -309,17 +310,7 @@ export default function Home() {
     <main className="app-shell" dir={language === "ar" ? "rtl" : "ltr"}>
       <aside className="sidebar">
         <a className="logo" href="#" aria-label="The Bankster home">
-          <span className="logo-symbol" aria-hidden="true"><svg className="snow-leopard-mark" viewBox="0 0 100 100" role="presentation" focusable="false">
-  <text className="bankster-letter" x="4" y="88">Б</text>
-  <g className="leopard-silhouette">
-    <path d="M22 66C29 59 39 55 51 56L64 58L72 54L78 56L83 62L80 66L73 66L68 72L59 73L55 87L50 88L51 74L42 73L36 86L31 86L35 71L27 73L22 70Z"/>
-    <path d="M25 64C17 61 14 55 17 49C19 45 24 44 27 47C29 49 28 52 26 53" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>
-    <path d="M71 57L73 47L80 53L85 51L85 62M74 48L75 42L81 48" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/>
-    <path d="M83 62L89 64L83 67" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-    <path className="leopard-eye" d="M78 59L81 58"/>
-    <g className="leopard-spots"><circle cx="39" cy="62" r="1.7"/><circle cx="47" cy="60" r="1.6"/><circle cx="55" cy="62" r="1.5"/><circle cx="63" cy="63" r="1.4"/><circle cx="44" cy="68" r="1.5"/><circle cx="57" cy="68" r="1.4"/></g>
-  </g>
-</svg></span><span className="logo-type"><small>THE</small><b>BANKSTER</b></span>
+          <span className="logo-symbol" aria-hidden="true"><BrandMark /></span><span className="logo-type"><small>THE</small><b>BANKSTER</b></span>
         </a>
         <div className="workspace">
           <div className="avatar">{mode === "personal" ? "ME" : "CO"}</div>
@@ -346,17 +337,7 @@ export default function Home() {
 
       <section className="main-panel">
         <header className="mobile-header">
-          <a className="logo dark-logo" href="#"><span className="logo-symbol" aria-hidden="true"><svg className="snow-leopard-mark" viewBox="0 0 100 100" role="presentation" focusable="false">
-  <text className="bankster-letter" x="4" y="88">Б</text>
-  <g className="leopard-silhouette">
-    <path d="M22 66C29 59 39 55 51 56L64 58L72 54L78 56L83 62L80 66L73 66L68 72L59 73L55 87L50 88L51 74L42 73L36 86L31 86L35 71L27 73L22 70Z"/>
-    <path d="M25 64C17 61 14 55 17 49C19 45 24 44 27 47C29 49 28 52 26 53" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round"/>
-    <path d="M71 57L73 47L80 53L85 51L85 62M74 48L75 42L81 48" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/>
-    <path d="M83 62L89 64L83 67" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-    <path className="leopard-eye" d="M78 59L81 58"/>
-    <g className="leopard-spots"><circle cx="39" cy="62" r="1.7"/><circle cx="47" cy="60" r="1.6"/><circle cx="55" cy="62" r="1.5"/><circle cx="63" cy="63" r="1.4"/><circle cx="44" cy="68" r="1.5"/><circle cx="57" cy="68" r="1.4"/></g>
-  </g>
-</svg></span><span className="logo-type"><small>THE</small><b>BANKSTER</b></span></a>
+          <a className="logo dark-logo" href="#"><span className="logo-symbol" aria-hidden="true"><BrandMark /></span><span className="logo-type"><small>THE</small><b>BANKSTER</b></span></a>
           <div className="mobile-header-tools">
             <label className="language-picker mobile-language-picker" aria-label={t("Language")}>{language === "tt" ? <span className="tatarstan-flag-wrap" role="img" aria-label="Флаг Татарстана с государственным гербом"><svg className="tatarstan-flag" viewBox="0 0 60 30" aria-hidden="true"><rect width="60" height="14" fill="#009A49" /><rect y="14" width="60" height="2" fill="#fff" /><rect y="16" width="60" height="14" fill="#E4181C" /></svg><img className="tatarstan-emblem" src="https://upload.wikimedia.org/wikipedia/commons/9/90/Coat_of_arms_of_Tatarstan.svg" alt="" /></span> : <span aria-hidden="true">🌐</span>}<select value={language} onChange={(event) => setLanguage(event.target.value as Language)} aria-label={t("Language")}>{(Object.keys(LANGUAGE_LABELS) as Language[]).map((code) => <option key={code} value={code}>{LANGUAGE_LABELS[code]}</option>)}</select></label>
             <span className="preview-tag">{t("DEMO MODE")}</span>
