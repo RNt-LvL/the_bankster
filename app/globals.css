@@ -284,20 +284,18 @@ body{
   .asset-rows .asset-live-row>small.asset-allocation{grid-column:2;grid-row:2}
 }
 
-/* Original BANKSTER mark: a leaping snow leopard fused with a swept wing. */
-.logo-symbol{width:72px;height:58px;min-width:72px;display:grid;place-items:center;position:relative;overflow:visible;background:transparent;border:0;border-radius:0;box-shadow:none}
-.logo-symbol:before{content:"";position:absolute;inset:8px 3px;border-radius:50%;background:radial-gradient(ellipse,rgba(141,130,255,.2),transparent 70%);filter:blur(8px);opacity:.55}
-.snow-leopard-mark{position:relative;z-index:1;width:72px;height:58px;display:block;overflow:visible;filter:drop-shadow(0 3px 7px rgba(0,0,0,.14))}
-.dark-logo .logo-symbol{width:64px;min-width:64px;height:52px}
-.dark-logo .snow-leopard-mark{width:64px;height:52px}
+/* BANKSTER monogram: the leopard profile is carved into the B counter. */
+.logo-symbol{width:44px;height:44px;min-width:44px;display:grid;place-items:center;position:relative;overflow:visible;background:transparent;border:0;border-radius:0;box-shadow:none}
+.snow-leopard-mark{position:relative;z-index:1;width:42px;height:46px;display:block;overflow:visible;filter:drop-shadow(0 2px 3px rgba(0,0,0,.12))}
+.monogram-b{transition:fill .25s ease}
+.dark-logo .monogram-b{fill:#25262d}
+.dark-logo .logo-symbol{width:40px;height:42px;min-width:40px}
+.dark-logo .snow-leopard-mark{width:38px;height:42px}
 @media(prefers-reduced-motion:no-preference){
- .bars-wing{transform-box:fill-box;transform-origin:100% 85%;animation:bars-sweep 6.5s ease-in-out infinite}
- .bars-cat{transform-box:fill-box;transform-origin:55% 60%;animation:bars-leap 6.5s ease-in-out infinite}
- .snow-leopard-mark{transition:filter .5s ease,transform .5s cubic-bezier(.2,.8,.2,1)}
- .logo:hover .snow-leopard-mark{transform:translateY(-2px) scale(1.045);filter:drop-shadow(0 0 10px rgba(141,130,255,.35))}
- .logo:hover .bars-wing{animation-play-state:paused;transform:rotate(-4deg) translateY(-2px)}
- @keyframes bars-sweep{0%,100%{transform:rotate(0)}50%{transform:rotate(-1.8deg) translateY(-1px)}}
- @keyframes bars-leap{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.2px)}}
+ .logo-symbol{transition:transform .25s ease}
+ .logo:hover .logo-symbol{transform:translateY(-1px)}
+ .logo:hover .monogram-b{fill:#fff}
+ .dark-logo:hover .monogram-b{fill:#514b8e}
 }
-@media(prefers-reduced-motion:reduce){.bars-wing,.bars-cat,.snow-leopard-mark{animation:none!important;transition:none!important}}
-@media(max-width:650px){.dark-logo .logo-symbol{width:56px;height:46px;min-width:56px}.dark-logo .snow-leopard-mark{width:56px;height:46px}}
+@media(prefers-reduced-motion:reduce){.logo-symbol,.monogram-b{transition:none!important}}
+@media(max-width:650px){.dark-logo .logo-symbol{width:36px;height:38px;min-width:36px}.dark-logo .snow-leopard-mark{width:34px;height:38px}}
