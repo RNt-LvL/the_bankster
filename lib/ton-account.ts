@@ -14,12 +14,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function safeNano(value: unknown): string {
-  return typeof value === "string" && /^\d+$/.test(value) ? value : "0";
+  return typeof value === "string" && /^\\d+$/.test(value) ? value : "0";
 }
 
 /** Parse and validate the TON Center v2 balance response. */
 export function parseTonBalanceResponse(value: unknown): string | null {
-  if (!isRecord(value) || value.ok !== true || typeof value.result !== "string" || !/^\d+$/.test(value.result)) {
+  if (!isRecord(value) || value.ok !== true || typeof value.result !== "string" || !/^\\d+$/.test(value.result)) {
     return null;
   }
   return value.result;
@@ -56,18 +56,31 @@ export function parseTonTransactionsResponse(value: unknown): TonTransaction[] |
 export function parseJettonBalanceResponse(value: unknown, expectedMaster: string): string | null {
   if (!isRecord(value) || !Array.isArray(value.jetton_wallets)) return null;
   const wallets = value.jetton_wallets;
-  if (wallets.length === 0) return "0";
-
   const expected = normalizeTonAddress(expectedMaster);
   if (!expected) return null;
+  if (wallets.length === 0) return "0";
 
   const matchingWallet = wallets.find((item) => {
     if (!isRecord(item)) return false;
     return normalizeTonAddress(item.jetton) === expected;
   });
 
-  if (!isRecord(matchingWallet) || typeof matchingWallet.balance !== "string" || !/^\d+$/.test(matchingWallet.balance)) {
+  if (!isRecord(matchingWallet) || typeof matchingWallet.balance !== "string" || !/^\\d+$/.test(matchingWallet.balance)) {
     return null;
   }
   return matchingWallet.balance;
+}
+
+/** Parse TonAPI's account jetton list, verifying the master contract before accepting a balance. */
+export function parseTonApiJettonBalanceResponse(value: unknown, expectedMaster: string): string | null {
+  if (!isRecord(value) || !Array.isArray(value.balances)) return null;
+  const expected = normalizeTonAddress(expectedMaster);
+  if (!expected) return null;
+  const matching = value.balances.find((item) => {
+    if (!isRecord(item) || !isRecord(item.jetton)) return false;
+    return normalizeTonAddress(item.jetton.address) === expected;
+  });
+  if (!matching) return "0";
+  if (!isRecord(matching) || typeof matching.balance !== "string" || !/^\\d+$/.test(matching.balance)) return null;
+  return matching.balance;
 }
