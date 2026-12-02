@@ -71,8 +71,14 @@ export default function Home() {
         }
         const customers = data.customers as DemoCustomer[];
         const invoices = data.invoices as DemoInvoice[];
-        const validCustomers = customers.every((item) => item && typeof item.id === "string" && item.id.length > 0 && typeof item.name === "string" && item.name.trim().length > 0 && item.name.length <= 80 && typeof item.email === "string" && item.email.trim().length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email.trim()));
-        const validInvoices = invoices.every((item) => item && typeof item.id === "string" && item.id.length > 0 && typeof item.customer === "string" && customers.some((customer) => customer.name === item.customer) && typeof item.amount === "number" && Number.isFinite(item.amount) && item.amount > 0 && item.amount <= 1_000_000_000_000 && item.currency === "USDT" && typeof item.createdAt === "string" && !Number.isNaN(Date.parse(item.createdAt)) && item.status === "Draft");
+        const validCustomers = customers.length <= 10000 &&
+          customers.every((item) => item && typeof item.id === "string" && item.id.length > 0 && typeof item.name === "string" && item.name.trim().length > 0 && item.name.length <= 80 && typeof item.email === "string" && item.email.trim().length > 0 && item.email.trim().length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email.trim())) &&
+          new Set(customers.map((item) => item.id)).size === customers.length &&
+          new Set(customers.map((item) => item.name.trim().toLowerCase())).size === customers.length &&
+          new Set(customers.map((item) => item.email.trim().toLowerCase())).size === customers.length;
+        const validInvoices = invoices.length <= 10000 &&
+          invoices.every((item) => item && typeof item.id === "string" && item.id.length > 0 && typeof item.customer === "string" && customers.some((customer) => customer.name === item.customer) && typeof item.amount === "number" && Number.isFinite(item.amount) && item.amount > 0 && Math.abs(item.amount * 100 - Math.round(item.amount * 100)) < 1e-7 && item.amount <= 1_000_000_000_000 && item.currency === "USDT" && typeof item.createdAt === "string" && !Number.isNaN(Date.parse(item.createdAt)) && item.status === "Draft") &&
+          new Set(invoices.map((item) => item.id)).size === invoices.length;
         if (!validCustomers || !validInvoices) throw new Error("Saved workspace data failed validation. Import a backup to recover it.");
         setDemoCustomers(customers);
         setDemoInvoices(invoices);
@@ -161,7 +167,7 @@ export default function Home() {
       const validInvoices = invoices.every((item) => item && typeof item.id === "string" && item.id.length > 0 &&
         typeof item.customer === "string" && customers.some((customer) => customer.name === item.customer) &&
         typeof item.amount === "number" && Number.isFinite(item.amount) && item.amount > 0 &&
-        item.amount <= 1_000_000_000_000 && item.currency === "USDT" &&
+        Math.abs(item.amount * 100 - Math.round(item.amount * 100)) < 1e-7 && item.amount <= 1_000_000_000_000 && item.currency === "USDT" &&
         typeof item.createdAt === "string" && !Number.isNaN(Date.parse(item.createdAt)) && item.status === "Draft");
       if (!validCustomers || !validInvoices || customers.length > 10000 || invoices.length > 10000) {
         throw new Error("Backup data failed validation. Your current records were not changed.");
@@ -214,7 +220,7 @@ export default function Home() {
     event.preventDefault();
     const amount = Number(invoiceAmount);
     if (!invoiceCustomer || !demoCustomers.some((customer) => customer.name === invoiceCustomer) ||
-        !Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000_000) return;
+        !Number.isFinite(amount) || amount <= 0 || Math.abs(amount * 100 - Math.round(amount * 100)) >= 1e-7 || amount > 1_000_000_000_000) return;
     if (demoInvoices.length >= 10000) {
       setBackupMessage("The local demo limit of 10,000 draft invoices has been reached.");
       return;
