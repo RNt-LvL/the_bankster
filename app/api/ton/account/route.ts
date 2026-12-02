@@ -60,7 +60,9 @@ export async function GET(request: NextRequest) {
   if (cached) accountCache.delete(address);
 
   try {
-    const [balanceData, transactionsData, jettonData, tonApiAccountData, tonApiTransactionsData, tonApiJettonData, pricesResponse] = await Promise.all([
+    // Use TonCenter for the normal request path. Query TonAPI only when a
+    // primary response is unavailable, avoiding unnecessary provider traffic.
+    const [balanceData, transactionsData, jettonData, pricesResponse] = await Promise.all([
       fetchJson("toncenter-balance", `${TONCENTER}/getAddressBalance?address=${encodeURIComponent(address)}`, {
         headers: { accept: "application/json" }
       }, 10000),
@@ -69,15 +71,6 @@ export async function GET(request: NextRequest) {
       }, 10000),
       fetchJson("toncenter-usdt", `https://toncenter.com/api/v3/jetton/wallets?owner_address=${encodeURIComponent(address)}&jetton_address=${USDT_MASTER}&limit=1`, {
         headers: { accept: "application/json", ...(process.env.TONCENTER_API_KEY ? { "X-API-Key": process.env.TONCENTER_API_KEY } : {}) }
-      }, 7000),
-      fetchJson("tonapi-balance", `${TONAPI}/accounts/${encodeURIComponent(address)}`, {
-        headers: { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) }
-      }, 10000),
-      fetchJson("tonapi-transactions", `${TONAPI}/blockchain/accounts/${encodeURIComponent(address)}/transactions?limit=10`, {
-        headers: { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) }
-      }, 10000),
-      fetchJson("tonapi-usdt", `${TONAPI}/accounts/${encodeURIComponent(address)}/jettons`, {
-        headers: { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) }
       }, 7000),
       (async () => {
         try {
@@ -100,24 +93,37 @@ export async function GET(request: NextRequest) {
       })()
     ]);
 
-    // Use TON Center when available, and fall back to TonAPI for balance and
-    // history so a temporary failure or rate limit at one indexer doesn't break the wallet view.
-    const balanceNano = parseTonBalanceResponse(balanceData) ?? parseTonApiBalanceResponse(tonApiAccountData);
-    const transactions = parseTonTransactionsResponse(transactionsData) ?? parseTonApiTransactionsResponse(tonApiTransactionsData);
+    let balanceNano = parseTonBalanceResponse(balanceData);
+    if (balanceNano === null) {
+      const tonApiAccountData = await fetchJson("tonapi-balance", `${TONAPI}/accounts/${encodeURIComponent(address)}`, {
+        headers: { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) }
+      }, 10000);
+      balanceNano = parseTonApiBalanceResponse(tonApiAccountData);
+    }
+
+    let transactions = parseTonTransactionsResponse(transactionsData);
+    if (transactions === null) {
+      const tonApiTransactionsData = await fetchJson("tonapi-transactions", `${TONAPI}/blockchain/accounts/${encodeURIComponent(address)}/transactions?limit=10`, {
+        headers: { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) }
+      }, 10000);
+      transactions = parseTonApiTransactionsResponse(tonApiTransactionsData);
+    }
+
     const tonCenterUsdt = parseJettonBalanceResponse(jettonData, USDT_MASTER);
-    const tonApiUsdt = parseTonApiJettonBalanceResponse(tonApiJettonData, USDT_MASTER);
-    const usdtBalance = tonCenterUsdt && tonCenterUsdt !== "0"
-      ? tonCenterUsdt
-      : tonApiUsdt && tonApiUsdt !== "0"
-        ? tonApiUsdt
-        : tonCenterUsdt ?? tonApiUsdt;
+    let tonApiUsdt: string | null = null;
+    if (tonCenterUsdt === null) {
+      const tonApiJettonData = await fetchJson("tonapi-usdt", `${TONAPI}/accounts/${encodeURIComponent(address)}/jettons`, {
+        headers: { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) }
+      }, 7000);
+      tonApiUsdt = parseTonApiJettonBalanceResponse(tonApiJettonData, USDT_MASTER);
+    }
+    const usdtBalance = tonCenterUsdt ?? tonApiUsdt;
 
     if (balanceNano === null) {
       return apiError("TON balance could not be verified by either provider. Please retry.", 502);
     }
 
-    // Recent activity is useful but should not prevent the wallet balance from
-    // loading when both transaction indexers are temporarily unavailable.
+    // Optional history and token metadata must not block a verified balance.
     const payload = {
       address,
       balanceNano,
