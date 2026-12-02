@@ -24,15 +24,23 @@ function apiError(message: string, status: number) {
   );
 }
 
-async function fetchJson(url: string, init: RequestInit, timeoutMs: number): Promise<unknown | null> {
+async function fetchJson(provider: string, url: string, init: RequestInit, timeoutMs: number): Promise<unknown | null> {
   try {
     const response = await fetch(url, {
       ...init,
       cache: "no-store",
       signal: AbortSignal.timeout(timeoutMs)
     });
-    return response.ok ? await response.json() : null;
-  } catch {
+    if (!response.ok) {
+      console.warn("[ton-account] provider returned an error", { provider, status: response.status });
+      return null;
+    }
+    return await response.json();
+  } catch (error) {
+    console.warn("[ton-account] provider request failed", {
+      provider,
+      error: error instanceof Error ? error.name : "unknown"
+    });
     return null;
   }
 }
@@ -44,22 +52,22 @@ export async function GET(request: NextRequest) {
 
   try {
     const [balanceData, transactionsData, jettonData, tonApiAccountData, tonApiTransactionsData, tonApiJettonData, pricesResponse] = await Promise.all([
-      fetchJson(`${TONCENTER}/getAddressBalance?address=${encodeURIComponent(address)}`, {
+      fetchJson("toncenter-balance", `${TONCENTER}/getAddressBalance?address=${encodeURIComponent(address)}`, {
         headers: { accept: "application/json" }
       }, 10000),
-      fetchJson(`${TONCENTER}/getTransactions?address=${encodeURIComponent(address)}&limit=10`, {
+      fetchJson("toncenter-transactions", `${TONCENTER}/getTransactions?address=${encodeURIComponent(address)}&limit=10`, {
         headers: { accept: "application/json" }
       }, 10000),
-      fetchJson(`https://toncenter.com/api/v3/jetton/wallets?owner_address=${encodeURIComponent(address)}&jetton_address=${USDT_MASTER}&limit=1`, {
+      fetchJson("toncenter-usdt", `https://toncenter.com/api/v3/jetton/wallets?owner_address=${encodeURIComponent(address)}&jetton_address=${USDT_MASTER}&limit=1`, {
         headers: { accept: "application/json", ...(process.env.TONCENTER_API_KEY ? { "X-API-Key": process.env.TONCENTER_API_KEY } : {}) }
       }, 7000),
-      fetchJson(`${TONAPI}/accounts/${encodeURIComponent(address)}`, {
+      fetchJson("tonapi-balance", `${TONAPI}/accounts/${encodeURIComponent(address)}`, {
         headers: { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) }
       }, 10000),
-      fetchJson(`${TONAPI}/blockchain/accounts/${encodeURIComponent(address)}/transactions?limit=10`, {
+      fetchJson("tonapi-transactions", `${TONAPI}/blockchain/accounts/${encodeURIComponent(address)}/transactions?limit=10`, {
         headers: { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) }
       }, 10000),
-      fetchJson(`${TONAPI}/accounts/${encodeURIComponent(address)}/jettons`, {
+      fetchJson("tonapi-usdt", `${TONAPI}/accounts/${encodeURIComponent(address)}/jettons`, {
         headers: { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) }
       }, 7000),
       (async () => {
@@ -110,7 +118,8 @@ export async function GET(request: NextRequest) {
       transactions: transactions ?? [],
       fetchedAt: new Date().toISOString()
     }, { headers: { "Cache-Control": "no-store, max-age=0" } });
-  } catch {
+  } catch (error) {
+    console.error("[ton-account] unexpected route failure", error instanceof Error ? error.name : "unknown");
     return apiError("Could not reach TON data providers. Please retry.", 502);
   }
 }
