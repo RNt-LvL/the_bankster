@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseJettonBalanceResponse, parseTonApiJettonBalanceResponse } from "../lib/ton-account.ts";
+import {
+  parseJettonBalanceResponse,
+  parseTonApiBalanceResponse,
+  parseTonApiJettonBalanceResponse,
+  parseTonApiTransactionsResponse
+} from "../lib/ton-account.ts";
 
 const USDT_MASTER = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
 const USDT_MASTER_RAW = "0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe";
@@ -28,4 +33,38 @@ test("TonAPI parser ignores other jettons and distinguishes an empty list", () =
   }, USDT_MASTER), "0");
   assert.equal(parseTonApiJettonBalanceResponse({ balances: [] }, USDT_MASTER), "0");
   assert.equal(parseTonApiJettonBalanceResponse(null, USDT_MASTER), null);
+});
+
+test("TonAPI account parser accepts a numeric nanoTON balance", () => {
+  assert.equal(parseTonApiBalanceResponse({ balance: 903441031 }), "903441031");
+  assert.equal(parseTonApiBalanceResponse({ balance: "0" }), "0");
+  assert.equal(parseTonApiBalanceResponse({ balance: -1 }), null);
+  assert.equal(parseTonApiBalanceResponse(null), null);
+});
+
+test("TonAPI transactions parser maps incoming and outgoing messages", () => {
+  assert.deepEqual(parseTonApiTransactionsResponse({
+    transactions: [{
+      hash: "abc123",
+      lt: 120072522000007,
+      utime: 1796042855,
+      in_msg: {
+        value: 898392488,
+        source: { address: "0:sender" }
+      },
+      out_msgs: [{
+        value: 111338088,
+        destination: { address: "0:receiver" }
+      }]
+    }]
+  }), [{
+    hash: "abc123",
+    logicalTime: "120072522000007",
+    timestamp: 1796042855,
+    incomingNano: "898392488",
+    incomingFrom: "0:sender",
+    outgoing: [{ nano: "111338088", destination: "0:receiver" }]
+  }]);
+  assert.deepEqual(parseTonApiTransactionsResponse({ transactions: [] }), []);
+  assert.equal(parseTonApiTransactionsResponse(null), null);
 });
