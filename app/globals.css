@@ -207,3 +207,61 @@ body{
   .total-card:after{right:4%;top:-185px}
   .main-panel:before{right:-230px;top:-180px}
 }
+
+
+/* Motion direction: crisp, tactile, and calm — never casino-like. */
+@media (prefers-reduced-motion:no-preference) {
+  .page-heading,.tabs,.total-card,.content-grid,.business-overview,.activity-page,.workspace-placeholder {
+    animation:bankster-rise-in .58s cubic-bezier(.2,.75,.25,1) both;
+  }
+  .tabs{animation-delay:55ms}
+  .total-card{animation-delay:105ms}
+  .content-grid{animation-delay:155ms}
+  .business-overview{animation-delay:190ms}
+  .data-card:nth-child(2){animation-delay:90ms}
+  .business-metrics>div{animation:bankster-rise-in .48s cubic-bezier(.2,.75,.25,1) both}
+  .business-metrics>div:nth-child(2){animation-delay:70ms}
+  .business-metrics>div:nth-child(3){animation-delay:140ms}
+  .asset-rows .asset-live-row:nth-child(1),.live-transactions .live-transaction:nth-child(1),.demo-records .demo-record:nth-child(1){animation-delay:30ms}
+  .asset-rows .asset-live-row:nth-child(2),.live-transactions .live-transaction:nth-child(2),.demo-records .demo-record:nth-child(2){animation-delay:75ms}
+  .asset-rows .asset-live-row:nth-child(3),.live-transactions .live-transaction:nth-child(3),.demo-records .demo-record:nth-child(3){animation-delay:120ms}
+  .asset-rows .asset-live-row:nth-child(4),.live-transactions .live-transaction:nth-child(4),.demo-records .demo-record:nth-child(4){animation-delay:165ms}
+  .asset-rows .asset-live-row:nth-child(5),.live-transactions .live-transaction:nth-child(5),.demo-records .demo-record:nth-child(5){animation-delay:210ms}
+  .total-card .primary-action{position:relative;overflow:hidden}
+  .total-card .primary-action:after{
+    content:"";position:absolute;inset:-40% auto -40% -55%;width:35%;
+    transform:skewX(-22deg);background:linear-gradient(90deg,transparent,rgba(141,130,255,.32),transparent);
+    transition:left .65s cubic-bezier(.2,.7,.2,1);
+  }
+  .total-card .primary-action:hover:after{left:125%}
+  .nav-item{position:relative;overflow:hidden}
+  .nav-item:after{
+    content:"";position:absolute;inset:0 auto 0 -100%;width:65%;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.055),transparent);
+    transition:left .5s ease;pointer-events:none;
+  }
+  .nav-item:hover:after{left:120%}
+  .tabs button{position:relative}
+  .tabs button:after{
+    content:"";position:absolute;left:0;right:100%;bottom:-2px;height:2px;
+    background:linear-gradient(90deg,#756bd0,#b1a9ff);
+    transition:right .24s cubic-bezier(.2,.7,.2,1);
+  }
+  .tabs button:hover:after{right:0}
+  .tabs button.tab-active:after{right:0}
+  .card-icon{transition:transform .28s cubic-bezier(.2,.8,.2,1),box-shadow .28s ease}
+  .data-card:hover .card-icon{transform:translateY(-2px) rotate(-5deg);box-shadow:0 5px 13px rgba(100,88,180,.12)}
+  .demo-form input,.demo-form select{transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+  .demo-form input:focus,.demo-form select:focus{transform:translateY(-1px)}
+  .refresh-button:not(:disabled):active{transform:rotate(-3deg) scale(.97)}
+  .refresh-button:disabled{animation:bankster-pulse 1.1s ease-in-out infinite}
+  @keyframes bankster-rise-in{
+    from{opacity:0;transform:translateY(13px) scale(.992);filter:blur(2px)}
+    to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}
+  }
+  @keyframes bankster-pulse{0%,100%{opacity:.55}50%{opacity:1}}
+}
+@media (prefers-reduced-motion:reduce){
+  .page-heading,.tabs,.total-card,.content-grid,.business-overview,.activity-page,.workspace-placeholder,
+  .business-metrics>div{animation:none!important;filter:none!important}
+}
