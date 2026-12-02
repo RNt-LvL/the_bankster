@@ -305,7 +305,10 @@ export default function Home() {
       <section className="main-panel">
         <header className="mobile-header">
           <a className="logo dark-logo" href="#"><span className="logo-symbol">B</span><span className="logo-type"><small>THE</small><b>BANKSTER</b></span></a>
-          <span className="preview-tag">{t("DEMO MODE")}</span>
+          <div className="mobile-header-tools">
+            <label className="language-picker mobile-language-picker" aria-label={t("Language")}>{language === "tt" ? <span className="tatarstan-flag-wrap" role="img" aria-label="Флаг Татарстана с государственным гербом"><svg className="tatarstan-flag" viewBox="0 0 60 30" aria-hidden="true"><rect width="60" height="14" fill="#009A49" /><rect y="14" width="60" height="2" fill="#fff" /><rect y="16" width="60" height="14" fill="#E4181C" /></svg><img className="tatarstan-emblem" src="https://upload.wikimedia.org/wikipedia/commons/9/90/Coat_of_arms_of_Tatarstan.svg" alt="" /></span> : <span aria-hidden="true">🌐</span>}<select value={language} onChange={(event) => setLanguage(event.target.value as Language)} aria-label={t("Language")}>{(Object.keys(LANGUAGE_LABELS) as Language[]).map((code) => <option key={code} value={code}>{LANGUAGE_LABELS[code]}</option>)}</select></label>
+            <span className="preview-tag">{t("DEMO MODE")}</span>
+          </div>
         </header>
         <div className="page-heading">
           <div><p className="overline">{t(mode === "personal" ? "PERSONAL FINANCE" : "BUSINESS FINANCE")}</p><h1>{t(active)} <span>/</span> <small>{t(mode === "personal" ? "Primary Account" : "Company Account")}</small></h1></div>
