@@ -25,13 +25,19 @@ export default function Home() {
   const address = useTonAddress();
   const wallet = useTonWallet();
   const [mode, setMode] = useState<Mode>("personal");
-  const [language, setLanguage] = useState<Language>(() => {
-    if (typeof window === "undefined") return "en";
-    const saved = window.localStorage.getItem("the-bankster-language");
-    return saved && ["en","zh","hi","es","ar","ru","tt"].includes(saved) ? saved as Language : "en";
-  });
+  const [language, setLanguage] = useState<Language>("en");
+  const [languageLoaded, setLanguageLoaded] = useState(false);
   const t = (value: string) => TRANSLATIONS[language][value] ?? value;
-  useEffect(() => { try { window.localStorage.setItem("the-bankster-language", language); } catch {} }, [language]);
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("the-bankster-language");
+      if (saved && ["en","zh","hi","es","ar","ru","tt"].includes(saved)) setLanguage(saved as Language);
+    } catch {}
+    setLanguageLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (languageLoaded) { try { window.localStorage.setItem("the-bankster-language", language); } catch {} }
+  }, [language, languageLoaded]);
   const [active, setActive] = useState("Accounts");
   const [copied, setCopied] = useState(false);
   const [tonAccount, setTonAccount] = useState<TonAccount | null>(null);
