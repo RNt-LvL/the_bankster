@@ -66,5 +66,6 @@ test("TonAPI transactions parser maps incoming and outgoing messages", () => {
     outgoing: [{ nano: "111338088", destination: "0:receiver" }]
   }]);
   assert.deepEqual(parseTonApiTransactionsResponse({ transactions: [] }), []);
+  assert.equal(parseTonApiTransactionsResponse({ transactions: "invalid" }), null);
   assert.equal(parseTonApiTransactionsResponse(null), null);
 });
