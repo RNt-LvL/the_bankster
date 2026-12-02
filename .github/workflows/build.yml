@@ -1,4 +1,11 @@
 name: Build The Bankster
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bankster-ci-${{ github.ref }}
+  cancel-in-progress: true
 on:
   pull_request:
     branches: [main]
