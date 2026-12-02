@@ -284,26 +284,18 @@ body{
   .asset-rows .asset-live-row>small.asset-allocation{grid-column:2;grid-row:2}
 }
 
-/* BANKSTER Ak Bars signature: bold feline crest, wing motion, restrained violet light. */
-.logo-symbol{width:72px;height:58px;min-width:72px;display:grid;place-items:center;position:relative;overflow:visible;color:#f5f4fb;background:transparent;border:0;border-radius:0;box-shadow:none}
-.logo-symbol:before{content:"";position:absolute;inset:10% 12%;border-radius:50%;background:radial-gradient(ellipse,rgba(141,130,255,.22),transparent 68%);filter:blur(8px);opacity:.7;transition:opacity .4s ease}
-.snow-leopard-mark{position:relative;width:72px;height:58px;overflow:visible;display:block;filter:drop-shadow(0 3px 8px rgba(141,130,255,.12))}
-.dark-logo .logo-symbol{width:66px;min-width:66px;height:54px;color:#24232d;background:transparent;box-shadow:none}
-.dark-logo .snow-leopard-mark{width:66px;height:54px}
+/* Authentic Ak Bars heraldry framed as a premium BANKSTER signature. */
+.logo-symbol{width:64px;height:64px;min-width:64px;display:grid;place-items:center;position:relative;overflow:visible;color:inherit;background:transparent;border:0;border-radius:50%;box-shadow:none}
+.crest-aura{position:absolute;inset:5px;border:1px solid rgba(141,130,255,.36);border-radius:50%;box-shadow:0 0 0 5px rgba(141,130,255,.045),0 0 22px rgba(141,130,255,.13)}
+.snow-leopard-mark{position:relative;z-index:1;width:54px;height:54px;display:block;object-fit:contain;filter:drop-shadow(0 3px 5px rgba(0,0,0,.12))}
+.dark-logo .logo-symbol{width:58px;min-width:58px;height:58px}
+.dark-logo .snow-leopard-mark{width:49px;height:49px}
 @media(prefers-reduced-motion:no-preference){
- .bars-wing{transform-box:fill-box;transition:transform .65s cubic-bezier(.2,.8,.2,1);will-change:transform}
- .bars-wing-left{transform-origin:100% 90%;animation:bars-wing-left 5.8s ease-in-out infinite}
- .bars-wing-right{transform-origin:0% 90%;animation:bars-wing-right 5.8s ease-in-out infinite}
- .bars-head{transform-box:fill-box;transform-origin:50% 50%;animation:bars-head-breathe 5.8s ease-in-out infinite}
- .bars-eye{animation:bars-eye-glow 3.8s ease-in-out infinite}
- .logo:hover .bars-wing-left{transform:rotate(-7deg) translateY(-2px)}
- .logo:hover .bars-wing-right{transform:rotate(7deg) translateY(-2px)}
- .logo:hover .snow-leopard-mark{filter:drop-shadow(0 0 11px rgba(141,130,255,.38))}
- .logo:hover .logo-symbol:before{opacity:1}
- @keyframes bars-wing-left{0%,100%{transform:rotate(0)}50%{transform:rotate(-2.2deg) translateY(-1px)}}
- @keyframes bars-wing-right{0%,100%{transform:rotate(0)}50%{transform:rotate(2.2deg) translateY(-1px)}}
- @keyframes bars-head-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
- @keyframes bars-eye-glow{0%,100%{opacity:.75}50%{opacity:1;filter:drop-shadow(0 0 4px rgba(141,130,255,.8))}}
+ .crest-aura{animation:crest-aura-pulse 5s ease-in-out infinite}
+ .snow-leopard-mark{transition:transform .55s cubic-bezier(.2,.8,.2,1),filter .55s ease}
+ .logo:hover .snow-leopard-mark{transform:scale(1.055) rotate(-2deg);filter:drop-shadow(0 0 8px rgba(141,130,255,.32))}
+ .logo:hover .crest-aura{border-color:rgba(141,130,255,.72);box-shadow:0 0 0 7px rgba(141,130,255,.07),0 0 28px rgba(141,130,255,.22)}
+ @keyframes crest-aura-pulse{0%,100%{transform:scale(.97);opacity:.7}50%{transform:scale(1.035);opacity:1}}
 }
-@media(prefers-reduced-motion:reduce){.bars-wing,.bars-head,.bars-eye{animation:none!important;transition:none!important}}
-@media(max-width:650px){.dark-logo .logo-symbol{width:58px;height:48px;min-width:58px}.dark-logo .snow-leopard-mark{width:58px;height:48px}}
+@media(prefers-reduced-motion:reduce){.crest-aura,.snow-leopard-mark{animation:none!important;transition:none!important}}
+@media(max-width:650px){.dark-logo .logo-symbol{width:52px;height:52px;min-width:52px}.dark-logo .snow-leopard-mark{width:44px;height:44px}}
