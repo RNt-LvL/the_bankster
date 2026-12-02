@@ -309,13 +309,17 @@ export default function Home() {
     <main className="app-shell" dir={language === "ar" ? "rtl" : "ltr"}>
       <aside className="sidebar">
         <a className="logo" href="#" aria-label="The Bankster home">
-          <span className="logo-symbol" aria-hidden="true"><svg className="snow-leopard-mark" viewBox="0 0 84 108" role="presentation" focusable="false">
-  <path className="monogram-b" fill="#e8e8ef" fillRule="evenodd" d="
-    M14 7H45C63 7 73 16 73 31C73 41 68 48 59 52C70 55 77 64 77 76C77 92 65 101 45 101H14V7Z
-    M29 20V43H43C52 43 57 39 57 31C57 24 52 20 43 20H29Z
-    M29 57V87H45C56 87 62 82 62 72C62 62 56 57 45 57H29Z
-    M29 20L36 20L40 14L46 20C53 20 57 24 57 30C57 37 52 42 43 43H29V20Z" />
-  <path d="M58 88L69 77" stroke="#9589ff" strokeWidth="3" strokeLinecap="round"/>
+          <span className="logo-symbol" aria-hidden="true"><svg className="snow-leopard-mark" viewBox="0 0 72 72" role="presentation" focusable="false">
+  <path className="monogram-b" fillRule="evenodd" d="M8 5H37C54 5 64 13 64 27C64 36 60 42 52 46C62 49 68 56 68 65C68 80 57 88 38 88H8V5ZM22 17V40H36C45 40 50 36 50 28C50 21 45 17 36 17H22ZM22 51V76H38C48 76 54 72 54 63C54 55 48 51 38 51H22Z"/>
+  <g className="leopard-initial" transform="translate(0 0)">
+    <path d="M31 58L35 53L38 46L45 42L51 43L55 39L60 42L63 47L60 50L55 50L53 55L47 57L44 65L39 66L41 58L36 62L31 61Z"/>
+    <path d="M50 43L51 36L57 41L61 39L62 47" />
+    <path d="M54 37L55 32L60 38" />
+    <path className="leopard-eye" d="M56 46L59 45" />
+    <path className="leopard-muzzle" d="M61 49L65 50L61 52" />
+    <path className="leopard-spots" d="M39 49L41 47M45 45L47 44M44 54L46 52" />
+  </g>
+  <path className="monogram-accent" d="M12 9V65" />
 </svg></span><span className="logo-type"><small>THE</small><b>BANKSTER</b></span>
         </a>
         <div className="workspace">
@@ -343,13 +347,17 @@ export default function Home() {
 
       <section className="main-panel">
         <header className="mobile-header">
-          <a className="logo dark-logo" href="#"><span className="logo-symbol" aria-hidden="true"><svg className="snow-leopard-mark" viewBox="0 0 84 108" role="presentation" focusable="false">
-  <path className="monogram-b" fill="#e8e8ef" fillRule="evenodd" d="
-    M14 7H45C63 7 73 16 73 31C73 41 68 48 59 52C70 55 77 64 77 76C77 92 65 101 45 101H14V7Z
-    M29 20V43H43C52 43 57 39 57 31C57 24 52 20 43 20H29Z
-    M29 57V87H45C56 87 62 82 62 72C62 62 56 57 45 57H29Z
-    M29 20L36 20L40 14L46 20C53 20 57 24 57 30C57 37 52 42 43 43H29V20Z" />
-  <path d="M58 88L69 77" stroke="#9589ff" strokeWidth="3" strokeLinecap="round"/>
+          <a className="logo dark-logo" href="#"><span className="logo-symbol" aria-hidden="true"><svg className="snow-leopard-mark" viewBox="0 0 72 72" role="presentation" focusable="false">
+  <path className="monogram-b" fillRule="evenodd" d="M8 5H37C54 5 64 13 64 27C64 36 60 42 52 46C62 49 68 56 68 65C68 80 57 88 38 88H8V5ZM22 17V40H36C45 40 50 36 50 28C50 21 45 17 36 17H22ZM22 51V76H38C48 76 54 72 54 63C54 55 48 51 38 51H22Z"/>
+  <g className="leopard-initial" transform="translate(0 0)">
+    <path d="M31 58L35 53L38 46L45 42L51 43L55 39L60 42L63 47L60 50L55 50L53 55L47 57L44 65L39 66L41 58L36 62L31 61Z"/>
+    <path d="M50 43L51 36L57 41L61 39L62 47" />
+    <path d="M54 37L55 32L60 38" />
+    <path className="leopard-eye" d="M56 46L59 45" />
+    <path className="leopard-muzzle" d="M61 49L65 50L61 52" />
+    <path className="leopard-spots" d="M39 49L41 47M45 45L47 44M44 54L46 52" />
+  </g>
+  <path className="monogram-accent" d="M12 9V65" />
 </svg></span><span className="logo-type"><small>THE</small><b>BANKSTER</b></span></a>
           <div className="mobile-header-tools">
             <label className="language-picker mobile-language-picker" aria-label={t("Language")}>{language === "tt" ? <span className="tatarstan-flag-wrap" role="img" aria-label="Флаг Татарстана с государственным гербом"><svg className="tatarstan-flag" viewBox="0 0 60 30" aria-hidden="true"><rect width="60" height="14" fill="#009A49" /><rect y="14" width="60" height="2" fill="#fff" /><rect y="16" width="60" height="14" fill="#E4181C" /></svg><img className="tatarstan-emblem" src="https://upload.wikimedia.org/wikipedia/commons/9/90/Coat_of_arms_of_Tatarstan.svg" alt="" /></span> : <span aria-hidden="true">🌐</span>}<select value={language} onChange={(event) => setLanguage(event.target.value as Language)} aria-label={t("Language")}>{(Object.keys(LANGUAGE_LABELS) as Language[]).map((code) => <option key={code} value={code}>{LANGUAGE_LABELS[code]}</option>)}</select></label>
