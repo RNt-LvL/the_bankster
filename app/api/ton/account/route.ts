@@ -113,7 +113,8 @@ export async function GET(request: NextRequest) {
       hasCachedJetton ? Promise.resolve(null) : fetchJson("toncenter-usdt", `https://toncenter.com/api/v3/jetton/wallets?owner_address=${encodeURIComponent(address)}&jetton_address=${USDT_MASTER}&limit=1`, {
         headers: { accept: "application/json", ...(process.env.TONCENTER_API_KEY ? { "X-API-Key": process.env.TONCENTER_API_KEY } : {}) }
       }, 7000),
-      fetchMarketPrices()\n    ]);
+      fetchMarketPrices()
+    ]);
 
     let balanceNano = parseTonBalanceResponse(balanceData);
     if (balanceNano === null) {
