@@ -18,7 +18,10 @@ const TONAPI = "https://tonapi.io/v2";
 const USDT_MASTER = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
 
 const ACCOUNT_CACHE_TTL_MS = 30_000;
+const JETTON_CACHE_TTL_MS = 5 * 60_000;
+const JETTON_FAILURE_CACHE_TTL_MS = 60_000;
 const accountCache = new Map<string, { expiresAt: number; payload: Record<string, unknown> }>();
+const jettonCache = new Map<string, { expiresAt: number; balance: string | null }>();
 
 function apiError(message: string, status: number) {
   return NextResponse.json(
@@ -59,9 +62,13 @@ export async function GET(request: NextRequest) {
   }
   if (cached) accountCache.delete(address);
 
+  const cachedJetton = jettonCache.get(address);
+  const hasCachedJetton = Boolean(cachedJetton && cachedJetton.expiresAt > Date.now());
+  if (cachedJetton && !hasCachedJetton) jettonCache.delete(address);
+
   try {
-    // Use TonCenter for the normal request path. Query TonAPI only when a
-    // primary response is unavailable, avoiding unnecessary provider traffic.
+    // Use TonCenter for the normal request path. Cache token results separately
+    // so provider rate limits do not trigger another pair of requests per page view.
     const [balanceData, transactionsData, jettonData, pricesResponse] = await Promise.all([
       fetchJson("toncenter-balance", `${TONCENTER}/getAddressBalance?address=${encodeURIComponent(address)}`, {
         headers: { accept: "application/json" }
@@ -69,7 +76,7 @@ export async function GET(request: NextRequest) {
       fetchJson("toncenter-transactions", `${TONCENTER}/getTransactions?address=${encodeURIComponent(address)}&limit=10`, {
         headers: { accept: "application/json" }
       }, 10000),
-      fetchJson("toncenter-usdt", `https://toncenter.com/api/v3/jetton/wallets?owner_address=${encodeURIComponent(address)}&jetton_address=${USDT_MASTER}&limit=1`, {
+      hasCachedJetton ? Promise.resolve(null) : fetchJson("toncenter-usdt", `https://toncenter.com/api/v3/jetton/wallets?owner_address=${encodeURIComponent(address)}&jetton_address=${USDT_MASTER}&limit=1`, {
         headers: { accept: "application/json", ...(process.env.TONCENTER_API_KEY ? { "X-API-Key": process.env.TONCENTER_API_KEY } : {}) }
       }, 7000),
       (async () => {
@@ -109,15 +116,25 @@ export async function GET(request: NextRequest) {
       transactions = parseTonApiTransactionsResponse(tonApiTransactionsData);
     }
 
-    const tonCenterUsdt = parseJettonBalanceResponse(jettonData, USDT_MASTER);
-    let tonApiUsdt: string | null = null;
-    if (tonCenterUsdt === null) {
+    let usdtBalance: string | null = hasCachedJetton
+      ? cachedJetton!.balance
+      : parseJettonBalanceResponse(jettonData, USDT_MASTER);
+    if (!hasCachedJetton && usdtBalance === null) {
       const tonApiJettonData = await fetchJson("tonapi-usdt", `${TONAPI}/accounts/${encodeURIComponent(address)}/jettons`, {
         headers: { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) }
       }, 7000);
-      tonApiUsdt = parseTonApiJettonBalanceResponse(tonApiJettonData, USDT_MASTER);
+      usdtBalance = parseTonApiJettonBalanceResponse(tonApiJettonData, USDT_MASTER);
     }
-    const usdtBalance = tonCenterUsdt ?? tonApiUsdt;
+    if (!hasCachedJetton) {
+      jettonCache.set(address, {
+        balance: usdtBalance,
+        expiresAt: Date.now() + (usdtBalance === null ? JETTON_FAILURE_CACHE_TTL_MS : JETTON_CACHE_TTL_MS)
+      });
+      if (jettonCache.size > 500) {
+        const oldestAddress = jettonCache.keys().next().value;
+        if (oldestAddress) jettonCache.delete(oldestAddress);
+      }
+    }
 
     if (balanceNano === null) {
       return apiError("TON balance could not be verified by either provider. Please retry.", 502);
