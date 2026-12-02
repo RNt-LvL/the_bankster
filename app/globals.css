@@ -76,3 +76,42 @@
 
 .mobile-workspace-controls{display:none}
 @media(max-width:650px){.mobile-workspace-controls{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:8px;margin:-14px 0 22px}.mobile-workspace-controls label{display:flex;flex-direction:column;gap:5px;min-width:0;color:#858b94;font:8px 'DM Mono',monospace;letter-spacing:.04em}.mobile-workspace-controls select{width:100%;min-width:0;border:1px solid #e1e4e8;border-radius:8px;background:#fff;color:#252930;padding:10px 9px;font:10px 'DM Mono',monospace;outline:none}.mobile-workspace-controls select:focus{border-color:#8b929c;box-shadow:0 0 0 2px #8b929c22}}
+
+/* Quiet, purposeful motion: preserve the restrained finance-dashboard feel. */
+@media (prefers-reduced-motion: no-preference) {
+  .data-card,.business-overview,.total-card {
+    transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+  }
+  .data-card:hover,.business-overview:hover {
+    border-color:#dfe2e7;
+    box-shadow:0 8px 26px #10182808;
+  }
+  .nav-item,.tabs button,.connect-wallet-button,.quick-actions button,
+  .refresh-button,.export-button,.demo-form button,.demo-record button {
+    transition: background-color 150ms ease, color 150ms ease,
+      border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+  }
+  .quick-actions button:active,.connect-wallet-button:active,
+  .refresh-button:active,.export-button:active,.demo-form button:active {
+    transform:translateY(1px);
+  }
+  .asset-live-row,.live-transaction,.demo-record {
+    animation:bankster-row-enter 260ms ease both;
+  }
+  @keyframes bankster-row-enter {
+    from { opacity:0; transform:translateY(4px); }
+    to { opacity:1; transform:translateY(0); }
+  }
+}
+:where(button,a,select,input,textarea):focus-visible {
+  outline:2px solid var(--violet);
+  outline-offset:3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,*::before,*::after {
+    scroll-behavior:auto !important;
+    animation-duration:0.01ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:0.01ms !important;
+  }
+}
