@@ -284,20 +284,26 @@ body{
   .asset-rows .asset-live-row>small.asset-allocation{grid-column:2;grid-row:2}
 }
 
-/* Ak Bars crest: a readable leopard silhouette with lifted wings. */
-.logo-symbol{width:62px;height:48px;min-width:62px;display:grid;place-items:center;position:relative;overflow:visible;color:#f7f6ff;background:transparent;border:0;border-radius:0;box-shadow:none}
-.logo-symbol:before{content:none}
-.snow-leopard-mark{width:62px;height:48px;overflow:visible;display:block}
-.dark-logo .logo-symbol{width:58px;min-width:58px;height:44px;color:#24232d;background:transparent;box-shadow:none}
-.dark-logo .snow-leopard-mark{width:58px;height:44px}
+/* BANKSTER Ak Bars signature: bold feline crest, wing motion, restrained violet light. */
+.logo-symbol{width:72px;height:58px;min-width:72px;display:grid;place-items:center;position:relative;overflow:visible;color:#f5f4fb;background:transparent;border:0;border-radius:0;box-shadow:none}
+.logo-symbol:before{content:"";position:absolute;inset:10% 12%;border-radius:50%;background:radial-gradient(ellipse,rgba(141,130,255,.22),transparent 68%);filter:blur(8px);opacity:.7;transition:opacity .4s ease}
+.snow-leopard-mark{position:relative;width:72px;height:58px;overflow:visible;display:block;filter:drop-shadow(0 3px 8px rgba(141,130,255,.12))}
+.dark-logo .logo-symbol{width:66px;min-width:66px;height:54px;color:#24232d;background:transparent;box-shadow:none}
+.dark-logo .snow-leopard-mark{width:66px;height:54px}
 @media(prefers-reduced-motion:no-preference){
- .bars-wing{transform-box:fill-box;transition:transform 500ms cubic-bezier(.2,.8,.2,1)}
- .bars-wing-left{transform-origin:100% 90%;animation:bars-wing-left 7s ease-in-out infinite}
- .bars-wing-right{transform-origin:0% 90%;animation:bars-wing-right 7s ease-in-out infinite}
- .logo:hover .bars-wing-left{transform:rotate(-4deg) translateY(-1px)}
- .logo:hover .bars-wing-right{transform:rotate(4deg) translateY(-1px)}
- @keyframes bars-wing-left{0%,100%{transform:rotate(0)}50%{transform:rotate(-1.5deg)}}
- @keyframes bars-wing-right{0%,100%{transform:rotate(0)}50%{transform:rotate(1.5deg)}}
+ .bars-wing{transform-box:fill-box;transition:transform .65s cubic-bezier(.2,.8,.2,1);will-change:transform}
+ .bars-wing-left{transform-origin:100% 90%;animation:bars-wing-left 5.8s ease-in-out infinite}
+ .bars-wing-right{transform-origin:0% 90%;animation:bars-wing-right 5.8s ease-in-out infinite}
+ .bars-head{transform-box:fill-box;transform-origin:50% 50%;animation:bars-head-breathe 5.8s ease-in-out infinite}
+ .bars-eye{animation:bars-eye-glow 3.8s ease-in-out infinite}
+ .logo:hover .bars-wing-left{transform:rotate(-7deg) translateY(-2px)}
+ .logo:hover .bars-wing-right{transform:rotate(7deg) translateY(-2px)}
+ .logo:hover .snow-leopard-mark{filter:drop-shadow(0 0 11px rgba(141,130,255,.38))}
+ .logo:hover .logo-symbol:before{opacity:1}
+ @keyframes bars-wing-left{0%,100%{transform:rotate(0)}50%{transform:rotate(-2.2deg) translateY(-1px)}}
+ @keyframes bars-wing-right{0%,100%{transform:rotate(0)}50%{transform:rotate(2.2deg) translateY(-1px)}}
+ @keyframes bars-head-breathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
+ @keyframes bars-eye-glow{0%,100%{opacity:.75}50%{opacity:1;filter:drop-shadow(0 0 4px rgba(141,130,255,.8))}}
 }
-@media(prefers-reduced-motion:reduce){.bars-wing{animation:none!important;transition:none!important}}
-@media(max-width:650px){.dark-logo .logo-symbol{width:52px;height:40px;min-width:52px}.dark-logo .snow-leopard-mark{width:52px;height:40px}}
+@media(prefers-reduced-motion:reduce){.bars-wing,.bars-head,.bars-eye{animation:none!important;transition:none!important}}
+@media(max-width:650px){.dark-logo .logo-symbol{width:58px;height:48px;min-width:58px}.dark-logo .snow-leopard-mark{width:58px;height:48px}}
