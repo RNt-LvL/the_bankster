@@ -3,11 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  // Render terminates TLS at its proxy, so nextUrl.origin may expose
-  // the internal localhost port. Use the public forwarded host/protocol.
+  // Render provides the canonical public URL at runtime. Prefer it because
+  // request headers can expose the internal localhost port behind its proxy.
+  const renderUrl = process.env.RENDER_EXTERNAL_URL?.replace(/\/+$/, "");
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
   const protocol = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ?? "https";
-  const origin = host ? `${protocol}://${host}` : request.nextUrl.origin;
+  const forwardedOrigin = host ? `${protocol}://${host}` : request.nextUrl.origin;
+  const origin = renderUrl || forwardedOrigin;
 
   return NextResponse.json({
     url: origin,
