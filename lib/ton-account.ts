@@ -1,4 +1,4 @@
-import { normalizeTonAddress } from "./ton-address";
+import { normalizeTonAddress } from "./ton-address.ts";
 
 type TonTransaction = {
   hash: string | null;
