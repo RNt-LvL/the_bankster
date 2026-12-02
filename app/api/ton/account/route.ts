@@ -1,12 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { normalizeTonAddress } from "../../../../lib/ton-address";
-import { parseJettonBalanceResponse, parseTonApiJettonBalanceResponse, parseTonBalanceResponse, parseTonTransactionsResponse } from "../../../../lib/ton-account";
+import {
+  parseJettonBalanceResponse,
+  parseTonApiBalanceResponse,
+  parseTonApiJettonBalanceResponse,
+  parseTonApiTransactionsResponse,
+  parseTonBalanceResponse,
+  parseTonTransactionsResponse
+} from "../../../../lib/ton-account";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const TONCENTER = "https://toncenter.com/api/v2";
+const TONAPI = "https://tonapi.io/v2";
 const USDT_MASTER = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
 
 function apiError(message: string, status: number) {
@@ -16,50 +24,71 @@ function apiError(message: string, status: number) {
   );
 }
 
+async function fetchJson(url: string, init: RequestInit, timeoutMs: number): Promise<unknown | null> {
+  try {
+    const response = await fetch(url, {
+      ...init,
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function GET(request: NextRequest) {
   const addressInput = request.nextUrl.searchParams.get("address")?.trim() ?? "";
   const address = normalizeTonAddress(addressInput);
   if (!address) return apiError("A valid TON wallet address is required.", 400);
 
   try {
-    const [balanceResponse, transactionsResponse, jettonResponse, tonApiJettonResponse, pricesResponse] = await Promise.all([
-      fetch(`${TONCENTER}/getAddressBalance?address=${encodeURIComponent(address)}`, {
-        headers: { accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(10000)
-      }),
-      fetch(`${TONCENTER}/getTransactions?address=${encodeURIComponent(address)}&limit=10`, {
-        headers: { accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(10000)
-      }),
-      fetch(`https://toncenter.com/api/v3/jetton/wallets?owner_address=${encodeURIComponent(address)}&jetton_address=${USDT_MASTER}&limit=1`, {
-        headers: { accept: "application/json", ...(process.env.TONCENTER_API_KEY ? { "X-API-Key": process.env.TONCENTER_API_KEY } : {}) },
-        cache: "no-store", signal: AbortSignal.timeout(7000)
-      }).then(async (response) => response.ok ? response.json() : null).catch(() => null),
-      fetch(`https://tonapi.io/v2/accounts/${encodeURIComponent(address)}/jettons`, {
-        headers: { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) },
-        cache: "no-store", signal: AbortSignal.timeout(7000)
-      }).then(async (response) => response.ok ? response.json() : null).catch(() => null),
-      fetch("https://api.coingecko.com/api/v3/simple/price?ids=the-open-network,tether&vs_currencies=usd", {
-        headers: { accept: "application/json", ...(process.env.COINGECKO_DEMO_API_KEY ? { "x-cg-demo-api-key": process.env.COINGECKO_DEMO_API_KEY } : {}) },
-        next: { revalidate: 60 }, signal: AbortSignal.timeout(5000)
-      }).then(async (response) => {
-        if (!response.ok) return null;
-        const data = await response.json();
-        const ton = data?.["the-open-network"]?.usd;
-        const usdt = data?.tether?.usd;
-        return { ton: typeof ton === "number" && Number.isFinite(ton) ? ton : null, usdt: typeof usdt === "number" && Number.isFinite(usdt) ? usdt : null };
-      }).catch(() => null)
+    const [balanceData, transactionsData, jettonData, tonApiAccountData, tonApiTransactionsData, tonApiJettonData, pricesResponse] = await Promise.all([
+      fetchJson(`${TONCENTER}/getAddressBalance?address=${encodeURIComponent(address)}`, {
+        headers: { accept: "application/json" }
+      }, 10000),
+      fetchJson(`${TONCENTER}/getTransactions?address=${encodeURIComponent(address)}&limit=10`, {
+        headers: { accept: "application/json" }
+      }, 10000),
+      fetchJson(`https://toncenter.com/api/v3/jetton/wallets?owner_address=${encodeURIComponent(address)}&jetton_address=${USDT_MASTER}&limit=1`, {
+        headers: { accept: "application/json", ...(process.env.TONCENTER_API_KEY ? { "X-API-Key": process.env.TONCENTER_API_KEY } : {}) }
+      }, 7000),
+      fetchJson(`${TONAPI}/accounts/${encodeURIComponent(address)}`, {
+        headers: { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) }
+      }, 10000),
+      fetchJson(`${TONAPI}/blockchain/accounts/${encodeURIComponent(address)}/transactions?limit=10`, {
+        headers: { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) }
+      }, 10000),
+      fetchJson(`${TONAPI}/accounts/${encodeURIComponent(address)}/jettons`, {
+        headers: { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) }
+      }, 7000),
+      (async () => {
+        try {
+          const response = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=the-open-network,tether&vs_currencies=usd", {
+            headers: { accept: "application/json", ...(process.env.COINGECKO_DEMO_API_KEY ? { "x-cg-demo-api-key": process.env.COINGECKO_DEMO_API_KEY } : {}) },
+            next: { revalidate: 60 },
+            signal: AbortSignal.timeout(5000)
+          });
+          if (!response.ok) return null;
+          const data = await response.json();
+          const ton = data?.["the-open-network"]?.usd;
+          const usdt = data?.tether?.usd;
+          return {
+            ton: typeof ton === "number" && Number.isFinite(ton) ? ton : null,
+            usdt: typeof usdt === "number" && Number.isFinite(usdt) ? usdt : null
+          };
+        } catch {
+          return null;
+        }
+      })()
     ]);
 
-    if (!balanceResponse.ok || !transactionsResponse.ok) {
-      return apiError("TON data provider is temporarily unavailable.", 502);
-    }
-
-    const [balanceData, transactionsData] = await Promise.all([balanceResponse.json(), transactionsResponse.json()]);
-    const balanceNano = parseTonBalanceResponse(balanceData);
-    const transactions = parseTonTransactionsResponse(transactionsData);
-    const tonCenterUsdt = parseJettonBalanceResponse(jettonResponse, USDT_MASTER);
-    const tonApiUsdt = parseTonApiJettonBalanceResponse(tonApiJettonResponse, USDT_MASTER);
-    // Prefer a verified non-zero result from either indexer. A zero from one indexer
-    // must not hide a non-zero balance returned by the other.
+    // Use TON Center when available, and fall back to TonAPI for balance and
+    // history so a temporary failure or rate limit at one indexer doesn't break the wallet view.
+    const balanceNano = parseTonBalanceResponse(balanceData) ?? parseTonApiBalanceResponse(tonApiAccountData);
+    const transactions = parseTonTransactionsResponse(transactionsData) ?? parseTonApiTransactionsResponse(tonApiTransactionsData);
+    const tonCenterUsdt = parseJettonBalanceResponse(jettonData, USDT_MASTER);
+    const tonApiUsdt = parseTonApiJettonBalanceResponse(tonApiJettonData, USDT_MASTER);
     const usdtBalance = tonCenterUsdt && tonCenterUsdt !== "0"
       ? tonCenterUsdt
       : tonApiUsdt && tonApiUsdt !== "0"
@@ -67,7 +96,7 @@ export async function GET(request: NextRequest) {
         : tonCenterUsdt ?? tonApiUsdt;
 
     if (balanceNano === null || transactions === null) {
-      return apiError("TON data could not be verified.", 502);
+      return apiError("TON data could not be verified by either provider. Please retry.", 502);
     }
 
     return NextResponse.json({
@@ -80,6 +109,6 @@ export async function GET(request: NextRequest) {
       fetchedAt: new Date().toISOString()
     }, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch {
-    return apiError("Could not reach the TON data provider. Please retry.", 502);
+    return apiError("Could not reach TON data providers. Please retry.", 502);
   }
 }
