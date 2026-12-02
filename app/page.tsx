@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { TonConnectButton, useTonAddress, useTonWallet } from "@tonconnect/ui-react";
+import { buildCsv } from "../lib/csv.ts";
 
 type Mode = "personal" | "business";
 type TonTransaction = {
@@ -52,6 +53,30 @@ export default function Home() {
       window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify({ customers: demoCustomers, invoices: demoInvoices }));
     } catch { /* Browser storage may be unavailable or full. */ }
   }, [demoCustomers, demoInvoices, demoLoaded]);
+
+  function downloadCsv(filename: string, rows: Array<Array<string | number>>) {
+    const blob = new Blob([buildCsv(rows)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportCustomers() {
+    downloadCsv("the-bankster-customers.csv", [
+      ["Customer name", "Email"],
+      ...demoCustomers.map((customer) => [customer.name, customer.email])
+    ]);
+  }
+
+  function exportInvoices() {
+    downloadCsv("the-bankster-draft-invoices.csv", [
+      ["Customer", "Amount", "Currency", "Status", "Created at"],
+      ...demoInvoices.map((invoice) => [invoice.customer, invoice.amount, invoice.currency, invoice.status, invoice.createdAt])
+    ]);
+  }
 
   function addDemoCustomer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -222,7 +247,7 @@ export default function Home() {
           {tonAccount?.transactions.length ? <div className="live-transactions">{tonAccount.transactions.map((tx, index) => <div className="live-transaction" key={tx.hash ?? index}><span><b>{tx.outgoing.length ? "Outgoing" : "Incoming"}</b><small>{formatTransactionDate(tx.timestamp)}</small></span><span>{tx.outgoing.length ? `−${(Number(tx.outgoing.reduce((sum, item) => sum + BigInt(item.nano || "0"), 0n)) / 1_000_000_000).toLocaleString("en-US", { maximumFractionDigits: 4 })} TON` : `+${(Number(BigInt(tx.incomingNano || "0")) / 1_000_000_000).toLocaleString("en-US", { maximumFractionDigits: 4 })} TON`}</span><a href={tx.hash ? `https://tonviewer.com/transaction/${tx.hash}` : undefined} target="_blank" rel="noreferrer">{tx.hash ? "View ↗" : "—"}</a></div>)}</div> : <div className="empty-transactions"><span className="empty-mark">⌁</span><b>{tonLoading ? "Loading activity" : "No verified transactions"}</b><small>{tonError || (address ? "No recent transactions returned by TON." : "Connect a wallet to view on-chain activity.")}</small></div>}
         </section>}
         {mode === "business" && active === "Customers" && <section className="data-card workspace-placeholder">
-          <div className="card-heading"><div><span className="card-icon">♙</span><h2>Customers</h2></div><span className="count">LOCAL DEMO</span></div>
+          <div className="card-heading"><div><span className="card-icon">♙</span><h2>Customers</h2></div><div className="demo-heading-actions"><span className="count">LOCAL DEMO</span><button type="button" className="export-button" onClick={exportCustomers} disabled={!demoCustomers.length}>Export CSV ↓</button></div></div>
           <form className="demo-form" onSubmit={addDemoCustomer}>
             <label>Customer name<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder="Company or person" maxLength={80} required /></label>
             <label>Email address<input type="email" value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} placeholder="name@example.com" maxLength={120} required /></label>
@@ -232,7 +257,7 @@ export default function Home() {
           <p className="demo-disclaimer">Demo only. Customer details are stored in this browser, not uploaded to a server or shared with a team.</p>
         </section>}
         {mode === "business" && active === "Invoices" && <section className="data-card workspace-placeholder">
-          <div className="card-heading"><div><span className="card-icon">▧</span><h2>Invoices</h2></div><span className="count">DRAFTS ONLY</span></div>
+          <div className="card-heading"><div><span className="card-icon">▧</span><h2>Invoices</h2></div><div className="demo-heading-actions"><span className="count">DRAFTS ONLY</span><button type="button" className="export-button" onClick={exportInvoices} disabled={!demoInvoices.length}>Export CSV ↓</button></div></div>
           <form className="demo-form" onSubmit={addDemoInvoice}>
             <label>Customer<select value={invoiceCustomer} onChange={(event) => setInvoiceCustomer(event.target.value)} required><option value="">Choose customer</option>{demoCustomers.map((customer) => <option key={customer.id} value={customer.name}>{customer.name}</option>)}</select></label>
             <label>Amount (USDT)<input type="number" min="0.01" step="0.01" value={invoiceAmount} onChange={(event) => setInvoiceAmount(event.target.value)} placeholder="100.00" required /></label>
