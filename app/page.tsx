@@ -71,7 +71,7 @@ export default function Home() {
         }
         const customers = data.customers as DemoCustomer[];
         const invoices = data.invoices as DemoInvoice[];
-        const validCustomers = customers.every((item) => item && typeof item.id === "string" && item.id.length > 0 && typeof item.name === "string" && item.name.trim().length > 0 && item.name.length <= 80 && typeof item.email === "string" && item.email.trim().length <= 120 && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(item.email.trim()));
+        const validCustomers = customers.every((item) => item && typeof item.id === "string" && item.id.length > 0 && typeof item.name === "string" && item.name.trim().length > 0 && item.name.length <= 80 && typeof item.email === "string" && item.email.trim().length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email.trim()));
         const validInvoices = invoices.every((item) => item && typeof item.id === "string" && item.id.length > 0 && typeof item.customer === "string" && customers.some((customer) => customer.name === item.customer) && typeof item.amount === "number" && Number.isFinite(item.amount) && item.amount > 0 && item.amount <= 1_000_000_000_000 && item.currency === "USDT" && typeof item.createdAt === "string" && !Number.isNaN(Date.parse(item.createdAt)) && item.status === "Draft");
         if (!validCustomers || !validInvoices) throw new Error("Saved workspace data failed validation. Import a backup to recover it.");
         setDemoCustomers(customers);
@@ -157,7 +157,7 @@ export default function Home() {
       const validCustomers = customers.every((item) => item && typeof item.id === "string" && item.id.length > 0 &&
         typeof item.name === "string" && item.name.trim().length > 0 && item.name.length <= 80 &&
         typeof item.email === "string" && item.email.trim().length <= 120 &&
-        /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(item.email.trim()));
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email.trim()));
       const validInvoices = invoices.every((item) => item && typeof item.id === "string" && item.id.length > 0 &&
         typeof item.customer === "string" && customers.some((customer) => customer.name === item.customer) &&
         typeof item.amount === "number" && Number.isFinite(item.amount) && item.amount > 0 &&
@@ -190,7 +190,7 @@ export default function Home() {
   function addDemoCustomer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = customerName.trim(), email = customerEmail.trim();
-    if (!name || !email || name.length > 80 || email.length > 120 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return;
+    if (!name || !email || name.length > 80 || email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
     if (demoCustomers.some((item) => item.email.trim().toLowerCase() === email.toLowerCase())) {
       setBackupMessage("A customer with this email already exists.");
       return;
