@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TonConnectButton, useTonAddress, useTonWallet } from "@tonconnect/ui-react";
 import { buildCsv } from "../lib/csv.ts";
 
@@ -30,6 +30,9 @@ export default function Home() {
   const [demoCustomers, setDemoCustomers] = useState<DemoCustomer[]>([]);
   const [demoInvoices, setDemoInvoices] = useState<DemoInvoice[]>([]);
   const [demoLoaded, setDemoLoaded] = useState(false);
+  const [storageWarning, setStorageWarning] = useState("");
+  const [backupMessage, setBackupMessage] = useState("");
+  const backupInputRef = useRef<HTMLInputElement>(null);
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [invoiceCustomer, setInvoiceCustomer] = useState("");
@@ -51,7 +54,9 @@ export default function Home() {
     if (!demoLoaded) return;
     try {
       window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify({ customers: demoCustomers, invoices: demoInvoices }));
-    } catch { /* Browser storage may be unavailable or full. */ }
+    } catch {
+      setStorageWarning("Browser storage is unavailable or full. Export a backup before leaving this page.");
+    }
   }, [demoCustomers, demoInvoices, demoLoaded]);
 
   function downloadCsv(filename: string, rows: Array<Array<string | number>>) {
@@ -76,6 +81,61 @@ export default function Home() {
       ["Customer", "Amount", "Currency", "Status", "Created at"],
       ...demoInvoices.map((invoice) => [invoice.customer, invoice.amount, invoice.currency, invoice.status, invoice.createdAt])
     ]);
+  }
+
+  function exportWorkspaceBackup() {
+    const backup = {
+      format: "the-bankster-b2b-backup",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      customers: demoCustomers,
+      invoices: demoInvoices,
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `the-bankster-b2b-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setBackupMessage("Backup exported. Keep this file somewhere safe.");
+  }
+
+  async function importWorkspaceBackup(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setBackupMessage("Backup file is too large (maximum 2 MB).");
+      return;
+    }
+    try {
+      const parsed: unknown = JSON.parse(await file.text());
+      if (!parsed || typeof parsed !== "object") throw new Error("Invalid backup file.");
+      const data = parsed as { format?: unknown; version?: unknown; customers?: unknown; invoices?: unknown };
+      if (data.format !== "the-bankster-b2b-backup" || data.version !== 1 ||
+          !Array.isArray(data.customers) || !Array.isArray(data.invoices)) {
+        throw new Error("This is not a supported THE BANKSTER backup.");
+      }
+      const customers = data.customers as DemoCustomer[];
+      const invoices = data.invoices as DemoInvoice[];
+      const validCustomers = customers.every((item) => item && typeof item.id === "string" &&
+        typeof item.name === "string" && typeof item.email === "string");
+      const validInvoices = invoices.every((item) => item && typeof item.id === "string" &&
+        typeof item.customer === "string" && typeof item.amount === "number" &&
+        Number.isFinite(item.amount) && item.amount > 0 && item.currency === "USDT" &&
+        typeof item.createdAt === "string" && !Number.isNaN(Date.parse(item.createdAt)) && item.status === "Draft");
+      if (!validCustomers || !validInvoices || customers.length > 10000 || invoices.length > 10000) {
+        throw new Error("Backup data failed validation. Your current records were not changed.");
+      }
+      if (!window.confirm(`Restore ${customers.length} customers and ${invoices.length} draft invoices? This replaces the records currently saved in this browser.`)) return;
+      setDemoCustomers(customers);
+      setDemoInvoices(invoices);
+      setStorageWarning("");
+      setBackupMessage("Backup restored in this browser. Export a fresh copy after making changes.");
+    } catch (error) {
+      setBackupMessage(error instanceof Error ? error.message : "Could not read this backup file.");
+    }
   }
 
   function addDemoCustomer(event: React.FormEvent<HTMLFormElement>) {
@@ -219,13 +279,13 @@ export default function Home() {
         </section>
 
         {mode === "business" && active === "Overview" && <section className="business-overview">
-          <div className="business-overview-heading"><div><p className="overline">BUSINESS WORKSPACE</p><h2>Company operations</h2></div><span className="setup-status">SETUP REQUIRED</span></div>
+          <div className="business-overview-heading"><div><p className="overline">BUSINESS WORKSPACE</p><h2>Company operations</h2></div><div className="demo-heading-actions"><span className="setup-status">LOCAL DEMO</span><button type="button" className="export-button" onClick={exportWorkspaceBackup}>Backup ↓</button><button type="button" className="export-button" onClick={() => backupInputRef.current?.click()}>Restore ↑</button><input ref={backupInputRef} type="file" accept="application/json,.json" onChange={importWorkspaceBackup} hidden /></div></div>
           <div className="business-metrics">
             <div><small>DRAFT INVOICES</small><b>{demoInvoices.length}</b><span>Saved in this browser</span></div>
             <div><small>CUSTOMERS</small><b>{demoCustomers.length}</b><span>Local demo records</span></div>
             <div><small>PAYMENT VOLUME</small><b>—</b><span>No payment processor connected</span></div>
           </div>
-          <p className="business-note">This workspace is a product preview. Customer records and draft invoices can be tested locally in this browser. No business backend or payment processing is connected.</p>
+          <p className="business-note">This workspace is a product preview. Customer records and draft invoices are stored only in this browser. Use Backup to save both lists into one JSON file and Restore to load that file on this or another device. No business backend or payment processing is connected.</p>{(storageWarning || backupMessage) && <p className="demo-disclaimer" role="status">{storageWarning || backupMessage}</p>}
         </section>}
         {(active === "Accounts" || active === "Home" || active === "Overview") && <div className="content-grid">
           <section className="data-card asset-card">
