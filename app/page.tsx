@@ -22,6 +22,7 @@ export default function Home() {
   const [tonAccount, setTonAccount] = useState<TonAccount | null>(null);
   const [tonError, setTonError] = useState("");
   const [tonLoading, setTonLoading] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     window.Telegram?.WebApp?.ready();
@@ -55,7 +56,7 @@ export default function Home() {
       })
       .finally(() => { if (!controller.signal.aborted) setTonLoading(false); });
     return () => controller.abort();
-  }, [address]);
+  }, [address, refreshKey]);
 
   const tonAmount = tonAccount ? Number(tonAccount.balanceNano) / 1_000_000_000 : null;
   const tonBalance = tonAmount === null
@@ -158,7 +159,7 @@ export default function Home() {
         </section>}
         <div className="content-grid">
           <section className="data-card asset-card">
-            <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? "My assets" : "Connected wallet"}</h2></div><span className="count">{tonAccount ? (usdtAmount !== null && usdtAmount > 0 ? "2 ASSETS" : "1 ASSET") : "0 ASSETS"}</span></div>
+            <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? "My assets" : "Connected wallet"}</h2></div><div className="asset-card-actions"><span className="count">{tonAccount ? (usdtAmount !== null && usdtAmount > 0 ? "2 ASSETS" : "1 ASSET") : "0 ASSETS"}</span>{address && <button className="refresh-button" onClick={() => setRefreshKey((key) => key + 1)} disabled={tonLoading}>{tonLoading ? "Refreshing…" : "Refresh ↻"}</button>}</div></div>
             <div className="asset-filters"><span className="filter-active">All</span><span>Stablecoins</span><span>Crypto</span><span className="filter-note">Verified data only</span></div>
             <div className="table-head"><span>ASSET</span><span>BALANCE</span><span>PRICE</span><span>ALLOCATION</span></div>
             {tonAccount ? <div className="asset-rows"><div className="asset-live-row"><span><b>Toncoin</b><small>TON · TON mainnet</small></span><b>{tonBalance} TON</b><small>{tonAccount.priceUsd !== null ? `${formatUsd(tonAccount.priceUsd)} / TON` : "Market price unavailable"}</small><small>{tonValueUsd !== null ? `${formatUsd(tonValueUsd)} estimated value` : "USD value unavailable"}</small></div>{usdtAmount !== null && usdtAmount > 0 && <div className="asset-live-row"><span><b>Tether USD</b><small>USDT · verified TON jetton</small></span><b>{usdtAmount.toLocaleString("en-US",{maximumFractionDigits:2})} USDT</b><small>{tonAccount.usdtPriceUsd !== null ? `${formatUsd(tonAccount.usdtPriceUsd)} / USDT` : "Market price unavailable"}</small><small>{usdtValueUsd !== null ? `${formatUsd(usdtValueUsd)} estimated value` : "USD value unavailable"}</small></div>}{tonAccount.usdtBalance === null && <div className="asset-live-row"><span><b>Tether USD</b><small>USDT · TON mainnet</small></span><b>Unavailable</b><small>Jetton data provider did not return a verified balance.</small><small>Retry later</small></div>}</div> : <div className="empty-assets"><span className="empty-mark">◇</span><b>{tonLoading ? "Loading wallet data" : "No verified assets to display"}</b><small>{tonError || "Connect a wallet to load supported assets."}</small></div>}
