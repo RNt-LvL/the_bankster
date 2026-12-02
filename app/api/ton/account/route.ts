@@ -95,17 +95,19 @@ export async function GET(request: NextRequest) {
         ? tonApiUsdt
         : tonCenterUsdt ?? tonApiUsdt;
 
-    if (balanceNano === null || transactions === null) {
-      return apiError("TON data could not be verified by either provider. Please retry.", 502);
+    if (balanceNano === null) {
+      return apiError("TON balance could not be verified by either provider. Please retry.", 502);
     }
 
+    // Recent activity is useful but should not prevent the wallet balance from
+    // loading when both transaction indexers are temporarily unavailable.
     return NextResponse.json({
       address,
       balanceNano,
       priceUsd: pricesResponse?.ton ?? null,
       usdtBalance,
       usdtPriceUsd: pricesResponse?.usdt ?? null,
-      transactions,
+      transactions: transactions ?? [],
       fetchedAt: new Date().toISOString()
     }, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch {
