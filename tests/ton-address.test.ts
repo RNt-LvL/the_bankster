@@ -45,3 +45,10 @@ test("rejects malformed values and out-of-range raw workchains", () => {
   assert.equal(normalizeTonAddress(`2147483648:${"a".repeat(64)}`), null);
   assert.equal(normalizeTonAddress(`-2147483649:${"a".repeat(64)}`), null);
 });
+
+test("normalizes the known TON USDT master address to its canonical raw form", () => {
+  assert.equal(
+    normalizeTonAddress("EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs"),
+    "0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe"
+  );
+});
