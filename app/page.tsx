@@ -12,6 +12,9 @@ type TonTransaction = {
   outgoing: Array<{ nano: string; destination: string | null }>;
 };
 type TonAccount = { balanceNano: string; priceUsd: number | null; usdtBalance: string | null; usdtPriceUsd: number | null; transactions: TonTransaction[]; fetchedAt: string };
+type DemoCustomer = { id: string; name: string; email: string };
+type DemoInvoice = { id: string; customer: string; amount: number; currency: string; createdAt: string; status: "Draft" };
+const DEMO_STORAGE_KEY = "the-bankster-b2b-demo-v1";
 
 export default function Home() {
   const address = useTonAddress();
@@ -23,6 +26,48 @@ export default function Home() {
   const [tonError, setTonError] = useState("");
   const [tonLoading, setTonLoading] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [demoCustomers, setDemoCustomers] = useState<DemoCustomer[]>([]);
+  const [demoInvoices, setDemoInvoices] = useState<DemoInvoice[]>([]);
+  const [demoLoaded, setDemoLoaded] = useState(false);
+  const [customerName, setCustomerName] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
+  const [invoiceCustomer, setInvoiceCustomer] = useState("");
+  const [invoiceAmount, setInvoiceAmount] = useState("");
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(DEMO_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as { customers?: DemoCustomer[]; invoices?: DemoInvoice[] };
+        setDemoCustomers(Array.isArray(parsed.customers) ? parsed.customers : []);
+        setDemoInvoices(Array.isArray(parsed.invoices) ? parsed.invoices : []);
+      }
+    } catch { /* Ignore malformed local demo data. */ }
+    setDemoLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!demoLoaded) return;
+    try {
+      window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify({ customers: demoCustomers, invoices: demoInvoices }));
+    } catch { /* Browser storage may be unavailable or full. */ }
+  }, [demoCustomers, demoInvoices, demoLoaded]);
+
+  function addDemoCustomer(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = customerName.trim(), email = customerEmail.trim();
+    if (!name || !email) return;
+    setDemoCustomers((items) => [...items, { id: crypto.randomUUID(), name, email }]);
+    setCustomerName(""); setCustomerEmail("");
+  }
+
+  function addDemoInvoice(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const amount = Number(invoiceAmount);
+    if (!invoiceCustomer || !Number.isFinite(amount) || amount <= 0) return;
+    setDemoInvoices((items) => [...items, { id: crypto.randomUUID(), customer: invoiceCustomer, amount, currency: "USDT", createdAt: new Date().toISOString(), status: "Draft" }]);
+    setInvoiceAmount("");
+  }
 
   useEffect(() => {
     window.Telegram?.WebApp?.ready();
@@ -176,7 +221,27 @@ export default function Home() {
           <div className="transaction-head"><span>TYPE</span><span>AMOUNT</span><span>DATE</span></div>
           {tonAccount?.transactions.length ? <div className="live-transactions">{tonAccount.transactions.map((tx, index) => <div className="live-transaction" key={tx.hash ?? index}><span><b>{tx.outgoing.length ? "Outgoing" : "Incoming"}</b><small>{formatTransactionDate(tx.timestamp)}</small></span><span>{tx.outgoing.length ? `−${(Number(tx.outgoing.reduce((sum, item) => sum + BigInt(item.nano || "0"), 0n)) / 1_000_000_000).toLocaleString("en-US", { maximumFractionDigits: 4 })} TON` : `+${(Number(BigInt(tx.incomingNano || "0")) / 1_000_000_000).toLocaleString("en-US", { maximumFractionDigits: 4 })} TON`}</span><a href={tx.hash ? `https://tonviewer.com/transaction/${tx.hash}` : undefined} target="_blank" rel="noreferrer">{tx.hash ? "View ↗" : "—"}</a></div>)}</div> : <div className="empty-transactions"><span className="empty-mark">⌁</span><b>{tonLoading ? "Loading activity" : "No verified transactions"}</b><small>{tonError || (address ? "No recent transactions returned by TON." : "Connect a wallet to view on-chain activity.")}</small></div>}
         </section>}
-        {active !== "Accounts" && active !== "Home" && active !== "Overview" && active !== "Activity" && <section className="data-card workspace-placeholder">
+        {mode === "business" && active === "Customers" && <section className="data-card workspace-placeholder">
+          <div className="card-heading"><div><span className="card-icon">♙</span><h2>Customers</h2></div><span className="count">LOCAL DEMO</span></div>
+          <form className="demo-form" onSubmit={addDemoCustomer}>
+            <label>Customer name<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder="Company or person" maxLength={80} required /></label>
+            <label>Email address<input type="email" value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} placeholder="name@example.com" maxLength={120} required /></label>
+            <button type="submit">＋ Add customer</button>
+          </form>
+          <div className="demo-records">{demoCustomers.length ? demoCustomers.map((customer) => <div className="demo-record" key={customer.id}><span><b>{customer.name}</b><small>{customer.email}</small></span><button type="button" onClick={() => setDemoCustomers((items) => items.filter((item) => item.id !== customer.id))}>Remove</button></div>) : <div className="empty-transactions"><b>No customers added</b><small>Add a sample customer. Data stays in this browser only.</small></div>}</div>
+          <p className="demo-disclaimer">Demo only. Customer details are stored in this browser, not uploaded to a server or shared with a team.</p>
+        </section>}
+        {mode === "business" && active === "Invoices" && <section className="data-card workspace-placeholder">
+          <div className="card-heading"><div><span className="card-icon">▧</span><h2>Invoices</h2></div><span className="count">DRAFTS ONLY</span></div>
+          <form className="demo-form" onSubmit={addDemoInvoice}>
+            <label>Customer<select value={invoiceCustomer} onChange={(event) => setInvoiceCustomer(event.target.value)} required><option value="">Choose customer</option>{demoCustomers.map((customer) => <option key={customer.id} value={customer.name}>{customer.name}</option>)}</select></label>
+            <label>Amount (USDT)<input type="number" min="0.01" step="0.01" value={invoiceAmount} onChange={(event) => setInvoiceAmount(event.target.value)} placeholder="100.00" required /></label>
+            <button type="submit" disabled={!demoCustomers.length}>＋ Create draft</button>
+          </form>
+          <div className="demo-records">{demoInvoices.length ? demoInvoices.map((invoice) => <div className="demo-record" key={invoice.id}><span><b>{invoice.customer}</b><small>{new Date(invoice.createdAt).toLocaleDateString()} · {invoice.status}</small></span><strong>{invoice.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {invoice.currency}</strong><button type="button" onClick={() => setDemoInvoices((items) => items.filter((item) => item.id !== invoice.id))}>Remove</button></div>) : <div className="empty-transactions"><b>No draft invoices</b><small>Add a customer first, then create a local draft.</small></div>}</div>
+          <p className="demo-disclaimer">Drafts only. No invoice is sent, no payment link is generated, and no funds are collected. Data stays in this browser.</p>
+        </section>}
+        {active !== "Accounts" && active !== "Home" && active !== "Overview" && active !== "Activity" && active !== "Customers" && active !== "Invoices" && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">{active === "Analytics" ? "▥" : active === "Settings" ? "⚙" : "◇"}</span><h2>{active}</h2></div><span className="count">NOT CONNECTED</span></div>
           <div className="placeholder-content"><span className="empty-mark">◇</span><b>{active} is not connected yet</b><p>{active === "Analytics" ? "Verified reporting will appear here when the required account and transaction data sources are connected." : active === "Cards" ? "Card issuing and card transaction services are not integrated in this preview." : active === "Invoices" ? "Business invoicing is not connected. No invoices can be created or paid here." : active === "Customers" ? "Customer records and a secure business database have not been connected." : active === "Team" ? "Business users, invitations and role permissions are not configured yet." : "Account preferences and security controls will be added when the authenticated account service is available."}</p></div>
         </section>}
