@@ -8,7 +8,11 @@ const TONCENTER = "https://toncenter.com/api/v2";
 function normalizeTonAddress(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const rawMatch = value.match(/^(-?\d+):([0-9a-fA-F]{64})$/);
-  if (rawMatch) return `${Number(rawMatch[1])}:${rawMatch[2].toLowerCase()}`;
+  if (rawMatch) {
+    const workchain = Number(rawMatch[1]);
+    if (!Number.isSafeInteger(workchain) || workchain < -2147483648 || workchain > 2147483647) return null;
+    return `${workchain}:${rawMatch[2].toLowerCase()}`;
+  }
   if (!/^[A-Za-z0-9_-]{48}$/.test(value)) return null;
 
   const bytes = Buffer.from(value.replace(/-/g, "+").replace(/_/g, "/"), "base64");
