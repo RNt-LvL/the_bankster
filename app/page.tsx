@@ -101,7 +101,7 @@ export default function Home() {
     link.href = url;
     link.download = filename;
     link.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function exportCustomers() {
@@ -132,7 +132,7 @@ export default function Home() {
     link.href = url;
     link.download = `the-bankster-b2b-backup-${new Date().toISOString().slice(0, 10)}.json`;
     link.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setBackupMessage("Backup exported. Keep this file somewhere safe.");
   }
 
