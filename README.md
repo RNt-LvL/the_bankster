@@ -29,7 +29,7 @@ Transfer and payment controls are not operational. B2B demo metrics are not live
 
 ## Run locally
 
-Requirements: Node.js 20+ and npm.
+Requirements: Node.js 22+ and npm (the test command uses Node's built-in TypeScript stripping).
 
 ```bash
 npm install
