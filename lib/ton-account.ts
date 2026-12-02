@@ -14,7 +14,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function safeNano(value: unknown): string {
-  return typeof value === "string" && /^\d+$/.test(value) ? value : "0";
+  if (typeof value === "string" && /^\d+$/.test(value)) return value;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return String(value);
+  return "0";
+}
+
+function nestedAddress(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (isRecord(value) && typeof value.address === "string") return value.address;
+  return null;
 }
 
 /** Parse and validate the TON Center v2 balance response. */
@@ -23,6 +31,15 @@ export function parseTonBalanceResponse(value: unknown): string | null {
     return null;
   }
   return value.result;
+}
+
+/** Parse the TonAPI account balance response (nanoTON). */
+export function parseTonApiBalanceResponse(value: unknown): string | null {
+  if (!isRecord(value)) return null;
+  const balance = value.balance;
+  if (typeof balance === "string" && /^\d+$/.test(balance)) return balance;
+  if (typeof balance === "number" && Number.isSafeInteger(balance) && balance >= 0) return String(balance);
+  return null;
 }
 
 /** Validate and map the TON Center v2 transaction response into the UI-safe shape. */
@@ -46,6 +63,33 @@ export function parseTonTransactionsResponse(value: unknown): TonTransaction[] |
         return {
           nano: safeNano(msg.value),
           destination: typeof msg.destination === "string" ? msg.destination : null
+        };
+      })
+    };
+  });
+}
+
+/** Parse TonAPI's blockchain transaction format into the UI-safe shape. */
+export function parseTonApiTransactionsResponse(value: unknown): TonTransaction[] | null {
+  if (!isRecord(value) || !Array.isArray(value.transactions)) return null;
+
+  return value.transactions.map((item): TonTransaction => {
+    const tx = isRecord(item) ? item : {};
+    const inMessage = isRecord(tx.in_msg) ? tx.in_msg : {};
+    const outMessages = Array.isArray(tx.out_msgs) ? tx.out_msgs : [];
+    const lt = tx.lt;
+
+    return {
+      hash: typeof tx.hash === "string" ? tx.hash : null,
+      logicalTime: typeof lt === "string" || typeof lt === "number" ? String(lt) : null,
+      timestamp: typeof tx.utime === "number" && Number.isFinite(tx.utime) && tx.utime > 0 ? tx.utime : null,
+      incomingNano: safeNano(inMessage.value),
+      incomingFrom: nestedAddress(inMessage.source),
+      outgoing: outMessages.map((message) => {
+        const msg = isRecord(message) ? message : {};
+        return {
+          nano: safeNano(msg.value),
+          destination: nestedAddress(msg.destination)
         };
       })
     };
