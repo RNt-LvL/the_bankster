@@ -71,8 +71,8 @@ export default function Home() {
         }
         const customers = data.customers as DemoCustomer[];
         const invoices = data.invoices as DemoInvoice[];
-        const validCustomers = customers.every((item) => item && typeof item.id === "string" && typeof item.name === "string" && typeof item.email === "string");
-        const validInvoices = invoices.every((item) => item && typeof item.id === "string" && typeof item.customer === "string" && typeof item.amount === "number" && Number.isFinite(item.amount) && item.amount > 0 && item.currency === "USDT" && typeof item.createdAt === "string" && !Number.isNaN(Date.parse(item.createdAt)) && item.status === "Draft");
+        const validCustomers = customers.every((item) => item && typeof item.id === "string" && item.id.length > 0 && typeof item.name === "string" && item.name.trim().length > 0 && item.name.length <= 80 && typeof item.email === "string" && item.email.trim().length <= 120 && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(item.email.trim()));
+        const validInvoices = invoices.every((item) => item && typeof item.id === "string" && item.id.length > 0 && typeof item.customer === "string" && customers.some((customer) => customer.name === item.customer) && typeof item.amount === "number" && Number.isFinite(item.amount) && item.amount > 0 && item.amount <= 1_000_000_000_000 && item.currency === "USDT" && typeof item.createdAt === "string" && !Number.isNaN(Date.parse(item.createdAt)) && item.status === "Draft");
         if (!validCustomers || !validInvoices) throw new Error("Saved workspace data failed validation. Import a backup to recover it.");
         setDemoCustomers(customers);
         setDemoInvoices(invoices);
@@ -154,12 +154,15 @@ export default function Home() {
       }
       const customers = data.customers as DemoCustomer[];
       const invoices = data.invoices as DemoInvoice[];
-      const validCustomers = customers.every((item) => item && typeof item.id === "string" &&
-        typeof item.name === "string" && typeof item.email === "string");
-      const validInvoices = invoices.every((item) => item && typeof item.id === "string" &&
-        typeof item.customer === "string" && typeof item.amount === "number" &&
-        Number.isFinite(item.amount) && item.amount > 0 && item.currency === "USDT" &&
-        typeof item.createdAt === "string" && !Number.isNaN(Date.parse(item.createdAt)) && item.status === "Draft" && customers.some((customer) => customer.name === item.customer));
+      const validCustomers = customers.every((item) => item && typeof item.id === "string" && item.id.length > 0 &&
+        typeof item.name === "string" && item.name.trim().length > 0 && item.name.length <= 80 &&
+        typeof item.email === "string" && item.email.trim().length <= 120 &&
+        /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(item.email.trim()));
+      const validInvoices = invoices.every((item) => item && typeof item.id === "string" && item.id.length > 0 &&
+        typeof item.customer === "string" && customers.some((customer) => customer.name === item.customer) &&
+        typeof item.amount === "number" && Number.isFinite(item.amount) && item.amount > 0 &&
+        item.amount <= 1_000_000_000_000 && item.currency === "USDT" &&
+        typeof item.createdAt === "string" && !Number.isNaN(Date.parse(item.createdAt)) && item.status === "Draft");
       if (!validCustomers || !validInvoices || customers.length > 10000 || invoices.length > 10000) {
         throw new Error("Backup data failed validation. Your current records were not changed.");
       }
@@ -187,16 +190,27 @@ export default function Home() {
   function addDemoCustomer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = customerName.trim(), email = customerEmail.trim();
-    if (!name || !email) return;
+    if (!name || !email || name.length > 80 || email.length > 120 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return;
+    if (demoCustomers.some((item) => item.email.trim().toLowerCase() === email.toLowerCase())) {
+      setBackupMessage("A customer with this email already exists.");
+      return;
+    }
     setDemoCustomers((items) => [...items, { id: crypto.randomUUID(), name, email }]);
+    setBackupMessage("");
     setCustomerName(""); setCustomerEmail("");
   }
 
   function addDemoInvoice(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const amount = Number(invoiceAmount);
-    if (!invoiceCustomer || !Number.isFinite(amount) || amount <= 0) return;
+    if (!invoiceCustomer || !demoCustomers.some((customer) => customer.name === invoiceCustomer) ||
+        !Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000_000) return;
+    if (demoInvoices.length >= 10000) {
+      setBackupMessage("The local demo limit of 10,000 draft invoices has been reached.");
+      return;
+    }
     setDemoInvoices((items) => [...items, { id: crypto.randomUUID(), customer: invoiceCustomer, amount, currency: "USDT", createdAt: new Date().toISOString(), status: "Draft" }]);
+    setBackupMessage("");
     setInvoiceAmount("");
   }
 
@@ -367,6 +381,7 @@ export default function Home() {
             <label>{t("Email address")}<input type="email" value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} placeholder="name@example.com" maxLength={120} required /></label>
             <button type="submit">＋ {t("Add customer")}</button>
           </form>
+          {backupMessage && <p className="demo-disclaimer" role="status">{backupMessage}</p>}
           <div className="demo-records">{demoCustomers.length ? demoCustomers.map((customer) => <div className="demo-record" key={customer.id}><span><b>{customer.name}</b><small>{customer.email}</small></span><button type="button" disabled={demoInvoices.some((invoice) => invoice.customer === customer.name)} title={demoInvoices.some((invoice) => invoice.customer === customer.name) ? t("Cannot remove a customer with draft invoices. Remove or reassign their invoices first.") : t("Remove")} onClick={() => setDemoCustomers((items) => items.filter((item) => item.id !== customer.id))}>{t("Remove")}</button></div>) : <div className="empty-transactions"><b>{t("No customers added")}</b><small>{t("Add a sample customer. Data stays in this browser only.")}</small></div>}</div>
           <p className="demo-disclaimer">{t("Demo only. Customer details are stored in this browser, not uploaded to a server or shared with a team.")}</p>
         </section>}
@@ -377,6 +392,7 @@ export default function Home() {
             <label>{t("Amount (USDT)")}<input type="number" min="0.01" step="0.01" value={invoiceAmount} onChange={(event) => setInvoiceAmount(event.target.value)} placeholder="100.00" required /></label>
             <button type="submit" disabled={!demoCustomers.length}>＋ {t("Create draft")}</button>
           </form>
+          {backupMessage && <p className="demo-disclaimer" role="status">{backupMessage}</p>}
           <div className="demo-records">{demoInvoices.length ? demoInvoices.map((invoice) => <div className="demo-record" key={invoice.id}><span><b>{invoice.customer}</b><small>{new Date(invoice.createdAt).toLocaleDateString(locale)} · {t(invoice.status)}</small></span><strong>{invoice.amount.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {invoice.currency}</strong><button type="button" onClick={() => setDemoInvoices((items) => items.filter((item) => item.id !== invoice.id))}>{t("Remove")}</button></div>) : <div className="empty-transactions"><b>{t("No draft invoices")}</b><small>{t("Add a customer first, then create a local draft.")}</small></div>}</div>
           <p className="demo-disclaimer">{t("Drafts only. No invoice is sent, no payment link is generated, and no funds are collected. Data stays in this browser.")}</p>
         </section>}
