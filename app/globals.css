@@ -37,3 +37,9 @@
 
 .asset-card-actions{display:flex;align-items:center;gap:12px}.refresh-button{border:1px solid #e3e6ea;background:#fff;border-radius:7px;padding:7px 9px;color:#444b55;font:10px 'DM Mono',monospace;cursor:pointer}.refresh-button:hover:not(:disabled){background:#f5f6f8}.refresh-button:disabled{opacity:.5;cursor:wait}
 @media(max-width:650px){.asset-card-actions{gap:8px}.refresh-button{padding:6px 7px;font-size:9px}}
+
+.activity-page,.workspace-placeholder{margin-top:24px}
+.placeholder-content{min-height:250px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;padding:24px}
+.placeholder-content .empty-mark{font-size:30px}
+.placeholder-content b{font-size:14px;color:#343840}
+.placeholder-content p{max-width:430px;margin:0;color:#89909a;font-size:11px;line-height:1.65}
