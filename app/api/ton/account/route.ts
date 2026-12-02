@@ -22,6 +22,40 @@ const JETTON_CACHE_TTL_MS = 5 * 60_000;
 const JETTON_FAILURE_CACHE_TTL_MS = 5 * 60_000;
 const accountCache = new Map<string, { expiresAt: number; payload: Record<string, unknown> }>();
 const jettonCache = new Map<string, { expiresAt: number; balance: string | null }>();
+let marketPriceCache: { expiresAt: number; prices: { ton: number | null; usdt: number | null } } | null = null;
+
+async function fetchMarketPrices(): Promise<{ ton: number | null; usdt: number | null }> {
+  if (marketPriceCache && marketPriceCache.expiresAt > Date.now()) return marketPriceCache.prices;
+  let ton: number | null = null;
+  let usdt: number | null = null;
+
+  const coingecko = await fetchJson("coingecko-prices", "https://api.coingecko.com/api/v3/simple/price?ids=the-open-network,tether&vs_currencies=usd", {
+    headers: { accept: "application/json", ...(process.env.COINGECKO_DEMO_API_KEY ? { "x-cg-demo-api-key": process.env.COINGECKO_DEMO_API_KEY } : {}) }
+  }, 5000);
+  const cgTon = (coingecko as any)?.["the-open-network"]?.usd;
+  const cgUsdt = (coingecko as any)?.tether?.usd;
+  ton = typeof cgTon === "number" && Number.isFinite(cgTon) ? cgTon : null;
+  usdt = typeof cgUsdt === "number" && Number.isFinite(cgUsdt) ? cgUsdt : null;
+
+  if (ton === null) {
+    const coinbase = await fetchJson("coinbase-ton-price", "https://api.coinbase.com/v2/prices/TON-USD/spot", { headers: { accept: "application/json" } }, 5000);
+    const amount = (coinbase as any)?.data?.amount;
+    const parsed = typeof amount === "string" || typeof amount === "number" ? Number(amount) : NaN;
+    if (Number.isFinite(parsed) && parsed > 0) ton = parsed;
+  }
+
+  if (ton === null) {
+    const kraken = await fetchJson("kraken-ton-price", "https://api.kraken.com/0/public/Ticker?pair=TONUSD", { headers: { accept: "application/json" } }, 5000);
+    const result = (kraken as any)?.result;
+    const ticker = result && typeof result === "object" ? Object.values(result)[0] as any : null;
+    const parsed = Number(ticker?.c?.[0]);
+    if (Number.isFinite(parsed) && parsed > 0) ton = parsed;
+  }
+
+  const prices = { ton, usdt };
+  marketPriceCache = { prices, expiresAt: Date.now() + 60_000 };
+  return prices;
+}
 
 function apiError(message: string, status: number) {
   return NextResponse.json(
@@ -79,26 +113,7 @@ export async function GET(request: NextRequest) {
       hasCachedJetton ? Promise.resolve(null) : fetchJson("toncenter-usdt", `https://toncenter.com/api/v3/jetton/wallets?owner_address=${encodeURIComponent(address)}&jetton_address=${USDT_MASTER}&limit=1`, {
         headers: { accept: "application/json", ...(process.env.TONCENTER_API_KEY ? { "X-API-Key": process.env.TONCENTER_API_KEY } : {}) }
       }, 7000),
-      (async () => {
-        try {
-          const response = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=the-open-network,tether&vs_currencies=usd", {
-            headers: { accept: "application/json", ...(process.env.COINGECKO_DEMO_API_KEY ? { "x-cg-demo-api-key": process.env.COINGECKO_DEMO_API_KEY } : {}) },
-            next: { revalidate: 60 },
-            signal: AbortSignal.timeout(5000)
-          });
-          if (!response.ok) return null;
-          const data = await response.json();
-          const ton = data?.["the-open-network"]?.usd;
-          const usdt = data?.tether?.usd;
-          return {
-            ton: typeof ton === "number" && Number.isFinite(ton) ? ton : null,
-            usdt: typeof usdt === "number" && Number.isFinite(usdt) ? usdt : null
-          };
-        } catch {
-          return null;
-        }
-      })()
-    ]);
+      fetchMarketPrices()\n    ]);
 
     let balanceNano = parseTonBalanceResponse(balanceData);
     if (balanceNano === null) {
