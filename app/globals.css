@@ -73,3 +73,6 @@
 .mobile-language-picker .tatarstan-flag{width:24px;height:12px}
 .mobile-language-picker .tatarstan-emblem{width:13px;height:13px}
 @media(max-width:420px){.mobile-header-tools{gap:5px}.mobile-language-picker{max-width:118px;padding:5px}.mobile-language-picker select{max-width:75px;font-size:8px}.preview-tag{padding:6px 7px;font-size:8px}}
+
+.mobile-workspace-controls{display:none}
+@media(max-width:650px){.mobile-workspace-controls{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:8px;margin:-14px 0 22px}.mobile-workspace-controls label{display:flex;flex-direction:column;gap:5px;min-width:0;color:#858b94;font:8px 'DM Mono',monospace;letter-spacing:.04em}.mobile-workspace-controls select{width:100%;min-width:0;border:1px solid #e1e4e8;border-radius:8px;background:#fff;color:#252930;padding:10px 9px;font:10px 'DM Mono',monospace;outline:none}.mobile-workspace-controls select:focus{border-color:#8b929c;box-shadow:0 0 0 2px #8b929c22}}
