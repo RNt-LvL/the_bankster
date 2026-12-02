@@ -264,7 +264,7 @@ export default function Home() {
     : ["Overview", "Analytics", "Accounts", "Invoices", "Customers", "Team", "Settings"];
 
   return (
-    <main className="app-shell">
+    <main className="app-shell" dir={language === "ar" ? "rtl" : "ltr"}>
       <aside className="sidebar">
         <a className="logo" href="#" aria-label="The Bankster home">
           <span className="logo-symbol">B</span>
