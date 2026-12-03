@@ -106,7 +106,7 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
       body = await readJson(request);
     } catch (error) {
       if (error instanceof RangeError && error.message === "BODY_TOO_LARGE") return json({ error: "payload_too_large" }, 413);
-      throw error;
+      return json({ error: "invalid_request_body" }, 400);
     }
     if (body === null) return json({ error: "invalid_json" }, 400);
     try {

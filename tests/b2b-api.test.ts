@@ -57,3 +57,19 @@ test("B2B handlers return a generic 503 when the repository is unavailable", asy
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "service_unavailable" });
 });
+
+test("B2B POST contains request stream failures as a client error", async () => {
+  const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret });
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) { controller.error(new Error("stream failed")); }
+  });
+  const response = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a", {
+    method: "POST",
+    headers: { cookie: await authCookie(), origin: "https://bankster.test", "content-type": "application/json" },
+    body,
+    // Required by Node's Request implementation for streaming request bodies.
+    duplex: "half"
+  } as RequestInit));
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "invalid_request_body" });
+});
