@@ -19,6 +19,8 @@ export interface SqlExecutor {
 
 export type PostgresB2BRepository = OrganizationDataRepository & {
   ensureTelegramWorkspace(telegramUserId: number): Promise<{ userId: string; organizationId: string }>;
+  createOrganizationInvitation(organizationId: string, actorUserId: string, actorRole: "owner" | "admin", role: "admin" | "accountant" | "viewer", tokenHash: string, expiresAt: Date): Promise<{ id: string; role: "admin" | "accountant" | "viewer"; expiresAt: string }>;
+  acceptOrganizationInvitation(telegramUserId: number, tokenHash: string): Promise<{ organizationId: string; role: "admin" | "accountant" | "viewer" } | null>;
 };
 
 type CustomerRow = {
@@ -138,6 +140,72 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
           role: row.role,
           joinedAt: row.joined_at === null ? null : new Date(row.joined_at).toISOString()
         };
+      });
+    },
+
+    async createOrganizationInvitation(organizationId, actorUserId, actorRole, role, tokenHash, expiresAt) {
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      return sql.transaction(async (tx) => {
+        const actor = await tx.query<{ role: "owner" | "admin" | "accountant" | "viewer" }>(
+          "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 FOR UPDATE",
+          [organizationId, actorUserId]
+        );
+        if (actor.rows[0]?.role !== actorRole || (actorRole !== "owner" && actorRole !== "admin")) {
+          throw new Error("INVITATION_PERMISSION_CHANGED");
+        }
+        if (actorRole === "admin" && role === "admin") throw new Error("INVITATION_ROLE_NOT_ALLOWED");
+        const active = await tx.query<{ count: string }>(
+          "SELECT count(*)::text AS count FROM organization_invitations WHERE organization_id = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()",
+          [organizationId]
+        );
+        if (Number(active.rows[0]?.count ?? "0") >= 20) throw new Error("INVITATION_LIMIT_REACHED");
+        const id = randomUUID();
+        const result = await tx.query<{ id: string; role: "admin" | "accountant" | "viewer"; expires_at: Date | string }>(
+          "INSERT INTO organization_invitations (id, organization_id, token_hash, role, created_by_user_id, expires_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, role, expires_at",
+          [id, organizationId, tokenHash, role, actorUserId, expiresAt]
+        );
+        const row = result.rows[0];
+        if (!row) throw new Error("INVITATION_INSERT_FAILED");
+        await tx.query(
+          "INSERT INTO organization_audit_events (id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata) VALUES ($1, $2, $3, 'member.invitation_created', 'invitation', $4, jsonb_build_object('role', $5::text, 'expires_at', $6::text))",
+          [randomUUID(), organizationId, actorUserId, id, role, new Date(row.expires_at).toISOString()]
+        );
+        return { id: row.id, role: row.role, expiresAt: new Date(row.expires_at).toISOString() };
+      });
+    },
+
+    async acceptOrganizationInvitation(telegramUserId, tokenHash) {
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error("INVALID_TELEGRAM_USER_ID");
+      return sql.transaction(async (tx) => {
+        const invitation = await tx.query<{ id: string; organization_id: string; role: "admin" | "accountant" | "viewer"; expires_at: Date | string }>(
+          "SELECT id, organization_id, role, expires_at FROM organization_invitations WHERE token_hash = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now() FOR UPDATE",
+          [tokenHash]
+        );
+        const invite = invitation.rows[0];
+        if (!invite) return null;
+        const userId = `tg_${telegramUserId}`;
+        const user = await tx.query<{ id: string }>(
+          "INSERT INTO app_users (id, auth_subject) VALUES ($1, $2) ON CONFLICT (auth_subject) DO UPDATE SET updated_at = now() RETURNING id",
+          [userId, `telegram:${telegramUserId}`]
+        );
+        const acceptedUserId = user.rows[0]?.id;
+        if (!acceptedUserId) throw new Error("APP_USER_UPSERT_FAILED");
+        const membership = await tx.query<{ role: string }>(
+          "INSERT INTO organization_memberships (organization_id, user_id, role, invited_by_user_id, joined_at) VALUES ($1, $2, $3, (SELECT created_by_user_id FROM organization_invitations WHERE id = $4), now()) ON CONFLICT (organization_id, user_id) DO NOTHING RETURNING role",
+          [invite.organization_id, acceptedUserId, invite.role, invite.id]
+        );
+        // Existing members cannot consume an invitation or silently change their role.
+        if (!membership.rows[0]) return null;
+        await tx.query(
+          "UPDATE organization_invitations SET accepted_at = now(), accepted_by_user_id = $2 WHERE id = $1 AND accepted_at IS NULL",
+          [invite.id, acceptedUserId]
+        );
+        await tx.query(
+          "INSERT INTO organization_audit_events (id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata) VALUES ($1, $2, $3, 'member.invitation_accepted', 'membership', $4, jsonb_build_object('role', $5::text))",
+          [randomUUID(), invite.organization_id, acceptedUserId, acceptedUserId, invite.role]
+        );
+        return { organizationId: invite.organization_id, role: invite.role };
       });
     },
 

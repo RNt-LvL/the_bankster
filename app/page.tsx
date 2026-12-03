@@ -91,6 +91,13 @@ export default function Home() {
   const [memberRoleDrafts, setMemberRoleDrafts] = useState<Record<string, "admin" | "accountant" | "viewer">>({});
   const [memberSavingId, setMemberSavingId] = useState<string | null>(null);
   const [memberMessage, setMemberMessage] = useState("");
+  const [invitationRole, setInvitationRole] = useState<"admin" | "accountant" | "viewer">("viewer");
+  const [invitationToken, setInvitationToken] = useState("");
+  const [invitationBusy, setInvitationBusy] = useState(false);
+  const [invitationMessage, setInvitationMessage] = useState("");
+  const [acceptToken, setAcceptToken] = useState("");
+  const [acceptBusy, setAcceptBusy] = useState(false);
+
 
   useEffect(() => {
     const controller = new AbortController();
@@ -226,6 +233,46 @@ export default function Home() {
     } finally {
       setMemberSavingId(null);
     }
+  }
+
+  async function createTeamInvitation() {
+    if (!organizationId) return;
+    setInvitationBusy(true);
+    setInvitationMessage("");
+    setInvitationToken("");
+    try {
+      const response = await fetch("/api/b2b/invitations", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId, role: invitationRole })
+      });
+      const payload = await response.json();
+      if (!response.ok || typeof payload.data?.token !== "string") throw new Error("INVITATION_CREATE_FAILED");
+      setInvitationToken(payload.data.token);
+      setInvitationMessage(t("Invitation created. Copy the code and send it to the teammate. It expires in 7 days."));
+    } catch {
+      setInvitationMessage(t("Could not create invitation."));
+    } finally { setInvitationBusy(false); }
+  }
+
+  async function acceptTeamInvitation() {
+    const token = acceptToken.trim();
+    if (!token) return;
+    setAcceptBusy(true);
+    setInvitationMessage("");
+    try {
+      const response = await fetch("/api/b2b/invitations/accept", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token })
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.data?.organizationId) throw new Error("INVITATION_ACCEPT_FAILED");
+      setAcceptToken("");
+      setInvitationMessage(t("Invitation accepted. Reopen the business workspace to access the organization."));
+    } catch {
+      setInvitationMessage(t("Invitation is invalid, expired, or already used."));
+    } finally { setAcceptBusy(false); }
   }
 
   function downloadCsv(filename: string, rows: Array<Array<string | number>>) {
@@ -661,7 +708,22 @@ export default function Home() {
         </section>}
         {mode === "business" && active === "Team" && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">♧</span><h2>{t("Members and access roles")}</h2></div><span className="count">{organizationMembers.length}</span></div>
-          <p className="demo-disclaimer">{t("Invitations are not available yet.")}</p>
+          <div className="demo-form">
+            <label>{t("Invite with role")}
+              <select value={invitationRole} onChange={(event) => setInvitationRole(event.target.value as "admin" | "accountant" | "viewer")}>
+                {organizationMembers.find((member) => member.userId === `tg_${telegramUserId}`)?.role === "owner" && <option value="admin">{t("Administrator")}</option>}
+                <option value="accountant">{t("Accountant")}</option><option value="viewer">{t("Viewer")}</option>
+              </select>
+            </label>
+            <button type="button" disabled={!storageReady || invitationBusy} onClick={() => void createTeamInvitation()}>{t(invitationBusy ? "Creating invitation…" : "Create invitation")}</button>
+          </div>
+          {invitationToken && <div className="demo-record"><span><b>{t("One-time invitation code")}</b><small>{invitationToken}</small></span><button type="button" className="export-button" onClick={() => void navigator.clipboard.writeText(invitationToken)}>{t("Copy code")}</button></div>}
+          <p className="demo-disclaimer">{t("Share this one-time code with the teammate. They must open the Mini App in their own Telegram account and accept it below. The code expires after 7 days.")}</p>
+          <div className="demo-form">
+            <label>{t("Accept an invitation")}<input value={acceptToken} onChange={(event) => setAcceptToken(event.target.value)} placeholder={t("Paste invitation code")} maxLength={64} /></label>
+            <button type="button" disabled={!acceptToken.trim() || acceptBusy} onClick={() => void acceptTeamInvitation()}>{t(acceptBusy ? "Joining…" : "Accept invitation")}</button>
+          </div>
+          {invitationMessage && <p className="demo-disclaimer" role="status">{invitationMessage}</p>}
           {membersError && <p className="demo-disclaimer" role="alert">{membersError}</p>}
           {memberMessage && <p className="demo-disclaimer" role="status">{memberMessage}</p>}
           {membersLoading ? <div className="empty-transactions"><b>{t("Loading…")}</b></div> : organizationMembers.length ? <div className="demo-records">
