@@ -157,7 +157,9 @@ test("member role update locks the target, prevents owner changes, and writes au
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values, inTransaction });
-      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "accountant" } as unknown as Row] };
+      if (text.includes("SELECT role FROM organization_memberships")) {
+        return { rows: [{ role: values[1] === "owner_1" ? "owner" : "accountant" } as unknown as Row] };
+      }
       if (text.includes("UPDATE organization_memberships")) return { rows: [{ user_id: "member_2", role: "viewer", joined_at: "2026-01-01T00:00:00Z" } as unknown as Row] };
       if (text.includes("FROM app_users")) return { rows: [{ display_name: "Member", email: null } as unknown as Row] };
       return { rows: [] as Row[] };
@@ -170,9 +172,9 @@ test("member role update locks the target, prevents owner changes, and writes au
   const repo = createPostgresB2BRepository(sql);
   const updated = await repo.updateMemberRole("org_a", "member_2", "owner_1", "owner", "viewer");
   assert.equal(updated?.role, "viewer");
-  const lock = calls.find((call) => call.text.includes("FOR UPDATE"));
-  assert.ok(lock);
-  assert.deepEqual(lock.values, ["org_a", "member_2"]);
+  const locks = calls.filter((call) => call.text.includes("FOR UPDATE"));
+  assert.equal(locks.length, 2);
+  assert.deepEqual(locks.map((call) => call.values), [["org_a", "owner_1"], ["org_a", "member_2"]]);
   const audit = calls.find((call) => call.text.includes("member.role_updated"));
   assert.ok(audit);
   assert.deepEqual(audit.values.slice(1), ["org_a", "owner_1", "member_2", "accountant", "viewer"]);
