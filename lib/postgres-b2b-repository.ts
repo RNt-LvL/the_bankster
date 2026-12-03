@@ -17,7 +17,10 @@ export interface SqlExecutor {
   transaction?<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T>;
 }
 
+export type UserOrganization = { organizationId: string; name: string; role: "owner" | "admin" | "accountant" | "viewer"; joinedAt: string | null };
+
 export type PostgresB2BRepository = OrganizationDataRepository & {
+  listUserOrganizations(telegramUserId: number): Promise<UserOrganization[]>;
   ensureTelegramWorkspace(telegramUserId: number): Promise<{ userId: string; organizationId: string }>;
   createOrganizationInvitation(organizationId: string, actorUserId: string, actorRole: "owner" | "admin", role: "admin" | "accountant" | "viewer", tokenHash: string, expiresAt: Date): Promise<{ id: string; role: "admin" | "accountant" | "viewer"; expiresAt: string }>;
   acceptOrganizationInvitation(telegramUserId: number, tokenHash: string): Promise<{ organizationId: string; role: "admin" | "accountant" | "viewer" } | null>;
@@ -113,6 +116,15 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         if (!activeOrganizationId) throw new Error("ACTIVE_ORGANIZATION_NOT_FOUND");
         return { userId, organizationId: activeOrganizationId };
       });
+    },
+
+    async listUserOrganizations(telegramUserId) {
+      if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error("INVALID_TELEGRAM_USER_ID");
+      const result = await sql.query<{ organization_id: string; name: string; role: "owner" | "admin" | "accountant" | "viewer"; joined_at: Date | string | null }>(
+        "SELECT o.id AS organization_id, o.name, m.role, m.joined_at FROM app_users u JOIN organization_memberships m ON m.user_id = u.id JOIN organizations o ON o.id = m.organization_id WHERE u.auth_subject = $1 ORDER BY m.joined_at DESC NULLS LAST, o.created_at DESC",
+        [`telegram:${telegramUserId}`]
+      );
+      return result.rows.map((row) => ({ organizationId: row.organization_id, name: row.name, role: row.role, joinedAt: row.joined_at === null ? null : new Date(row.joined_at).toISOString() }));
     },
 
     async findAppUserIdByAuthSubject(subject) {
