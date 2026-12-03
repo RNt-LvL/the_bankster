@@ -17,8 +17,18 @@ export async function GET(request: NextRequest) {
   if (!session) return response({ error: "unauthenticated" }, 401);
   if (!process.env.DATABASE_URL) return response({ error: "storage_not_configured" }, 503);
   try {
-    const workspace = await getB2BRepository().ensureTelegramWorkspace(session.telegramUserId);
-    return response({ organizationId: workspace.organizationId });
+    const repository = getB2BRepository();
+    const workspace = await repository.ensureTelegramWorkspace(session.telegramUserId);
+    const requestedOrganizationId = request.nextUrl.searchParams.get("organizationId");
+    if (requestedOrganizationId) {
+      const memberships = await repository.listUserOrganizations(session.telegramUserId);
+      const selected = memberships.find((item) => item.organizationId === requestedOrganizationId);
+      if (!selected) return response({ error: "organization_not_found" }, 404);
+      return response({ organizationId: selected.organizationId, organizationName: selected.name, role: selected.role });
+    }
+    const memberships = await repository.listUserOrganizations(session.telegramUserId);
+    const selected = memberships.find((item) => item.organizationId === workspace.organizationId);
+    return response({ organizationId: workspace.organizationId, organizationName: selected?.name ?? "My organization", role: selected?.role ?? "owner" });
   } catch {
     return response({ error: "service_unavailable" }, 503);
   }
