@@ -71,7 +71,7 @@ To use the app as a Telegram Mini App:
 3. Configure the Mini App URL / menu button in BotFather.
 4. Open and test the app in Telegram clients on iOS, Android, and Desktop.
 
-Telegram Mini App identity must be validated server-side before any future authenticated or user-specific backend functionality is added. Do not trust client-provided Telegram user IDs.
+Telegram Mini App identity must be validated server-side before any future authenticated or user-specific backend functionality is added. `lib/telegram-auth.ts` implements Telegram's HMAC verification, rejects stale/future or duplicated parameters, and returns a validated minimal user object; `tests/telegram-auth.test.ts` covers signature tampering, token mismatch, timestamps, malformed payloads, and user validation. This is a tested verification primitive only: it is not wired into a login route, does not create sessions, and does not provide replay prevention across requests. A server-side `TELEGRAM_BOT_TOKEN`, secure session handling, and per-request organization authorization are still required. Do not trust client-provided Telegram user IDs.
 
 ## Security requirements before launch
 
