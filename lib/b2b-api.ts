@@ -73,8 +73,8 @@ function sessionFor(request: Request, secret: string) {
   return token ? verifyTelegramSessionToken(token, secret) : null;
 }
 
-function resultResponse(result: { ok: true; value: unknown } | { ok: false; status: number; reason: string }): Response {
-  return result.ok ? json({ data: result.value }) : json({ error: result.reason }, result.status);
+function resultResponse(result: { ok: true; value: unknown } | { ok: false; status: number; reason: string }, created = false): Response {
+  return result.ok ? json({ data: result.value }, created ? 201 : 200) : json({ error: result.reason }, result.status);
 }
 
 /** Creates same-origin, no-store B2B route handlers. Repository must be constructed server-side. */
@@ -108,7 +108,7 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
     const result = kind === "customers"
       ? await createOrganizationCustomer(session, organizationId, body, repository)
       : await createOrganizationInvoice(session, organizationId, body, repository);
-    return resultResponse(result);
+    return resultResponse(result, result.ok);
   }
 
   return {
