@@ -1,0 +1,118 @@
+import {
+  createOrganizationCustomer,
+  createOrganizationInvoice,
+  listOrganizationCustomers,
+  listOrganizationInvoices,
+  type OrganizationDataRepository
+} from "./b2b-data.ts";
+import { readTelegramSessionCookie, verifyTelegramSessionToken } from "./telegram-session.ts";
+
+const MAX_BODY_BYTES = 16 * 1024;
+
+type RouteOptions = {
+  repository: OrganizationDataRepository;
+  sessionSecret: string;
+};
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store, max-age=0", Pragma: "no-cache", Vary: "Cookie" }
+  });
+}
+
+function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  try {
+    if (new URL(origin).origin !== new URL(request.url).origin) return false;
+  } catch {
+    return false;
+  }
+  const fetchSite = request.headers.get("sec-fetch-site");
+  return fetchSite === null || fetchSite === "same-origin" || fetchSite === "none";
+}
+
+async function readJson(request: Request): Promise<unknown | null> {
+  const contentType = request.headers.get("content-type") ?? "";
+  if (!/^application\/json\s*(?:;|$)/i.test(contentType)) return null;
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength && (!/^\d+$/.test(declaredLength) || Number(declaredLength) > MAX_BODY_BYTES)) {
+    throw new RangeError("BODY_TOO_LARGE");
+  }
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        await reader.cancel();
+        throw new RangeError("BODY_TOO_LARGE");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try {
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function sessionFor(request: Request, secret: string) {
+  const token = readTelegramSessionCookie(request.headers.get("cookie"));
+  return token ? verifyTelegramSessionToken(token, secret) : null;
+}
+
+function resultResponse(result: { ok: true; value: unknown } | { ok: false; status: number; reason: string }): Response {
+  return result.ok ? json({ data: result.value }) : json({ error: result.reason }, result.status);
+}
+
+/** Creates same-origin, no-store B2B route handlers. Repository must be constructed server-side. */
+export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptions) {
+  if (Buffer.byteLength(sessionSecret, "utf8") < 32) throw new Error("AUTH_SESSION_SECRET_TOO_WEAK");
+
+  async function handle(request: Request, kind: "customers" | "invoices"): Promise<Response> {
+    if (request.method !== "GET" && request.method !== "POST") {
+      return json({ error: "method_not_allowed" }, 405);
+    }
+    if (request.method === "POST" && !sameOrigin(request)) return json({ error: "invalid_origin" }, 403);
+
+    const url = new URL(request.url);
+    const organizationId = url.searchParams.get("organizationId") ?? "";
+    const session = sessionFor(request, sessionSecret);
+    if (request.method === "GET") {
+      const result = kind === "customers"
+        ? await listOrganizationCustomers(session, organizationId, repository)
+        : await listOrganizationInvoices(session, organizationId, repository);
+      return resultResponse(result);
+    }
+
+    let body: unknown;
+    try {
+      body = await readJson(request);
+    } catch (error) {
+      if (error instanceof RangeError && error.message === "BODY_TOO_LARGE") return json({ error: "payload_too_large" }, 413);
+      throw error;
+    }
+    if (body === null) return json({ error: "invalid_json" }, 400);
+    const result = kind === "customers"
+      ? await createOrganizationCustomer(session, organizationId, body, repository)
+      : await createOrganizationInvoice(session, organizationId, body, repository);
+    return resultResponse(result);
+  }
+
+  return {
+    customers(request: Request) { return handle(request, "customers"); },
+    invoices(request: Request) { return handle(request, "invoices"); }
+  };
+}
