@@ -4,6 +4,7 @@ import {
   parseJettonBalanceResponse,
   parseTonApiBalanceResponse,
   parseTonApiJettonBalanceResponse,
+  parseTonTransactionsResponse,
   parseTonApiTransactionsResponse
 } from "../lib/ton-account.ts";
 
