@@ -95,7 +95,7 @@ CREATE INDEX IF NOT EXISTS organization_audit_events_org_created_idx
 
 -- The initial organization owner must also receive an 'owner' membership row.
 -- Keep invoices as drafts only: no payment, settlement, or paid status is implied.
--- Authentication, server-side authorization, invitation delivery, and RLS are separate
--- required implementation steps before this schema can hold real customer data.
+-- Telegram authentication and server-side tenant authorization are enforced by the
+-- application routes. Invitation delivery and database-level RLS remain future hardening.
 
 COMMIT;
