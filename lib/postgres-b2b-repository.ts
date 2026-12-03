@@ -87,6 +87,16 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         );
         const userId = userResult.rows[0]?.id;
         if (!userId) throw new Error("APP_USER_UPSERT_FAILED");
+        // An invited user already has a legitimate workspace membership.
+        // Reuse it instead of creating a personal organization that would
+        // immediately outrank the invitation by its newer joined_at timestamp.
+        const existingMembership = await tx.query<{ organization_id: string }>(
+          "SELECT organization_id FROM organization_memberships WHERE user_id = $1 ORDER BY joined_at DESC NULLS LAST, created_at DESC LIMIT 1",
+          [userId]
+        );
+        const existingOrganizationId = existingMembership.rows[0]?.organization_id;
+        if (existingOrganizationId) return { userId, organizationId: existingOrganizationId };
+
         const organizationId = `org_${userId}`;
         await tx.query(
           "INSERT INTO organizations (id, name, owner_user_id) VALUES ($1, 'My organization', $2) ON CONFLICT (id) DO NOTHING",
