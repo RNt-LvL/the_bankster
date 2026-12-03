@@ -107,6 +107,12 @@ export default function Home() {
     async function loadBusinessWorkspace() {
       setStorageReady(false);
       setStorageWarning("");
+      setBackupMessage("");
+      setB2bSaving(false);
+      setCustomerName("");
+      setCustomerEmail("");
+      setInvoiceCustomer("");
+      setInvoiceAmount("");
       setOrganizationId(null);
       setDemoCustomers([]);
       setDemoInvoices([]);
