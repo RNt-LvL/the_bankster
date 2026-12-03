@@ -1,23 +1,19 @@
 /**
- * Compare Origin against the externally visible host behind Render's trusted proxy.
- * NextRequest.url can contain an internal/proxy scheme, so comparing against it
- * directly incorrectly rejects legitimate HTTPS Mini App POSTs.
+ * Compare Origin against the externally visible host behind Render's proxy.
+ * NextRequest.url may use an internal scheme, which is not the browser origin.
  */
 export function isSameOriginRequest(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return false;
 
   const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const host = forwardedHost || request.headers.get("host");
+  const host = forwardedHost || request.headers.get("host") || new URL(request.url).host;
   const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  const protocol = forwardedProto || "https";
+  const protocol = forwardedProto || (request.headers.get("host") || forwardedHost ? "https" : new URL(request.url).protocol.replace(":", ""));
 
   if (!host || (protocol !== "https" && protocol !== "http")) return false;
-
   try {
-    const parsedOrigin = new URL(origin);
-    const expectedOrigin = new URL(`${protocol}://${host}`);
-    if (parsedOrigin.origin !== expectedOrigin.origin) return false;
+    if (new URL(origin).origin !== new URL(`${protocol}://${host}`).origin) return false;
   } catch {
     return false;
   }
