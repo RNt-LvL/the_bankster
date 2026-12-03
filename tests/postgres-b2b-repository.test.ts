@@ -316,3 +316,79 @@ test("serializes invitation creation on the organization row before enforcing th
   assert.ok(insertIndex > countIndex);
   assert.deepEqual(calls[orgLockIndex].values, ["org_a"]);
 });
+
+
+test("accepts a valid invitation once and audits the new organization membership atomically", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[]; inTransaction: boolean }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values, inTransaction });
+      if (text.includes("FROM organization_invitations WHERE token_hash")) {
+        return { rows: [{ id: "invite_1", organization_id: "org_a", role: "accountant", expires_at: "2026-12-10T00:00:00Z" } as unknown as Row] };
+      }
+      if (text.includes("INSERT INTO app_users")) return { rows: [{ id: "tg_77" } as unknown as Row] };
+      if (text.includes("INSERT INTO organization_memberships")) return { rows: [{ role: "accountant" } as unknown as Row] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.deepEqual(await repo.acceptOrganizationInvitation(77, "b".repeat(64)), {
+    organizationId: "org_a", role: "accountant"
+  });
+  const invitationLock = calls.find(call => call.text.includes("FROM organization_invitations WHERE token_hash"));
+  assert.ok(invitationLock?.text.includes("FOR UPDATE"));
+  assert.deepEqual(invitationLock?.values, ["b".repeat(64)]);
+  const membershipInsert = calls.find(call => call.text.includes("INSERT INTO organization_memberships"));
+  assert.deepEqual(membershipInsert?.values, ["org_a", "tg_77", "accountant", "invite_1"]);
+  const consume = calls.find(call => call.text.includes("UPDATE organization_invitations SET accepted_at"));
+  assert.deepEqual(consume?.values, ["invite_1", "tg_77"]);
+  const audit = calls.find(call => call.text.includes("'member.invitation_accepted'"));
+  assert.ok(audit?.inTransaction);
+  assert.deepEqual(audit?.values.slice(1), ["org_a", "tg_77", "tg_77", "accountant"]);
+  assert.ok(calls.every(call => call.inTransaction));
+});
+
+test("expired or unknown invitation does not create an app user or membership", async () => {
+  const calls: string[] = [];
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
+      calls.push(text);
+      if (text.includes("FROM organization_invitations WHERE token_hash")) return { rows: [] as Row[] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.equal(await repo.acceptOrganizationInvitation(77, "c".repeat(64)), null);
+  assert.equal(calls.some(text => text.includes("INSERT INTO app_users")), false);
+  assert.equal(calls.some(text => text.includes("INSERT INTO organization_memberships")), false);
+});
+
+test("existing organization members cannot consume an invitation or create an acceptance audit event", async () => {
+  const calls: string[] = [];
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
+      calls.push(text);
+      if (text.includes("FROM organization_invitations WHERE token_hash")) {
+        return { rows: [{ id: "invite_1", organization_id: "org_a", role: "viewer", expires_at: "2026-12-10T00:00:00Z" } as unknown as Row] };
+      }
+      if (text.includes("INSERT INTO app_users")) return { rows: [{ id: "tg_77" } as unknown as Row] };
+      if (text.includes("INSERT INTO organization_memberships")) return { rows: [] as Row[] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.equal(await repo.acceptOrganizationInvitation(77, "d".repeat(64)), null);
+  assert.equal(calls.some(text => text.includes("UPDATE organization_invitations SET accepted_at")), false);
+  assert.equal(calls.some(text => text.includes("'member.invitation_accepted'")), false);
+});
