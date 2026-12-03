@@ -21,6 +21,8 @@ function fixture(role: "owner" | "admin" | "accountant" | "viewer" | null = "own
   const repository: OrganizationDataRepository = {
     async findAppUserIdByAuthSubject(subject) { calls.push("identity:" + subject); return "internal-user"; },
     async findMembershipRole(org, user) { calls.push("membership:" + org + ":" + user); return role; },
+    async listAuditEvents(org) { calls.push("list-audit:" + org); return []; },
+    async listMembers(org) { calls.push("list-members:" + org); return []; },
     async listCustomers(org) { calls.push("list-customers:" + org); return customers; },
     async createCustomer(org, user, input) {
       calls.push("create-customer:" + org + ":" + user);
