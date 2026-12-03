@@ -41,6 +41,13 @@ function fixture(role: "owner" | "admin" | "accountant" | "viewer" | null = "own
       const record = { id: "invoice_1", ...input, status: "draft" as const, description: input.description ?? null, createdAt: new Date().toISOString() };
       invoices.push(record);
       return record;
+    },
+    async voidInvoice(org, user, invoiceId) {
+      calls.push("void-invoice:" + org + ":" + user + ":" + invoiceId);
+      const record = invoices.find((item) => item.id === invoiceId && item.status === "draft");
+      if (!record) return null;
+      record.status = "void";
+      return record;
     }
   };
   return { repository, calls, customers, invoices };
