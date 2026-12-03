@@ -31,7 +31,16 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
-      - name: Install PostgreSQL client\n        run: sudo apt-get update && sudo apt-get install --yes postgresql-client\n      - name: Verify B2B PostgreSQL migrations\n        env:\n          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres\n        run: |\n          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0001_b2b_foundation.sql\n          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0002_enforce_organization_owner.sql\n          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/b2b_invariants.sql\n      - uses: actions/setup-node@v4
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install --yes postgresql-client
+      - name: Verify B2B PostgreSQL migrations
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0001_b2b_foundation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0002_enforce_organization_owner.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/b2b_invariants.sql
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci
