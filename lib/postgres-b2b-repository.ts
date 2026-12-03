@@ -37,6 +37,20 @@ function invoice(row: InvoiceRow): BusinessInvoice {
   };
 }
 
+async function recordAuditEvent(
+  tx: SqlExecutor,
+  organizationId: string,
+  actorUserId: string,
+  eventType: "customer.created" | "invoice.created",
+  subjectType: "customer" | "invoice",
+  subjectId: string
+) {
+  await tx.query(
+    "INSERT INTO organization_audit_events (id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata) VALUES ($1, $2, $3, $4, $5, $6, '{}'::jsonb)",
+    [randomUUID(), organizationId, actorUserId, eventType, subjectType, subjectId]
+  );
+}
+
 /** Parameterized, tenant-scoped PostgreSQL implementation. */
 export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BRepository {
   return {
@@ -99,18 +113,22 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     },
 
     async createCustomer(organizationId, createdByUserId, input: NewBusinessCustomer) {
-      const result = await sql.query<CustomerRow>(
-        "INSERT INTO business_customers (id, organization_id, name, email, created_by_user_id) VALUES ($1, $2, $3, $4, $5) RETURNING id, name, email, created_at",
-        [randomUUID(), organizationId, input.name, input.email, createdByUserId]
-      ).catch((error: unknown) => {
-        if (typeof error === "object" && error !== null && "code" in error && error.code === "23505") {
-          throw new Error("CUSTOMER_EMAIL_CONFLICT");
-        }
-        throw error;
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      return sql.transaction(async (tx) => {
+        const result = await tx.query<CustomerRow>(
+          "INSERT INTO business_customers (id, organization_id, name, email, created_by_user_id) VALUES ($1, $2, $3, $4, $5) RETURNING id, name, email, created_at",
+          [randomUUID(), organizationId, input.name, input.email, createdByUserId]
+        ).catch((error: unknown) => {
+          if (typeof error === "object" && error !== null && "code" in error && error.code === "23505") {
+            throw new Error("CUSTOMER_EMAIL_CONFLICT");
+          }
+          throw error;
+        });
+        const row = result.rows[0];
+        if (!row) throw new Error("CUSTOMER_INSERT_FAILED");
+        await recordAuditEvent(tx, organizationId, createdByUserId, "customer.created", "customer", row.id);
+        return customer(row);
       });
-      const row = result.rows[0];
-      if (!row) throw new Error("CUSTOMER_INSERT_FAILED");
-      return customer(row);
     },
 
     async listInvoices(organizationId) {
@@ -122,18 +140,22 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     },
 
     async createInvoice(organizationId, createdByUserId, input: NewBusinessInvoice) {
-      const customerExists = await sql.query<{ id: string }>(
-        "SELECT id FROM business_customers WHERE id = $1 AND organization_id = $2 LIMIT 1",
-        [input.customerId, organizationId]
-      );
-      if (!customerExists.rows[0]) throw new Error("CUSTOMER_NOT_IN_ORGANIZATION");
-      const result = await sql.query<InvoiceRow>(
-        "INSERT INTO business_invoices (id, organization_id, customer_id, amount, currency, status, description, created_by_user_id) VALUES ($1, $2, $3, $4::numeric, $5, 'draft', $6, $7) RETURNING id, customer_id, amount::text AS amount, currency, status, description, created_at",
-        [randomUUID(), organizationId, input.customerId, input.amount, input.currency, input.description ?? null, createdByUserId]
-      );
-      const row = result.rows[0];
-      if (!row) throw new Error("INVOICE_INSERT_FAILED");
-      return invoice(row);
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      return sql.transaction(async (tx) => {
+        const customerExists = await tx.query<{ id: string }>(
+          "SELECT id FROM business_customers WHERE id = $1 AND organization_id = $2 LIMIT 1",
+          [input.customerId, organizationId]
+        );
+        if (!customerExists.rows[0]) throw new Error("CUSTOMER_NOT_IN_ORGANIZATION");
+        const result = await tx.query<InvoiceRow>(
+          "INSERT INTO business_invoices (id, organization_id, customer_id, amount, currency, status, description, created_by_user_id) VALUES ($1, $2, $3, $4::numeric, $5, 'draft', $6, $7) RETURNING id, customer_id, amount::text AS amount, currency, status, description, created_at",
+          [randomUUID(), organizationId, input.customerId, input.amount, input.currency, input.description ?? null, createdByUserId]
+        );
+        const row = result.rows[0];
+        if (!row) throw new Error("INVOICE_INSERT_FAILED");
+        await recordAuditEvent(tx, organizationId, createdByUserId, "invoice.created", "invoice", row.id);
+        return invoice(row);
+      });
     }
   };
 }
