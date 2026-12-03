@@ -175,15 +175,12 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         );
         const acceptedUserId = user.rows[0]?.id;
         if (!acceptedUserId) throw new Error("APP_USER_UPSERT_FAILED");
-        await tx.query(
-          "INSERT INTO organization_memberships (organization_id, user_id, role, invited_by_user_id, joined_at) VALUES ($1, $2, $3, (SELECT created_by_user_id FROM organization_invitations WHERE id = $4), now()) ON CONFLICT (organization_id, user_id) DO NOTHING",
+        const membership = await tx.query<{ role: string }>(
+          "INSERT INTO organization_memberships (organization_id, user_id, role, invited_by_user_id, joined_at) VALUES ($1, $2, $3, (SELECT created_by_user_id FROM organization_invitations WHERE id = $4), now()) ON CONFLICT (organization_id, user_id) DO NOTHING RETURNING role",
           [invite.organization_id, acceptedUserId, invite.role, invite.id]
         );
-        const membership = await tx.query<{ role: string }>(
-          "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2",
-          [invite.organization_id, acceptedUserId]
-        );
-        if (!membership.rows[0] || membership.rows[0].role === "owner") return null;
+        // Existing members cannot consume an invitation or silently change their role.
+        if (!membership.rows[0]) return null;
         await tx.query(
           "UPDATE organization_invitations SET accepted_at = now(), accepted_by_user_id = $2 WHERE id = $1 AND accepted_at IS NULL",
           [invite.id, acceptedUserId]
