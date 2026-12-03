@@ -1,11 +1,13 @@
-type ProviderQueue = { nextAt: number; tail: Promise<void> };
+type ProviderQueue = { nextAt: number; pending: number; tail: Promise<void> };
 
 const providerQueues = new Map<string, ProviderQueue>();
+const MAX_PENDING_PROVIDER_REQUESTS = 64;
 
 /**
  * Serialize requests per provider host and keep their start times apart.
- * The queue is process-local; it is intended for the current single-instance
- * preview and is not a distributed rate limiter.
+ * Bound queued + active work so an unauthenticated burst cannot grow the
+ * process-local promise chain without limit. This remains single-instance
+ * protection, not a distributed rate limiter.
  */
 export async function withProviderRateLimit<T>(
   host: string,
@@ -18,16 +20,25 @@ export async function withProviderRateLimit<T>(
 
   let queue = providerQueues.get(host);
   if (!queue) {
-    queue = { nextAt: 0, tail: Promise.resolve() };
+    queue = { nextAt: 0, pending: 0, tail: Promise.resolve() };
     providerQueues.set(host, queue);
   }
 
   const activeQueue = queue;
+  if (activeQueue.pending >= MAX_PENDING_PROVIDER_REQUESTS) {
+    throw new Error("Provider request queue is full.");
+  }
+  activeQueue.pending += 1;
+
   const result = activeQueue.tail.then(async () => {
-    const waitMs = Math.max(0, activeQueue.nextAt - Date.now());
-    if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
-    activeQueue.nextAt = Date.now() + minimumIntervalMs;
-    return request();
+    try {
+      const waitMs = Math.max(0, activeQueue.nextAt - Date.now());
+      if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+      activeQueue.nextAt = Date.now() + minimumIntervalMs;
+      return await request();
+    } finally {
+      activeQueue.pending -= 1;
+    }
   });
 
   // A failed request must not poison the queue for subsequent requests.
