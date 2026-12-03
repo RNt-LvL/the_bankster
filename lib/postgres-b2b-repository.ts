@@ -161,7 +161,10 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         );
         const previousRole = current.rows[0]?.role;
         if (!previousRole || previousRole === "owner") return null;
-        if (actorRole === "admin" && previousRole === "admin") {
+        // Admins may manage non-admin roles only. They must not be able to
+        // promote another member to admin, even if that member is currently
+        // an accountant or viewer.
+        if (actorRole === "admin" && (previousRole === "admin" || role === "admin")) {
           throw new Error("INSUFFICIENT_MEMBER_ROLE");
         }
         const updated = await tx.query<{ user_id: string; display_name: string | null; email: string | null; role: "owner" | "admin" | "accountant" | "viewer"; joined_at: Date | string | null }>(
