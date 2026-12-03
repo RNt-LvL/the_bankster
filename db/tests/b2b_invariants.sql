@@ -66,8 +66,17 @@ INSERT INTO organization_memberships (organization_id, user_id, role, joined_at)
 VALUES ('test-org-2', 'test-owner-a', 'owner', now());
 INSERT INTO business_customers (id, organization_id, name, email, created_by_user_id)
 VALUES ('customer-2', 'test-org-2', 'Second customer', 'customer@example.test', 'test-owner-a');
-INSERT INTO business_invoices (id, organization_id, customer_id, amount, currency, created_by_user_id)
-VALUES ('invoice-cross-tenant', 'test-org', 'customer-2', 10, 'TON', 'test-owner-b');
+DO $
+BEGIN
+  BEGIN
+    INSERT INTO business_invoices (id, organization_id, customer_id, amount, currency, created_by_user_id)
+    VALUES ('invoice-cross-tenant', 'test-org', 'customer-2', 10, 'TON', 'test-owner-b');
+    RAISE EXCEPTION 'Expected cross-organization invoice reference to be rejected';
+  EXCEPTION WHEN foreign_key_violation THEN
+    NULL;
+  END;
+END;
+$;
 ROLLBACK;
 
 -- Clean up the committed fixture rows.
