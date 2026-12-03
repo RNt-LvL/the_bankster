@@ -59,7 +59,9 @@ export async function withProviderRateLimit<T>(
   let abortHandler: (() => void) | undefined;
   const aborted = new Promise<never>((_, reject) => {
     abortHandler = () => {
-      release();
+      // Keep the slot counted until its queued turn is drained. Otherwise
+      // repeated aborts could bypass the queue bound while leaving callbacks
+      // retained behind a slow provider request.
       reject(signal.reason ?? new Error("Provider request aborted."));
     };
     signal.addEventListener("abort", abortHandler, { once: true });
