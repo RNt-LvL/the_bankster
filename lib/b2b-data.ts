@@ -50,6 +50,13 @@ export type NewBusinessInvoice = {
 export interface OrganizationDataRepository extends OrganizationAuthorizationRepository {
   listAuditEvents(organizationId: string, limit?: number): Promise<OrganizationAuditEvent[]>;
   listMembers(organizationId: string): Promise<OrganizationMember[]>;
+  updateMemberRole(
+    organizationId: string,
+    targetUserId: string,
+    actorUserId: string,
+    actorRole: "owner" | "admin",
+    role: "admin" | "accountant" | "viewer"
+  ): Promise<OrganizationMember | null>;
   listCustomers(organizationId: string): Promise<BusinessCustomer[]>;
   createCustomer(organizationId: string, createdByUserId: string, input: NewBusinessCustomer): Promise<BusinessCustomer>;
   listInvoices(organizationId: string): Promise<BusinessInvoice[]>;
@@ -114,6 +121,35 @@ async function authorize(
   repository: OrganizationDataRepository
 ) {
   return authorizeOrganizationAction(session, organizationId, action, repository);
+}
+
+export async function updateOrganizationMemberRole(
+  session: TelegramSession | null,
+  organizationId: string,
+  input: unknown,
+  repository: OrganizationDataRepository
+): Promise<B2BResult<OrganizationMember>> {
+  const access = await authorize(session, organizationId, "manage_members", repository);
+  if (!access.allowed) return authFailure(access);
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return invalid("invalid_member_role");
+  const value = input as Record<string, unknown>;
+  if (Object.keys(value).some((key) => key !== "userId" && key !== "role")) return invalid("invalid_member_role");
+  if (typeof value.userId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value.userId)) return invalid("invalid_member_role");
+  if (value.role !== "admin" && value.role !== "accountant" && value.role !== "viewer") return invalid("invalid_member_role");
+  if (value.userId === access.userId) return { ok: false, status: 400, reason: "cannot_change_own_role" };
+  try {
+    const member = await repository.updateMemberRole(
+      access.organizationId, value.userId, access.userId, access.role, value.role
+    );
+    return member
+      ? { ok: true, value: member }
+      : { ok: false, status: 404, reason: "member_not_found_or_not_editable" };
+  } catch (error) {
+    if (error instanceof Error && error.message === "INSUFFICIENT_MEMBER_ROLE") {
+      return { ok: false, status: 403, reason: "insufficient_role" };
+    }
+    throw error;
+  }
 }
 
 export async function listOrganizationMembers(
