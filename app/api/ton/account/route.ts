@@ -87,7 +87,13 @@ async function fetchMarketPrices(): Promise<{ ton: number | null; usdt: number |
 }
 function apiError(message: string, status: number) {
   return NextResponse.json(
-    { error: messagconst dedupeProviderRequest = createAsyncRequestDeduper<string, unknown | null>();
+    { error: message },
+    { status, headers: { "Cache-Control": "no-store, max-age=0" } }
+  );
+}
+
+
+const dedupeProviderRequest = createAsyncRequestDeduper<string, unknown | null>();
 
 async function fetchJson(provider: string, url: string, init: RequestInit, timeoutMs: number): Promise<unknown | null> {
   const key = `${provider}:${url}`;
