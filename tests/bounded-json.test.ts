@@ -53,7 +53,7 @@ test("rejects a declared oversized body before reading its stream", async () => 
     headers: { get(name: string) { return name.toLowerCase() === "content-length" ? "5000" : null; } },
     body: new ReadableStream<Uint8Array>({
       pull() { read = true; }
-    })
+    }, { highWaterMark: 0 })
   };
   assert.deepEqual(await readBoundedJson(request, 4096), {
     ok: false, reason: "too_large"
