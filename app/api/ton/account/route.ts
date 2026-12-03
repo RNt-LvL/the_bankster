@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { normalizeTonAddress } from "../../../../lib/ton-address";
 import { withProviderRateLimit } from "../../../../lib/ton-provider-rate-limit";
+import { createAsyncRequestDeduper } from "../../../../lib/async-request-dedupe";
 import {
   parseJettonBalanceResponse,
   parseTonApiBalanceResponse,
@@ -86,39 +87,42 @@ async function fetchMarketPrices(): Promise<{ ton: number | null; usdt: number |
 }
 function apiError(message: string, status: number) {
   return NextResponse.json(
-    { error: message },
-    { status, headers: { "Cache-Control": "no-store, max-age=0" } }
-  );
-}
-
+    { error: messagconst dedupeProviderRequest = createAsyncRequestDeduper<string, unknown | null>();
 
 async function fetchJson(provider: string, url: string, init: RequestInit, timeoutMs: number): Promise<unknown | null> {
-  try {
-    const execute = () => fetch(url, {
-      ...init,
-      cache: "no-store",
-      signal: AbortSignal.timeout(timeoutMs)
-    });
-    const host = new URL(url).hostname;
-    // Anonymous TonAPI allows one request per four seconds; TonCenter allows
-    // one request per second. Keep keyed traffic conservative as well.
-    const minimumIntervalMs = host === "tonapi.io"
-      ? (process.env.TONAPI_KEY ? 1100 : 4100)
-      : host === "toncenter.com"
-        ? (process.env.TONCENTER_API_KEY ? 120 : 1100)
-        : 0;
-    const response = minimumIntervalMs > 0
-      ? await withProviderRateLimit(host, minimumIntervalMs, execute)
-      : await execute();
-    if (!response.ok) {
-      console.warn("[ton-account] provider returned an error", { provider, status: response.status });
+  const key = `${provider}:${url}`;
+  return dedupeProviderRequest(key, async () => {
+    try {
+      const execute = () => fetch(url, {
+        ...init,
+        cache: "no-store",
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      const host = new URL(url).hostname;
+      // Anonymous TonAPI allows one request per four seconds; TonCenter allows
+      // one request per second. Keep keyed traffic conservative as well.
+      const minimumIntervalMs = host === "tonapi.io"
+        ? (process.env.TONAPI_KEY ? 1100 : 4100)
+        : host === "toncenter.com"
+          ? (process.env.TONCENTER_API_KEY ? 120 : 1100)
+          : 0;
+      const response = minimumIntervalMs > 0
+        ? await withProviderRateLimit(host, minimumIntervalMs, execute)
+        : await execute();
+      if (!response.ok) {
+        console.warn("[ton-account] provider returned an error", { provider, status: response.status });
+        return null;
+      }
+      return await response.json();
+    } catch (error) {
+      console.warn("[ton-account] provider request failed", {
+        provider,
+        error: error instanceof Error ? error.name : "unknown"
+      });
       return null;
     }
-    return await response.json();
-  } catch (error) {
-    console.warn("[ton-account] provider request failed", {
-      provider,
-      error: error instanceof Error ? error.name : "unknown"
+  });
+}or: error instanceof Error ? error.name : "unknown"
     });
     return null;
   }
