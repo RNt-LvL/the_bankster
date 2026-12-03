@@ -873,7 +873,7 @@ export default function Home() {
             {organizationMembers.map((member) => {
               const currentMember = organizationMembers.find((item) => item.userId === `tg_${telegramUserId}`);
               const canManage = currentMember?.role === "owner" || currentMember?.role === "admin";
-              const editable = canManage && member.role !== "owner" && member.userId !== currentMember?.userId;
+              const editable = canManage && member.role !== "owner" && member.userId !== currentMember?.userId && !(currentMember?.role === "admin" && member.role === "admin");
               return <div className="demo-record" key={member.userId}>
                 <span><b>{member.displayName || member.email || t("Telegram account")}</b><small>{t("Member ID")}: {member.userId}</small>{member.joinedAt && <small>{t("Joined")}: {new Date(member.joinedAt).toLocaleDateString(locale)}</small>}</span>
                 {editable ? <span className="member-role-controls">
