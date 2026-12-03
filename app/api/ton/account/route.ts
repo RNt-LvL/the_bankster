@@ -90,13 +90,50 @@ function apiError(message: string, status: number) {
   );
 }
 
+type ProviderQueue = { nextAt: number; tail: Promise<void> };
+const providerQueues = new Map<string, ProviderQueue>();
+
+/** Serialize public TON API calls to stay inside their anonymous/free-tier limits. */
+async function withProviderRateLimit<T>(
+  host: string,
+  minimumIntervalMs: number,
+  request: () => Promise<T>
+): Promise<T> {
+  let queue = providerQueues.get(host);
+  if (!queue) {
+    queue = { nextAt: 0, tail: Promise.resolve() };
+    providerQueues.set(host, queue);
+  }
+
+  const activeQueue = queue;
+  const result = activeQueue.tail.then(async () => {
+    const waitMs = Math.max(0, activeQueue.nextAt - Date.now());
+    if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+    activeQueue.nextAt = Date.now() + minimumIntervalMs;
+    return request();
+  });
+  activeQueue.tail = result.then(() => undefined, () => undefined);
+  return result;
+}
+
 async function fetchJson(provider: string, url: string, init: RequestInit, timeoutMs: number): Promise<unknown | null> {
   try {
-    const response = await fetch(url, {
+    const execute = () => fetch(url, {
       ...init,
       cache: "no-store",
       signal: AbortSignal.timeout(timeoutMs)
     });
+    const host = new URL(url).hostname;
+    // Anonymous TonAPI allows one request per four seconds; TonCenter allows
+    // one request per second. Keep keyed traffic conservative as well.
+    const minimumIntervalMs = host === "tonapi.io"
+      ? (process.env.TONAPI_KEY ? 1100 : 4100)
+      : host === "toncenter.com"
+        ? (process.env.TONCENTER_API_KEY ? 120 : 1100)
+        : 0;
+    const response = minimumIntervalMs > 0
+      ? await withProviderRateLimit(host, minimumIntervalMs, execute)
+      : await execute();
     if (!response.ok) {
       console.warn("[ton-account] provider returned an error", { provider, status: response.status });
       return null;
