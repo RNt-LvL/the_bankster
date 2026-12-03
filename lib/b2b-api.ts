@@ -6,6 +6,7 @@ import {
   type OrganizationDataRepository
 } from "./b2b-data.ts";
 import { readTelegramSessionCookie, verifyTelegramSessionToken } from "./telegram-session.ts";
+import { isSameOriginRequest } from "./request-origin.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
 
@@ -21,23 +22,11 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-function sameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-  try {
-    if (new URL(origin).origin !== new URL(request.url).origin) return false;
-  } catch {
-    return false;
-  }
-  const fetchSite = request.headers.get("sec-fetch-site");
-  return fetchSite === null || fetchSite === "same-origin" || fetchSite === "none";
-}
-
 async function readJson(request: Request): Promise<unknown | null> {
   const contentType = request.headers.get("content-type") ?? "";
-  if (!/^application\/json\s*(?:;|$)/i.test(contentType)) return null;
+  if (!/^application\\/json\\s*(?:;|$)/i.test(contentType)) return null;
   const declaredLength = request.headers.get("content-length");
-  if (declaredLength && (!/^\d+$/.test(declaredLength) || Number(declaredLength) > MAX_BODY_BYTES)) {
+  if (declaredLength && (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > MAX_BODY_BYTES)) {
     throw new RangeError("BODY_TOO_LARGE");
   }
   if (!request.body) return null;
@@ -85,7 +74,7 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
     if (request.method !== "GET" && request.method !== "POST") {
       return json({ error: "method_not_allowed" }, 405);
     }
-    if (request.method === "POST" && !sameOrigin(request)) return json({ error: "invalid_origin" }, 403);
+    if (request.method === "POST" && !isSameOriginRequest(request)) return json({ error: "invalid_origin" }, 403);
 
     const url = new URL(request.url);
     const organizationId = url.searchParams.get("organizationId") ?? "";
