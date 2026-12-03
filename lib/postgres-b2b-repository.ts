@@ -111,6 +111,16 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     async updateMemberRole(organizationId, targetUserId, actorUserId, actorRole, role) {
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
       return sql.transaction(async (tx) => {
+        // Re-check and lock the actor's membership inside the same transaction.
+        // The earlier service-layer authorization may have become stale if the
+        // actor was demoted while this request was waiting to write.
+        const actor = await tx.query<{ role: "owner" | "admin" | "accountant" | "viewer" }>(
+          "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 FOR UPDATE",
+          [organizationId, actorUserId]
+        );
+        if (actor.rows[0]?.role !== actorRole || (actorRole !== "owner" && actorRole !== "admin")) {
+          throw new Error("INSUFFICIENT_MEMBER_ROLE");
+        }
         const current = await tx.query<{ role: "owner" | "admin" | "accountant" | "viewer" }>(
           "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 FOR UPDATE",
           [organizationId, targetUserId]
