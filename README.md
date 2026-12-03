@@ -8,7 +8,7 @@ Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides re
 - TON Connect wallet connection; wallet keys remain in the user's wallet.
 - Read-only TON account balance and recent transaction activity through a server API route.
 - Receive TON: display and copy the connected wallet's public TON address.
-- Send TON from the connected wallet through TON Connect, with raw/friendly address shape checks, exact nanoTON amount parsing, TON mainnet enforcement, a 0.1 TON fee reserve, and explicit wallet approval.
+- Send TON from the connected wallet through TON Connect, with raw/friendly address checksum checks, exact uint64 nanoTON amount parsing, TON mainnet enforcement, a minimum 0.1 TON fee reserve, and explicit wallet approval.
 - Read-only USDT jetton balance lookup using the configured official TON USDT master contract.
 - USD market-price lookup for TON and USDT when the external price provider is available.
 - Wallet data is cleared when the connected address changes or disconnects.
