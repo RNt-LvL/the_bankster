@@ -178,3 +178,35 @@ test("member role update locks the target, prevents owner changes, and writes au
   assert.deepEqual(audit.values.slice(1), ["org_a", "owner_1", "member_2", "accountant", "viewer"]);
   assert.ok(audit.inTransaction);
 });
+
+
+test("voiding a draft invoice locks it and writes an audit event atomically", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[]; inTransaction: boolean }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values, inTransaction });
+      if (text.includes("SELECT status FROM business_invoices")) return { rows: [{ status: "draft" } as unknown as Row] };
+      if (text.includes("UPDATE business_invoices")) return { rows: [{
+        id: "i1", customer_id: "c1", amount: "9.50", currency: "USDT", status: "void", description: null, created_at: "2026-01-01T00:00:00Z"
+      } as unknown as Row] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const result = await repo.voidInvoice("org_a", "u1", "i1");
+  assert.equal(result?.status, "void");
+  const lock = calls.find((call) => call.text.includes("SELECT status FROM business_invoices"));
+  assert.ok(lock?.text.includes("FOR UPDATE"));
+  assert.deepEqual(lock?.values, ["org_a", "i1"]);
+  const update = calls.find((call) => call.text.includes("UPDATE business_invoices"));
+  assert.ok(update?.text.includes("status = 'draft'"));
+  assert.deepEqual(update?.values, ["org_a", "i1"]);
+  const audit = calls.find((call) => call.text.includes("'invoice.voided'"));
+  assert.ok(audit?.inTransaction);
+  assert.deepEqual(audit?.values.slice(1), ["org_a", "u1", "i1"]);
+});
