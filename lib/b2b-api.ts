@@ -24,9 +24,9 @@ function json(body: unknown, status = 200): Response {
 
 async function readJson(request: Request): Promise<unknown | null> {
   const contentType = request.headers.get("content-type") ?? "";
-  if (!/^application\\/json\\s*(?:;|$)/i.test(contentType)) return null;
+  if (!/^application\/json\\s*(?:;|$)/i.test(contentType)) return null;
   const declaredLength = request.headers.get("content-length");
-  if (declaredLength && (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > MAX_BODY_BYTES)) {
+  if (declaredLength && (!/^\d+$/.test(declaredLength) || Number(declaredLength) > MAX_BODY_BYTES)) {
     throw new RangeError("BODY_TOO_LARGE");
   }
   if (!request.body) return null;
