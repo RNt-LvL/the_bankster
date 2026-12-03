@@ -9,6 +9,8 @@ The current application is a **read-only wallet and dashboard prototype**. It do
 - Responsive B2C and B2B dashboard views.
 - TON Connect wallet connection; wallet keys remain in the user's wallet.
 - Read-only TON account balance and recent transaction activity through a server API route.
+- Receive TON: display and copy the connected wallet's public TON address.
+- Send TON from the connected wallet through TON Connect, with raw/friendly address shape checks, exact nanoTON amount parsing, TON mainnet enforcement, a 0.1 TON fee reserve, and explicit wallet approval.
 - Read-only USDT jetton balance lookup using the configured official TON USDT master contract.
 - USD market-price lookup for TON and USDT when the external price provider is available.
 - Wallet data is cleared when the connected address changes or disconnects.
@@ -17,13 +19,14 @@ The current application is a **read-only wallet and dashboard prototype**. It do
 
 ## Not connected / not production-ready
 
-- Sending, receiving, withdrawing, or depositing funds.
+- Fiat withdrawals, fiat deposits, and fiat on/off ramps.
+- Sending assets other than TON (including USDT jetton transfers).
 - Payment processing, fiat rails, card payments, or exchange functionality.
 - B2B invoices, customer records, company accounts, or payment-volume backend.
 - Persistent application database, authenticated business backend, and admin panel.
 - KYC/AML workflows, compliance review, production monitoring, and independent security audit.
 
-Transfer and payment controls are not operational. B2B demo metrics are not live financial data. External API prices and indexed account data may be delayed, rate-limited, or unavailable. The account route uses public TonAPI by default and can use TON Center when `TONCENTER_API_KEY` is configured. TON price lookup tries Coinbase, then CoinGecko and Kraken; USDT price lookup tries CoinGecko, then Coinbase and Kraken. Only TON and the recognized TON USDT jetton are currently supported by the account endpoint.
+TON receive and wallet-approved TON sends are implemented, but they have not yet completed end-to-end testing with multiple real wallets. The wallet performs final validation and requires the user to approve every transfer; blockchain fees apply and confirmed transfers are irreversible. B2B demo metrics are not live financial data. External API prices and indexed account data may be delayed, rate-limited, or unavailable. The account route uses public TonAPI by default and can use TON Center when `TONCENTER_API_KEY` is configured. TON price lookup tries Coinbase, then CoinGecko and Kraken; USDT price lookup tries CoinGecko, then Coinbase and Kraken. Only TON and the recognized TON USDT jetton are currently supported by the account endpoint.
 
 **Never enter or share a seed phrase or private key with this application or anyone assisting with it.**
 
@@ -71,7 +74,7 @@ Telegram Mini App identity must be validated server-side before any future authe
 - Keep signing and private keys in the user's wallet; never request or store seed phrases/private keys.
 - Validate all upstream API responses, handle rate limits, and communicate stale/unavailable data clearly.
 - Verify token master addresses against authoritative sources; never trust a token ticker alone.
-- For any future transaction flow, add destination and amount validation, network checks, fee disclosure, transaction previews, and explicit wallet confirmation.
+- Test wallet-approved transfers with multiple TON mainnet wallets and verify address checksum handling, fees, rejection, expiry, and post-confirmation history before public launch.
 - Add authenticated backend controls, rate limiting, secure headers, dependency scanning, and security monitoring.
 - Complete independent security, legal, and compliance reviews before offering real-money services.
 - Obtain jurisdiction-specific legal advice before offering exchange, custody, fiat on/off ramps, cards, or other regulated financial services.
