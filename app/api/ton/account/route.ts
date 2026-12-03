@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { normalizeTonAddress } from "../../../../lib/ton-address";
 import { withProviderRateLimit } from "../../../../lib/ton-provider-rate-limit";
 import { createAsyncRequestDeduper } from "../../../../lib/async-request-dedupe";
+import { readBoundedJson } from "../../../../lib/read-bounded-json";
 import {
   parseJettonBalanceResponse,
   parseTonApiBalanceResponse,
@@ -120,7 +121,7 @@ async function fetchJson(provider: string, url: string, init: RequestInit, timeo
         console.warn("[ton-account] provider returned an error", { provider, status: response.status });
         return null;
       }
-      return await response.json();
+      return await readBoundedJson(response, 1_048_576);
     } catch (error) {
       console.warn("[ton-account] provider request failed", {
         provider,
