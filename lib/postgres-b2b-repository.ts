@@ -272,6 +272,28 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
       });
     },
 
+    async voidInvoice(organizationId, actorUserId, invoiceId) {
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      return sql.transaction(async (tx) => {
+        const current = await tx.query<{ status: "draft" | "void" }>(
+          "SELECT status FROM business_invoices WHERE organization_id = $1 AND id = $2 FOR UPDATE",
+          [organizationId, invoiceId]
+        );
+        if (current.rows[0]?.status !== "draft") return null;
+        const updated = await tx.query<InvoiceRow>(
+          "UPDATE business_invoices SET status = 'void', updated_at = now() WHERE organization_id = $1 AND id = $2 AND status = 'draft' RETURNING id, customer_id, amount::text AS amount, currency, status, description, created_at",
+          [organizationId, invoiceId]
+        );
+        const row = updated.rows[0];
+        if (!row) return null;
+        await tx.query(
+          "INSERT INTO organization_audit_events (id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata) VALUES ($1, $2, $3, 'invoice.voided', 'invoice', $4, '{}'::jsonb)",
+          [randomUUID(), organizationId, actorUserId, invoiceId]
+        );
+        return invoice(row);
+      });
+    },
+
     async listInvoices(organizationId) {
       const result = await sql.query<InvoiceRow>(
         "SELECT id, customer_id, amount::text AS amount, currency, status, description, created_at FROM business_invoices WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 1000",
