@@ -80,7 +80,7 @@ test("invoice creation rejects a customer outside the selected organization", as
   );
 });
 
-test("creates a default Telegram organization and owner membership atomically", async () => {
+test("creates the default organization and selects the most recently joined membership", async () => {
   const calls: Array<{ text: string; values: readonly unknown[] }> = [];
   let sql: SqlExecutor;
   sql = {
@@ -90,7 +90,7 @@ test("creates a default Telegram organization and owner membership atomically", 
       if (text.includes("SELECT owner_user_id")) return { rows: [{ owner_user_id: "tg_42" } as unknown as Row] };
       if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
       if (text.includes("SELECT organization_id FROM organization_memberships")) {
-        return { rows: [{ organization_id: "org_tg_42" } as unknown as Row] };
+        return { rows: [{ organization_id: "org_invited" } as unknown as Row] };
       }
       return { rows: [] as Row[] };
     },
@@ -101,7 +101,7 @@ test("creates a default Telegram organization and owner membership atomically", 
   const repo = createPostgresB2BRepository(sql);
   assert.deepEqual(await repo.ensureTelegramWorkspace(42), {
     userId: "tg_42",
-    organizationId: "org_tg_42"
+    organizationId: "org_invited"
   });
   assert.equal(calls.length, 6);
   assert.deepEqual(calls[0].values, ["tg_42", "telegram:42"]);
