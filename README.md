@@ -12,9 +12,10 @@ Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides re
 - Read-only USDT jetton balance lookup using the configured official TON USDT master contract.
 - USD market-price lookup for TON and USDT when the external price provider is available.
 - Wallet data is cleared when the connected address changes or disconnects.
-- B2B customers and draft invoices load from a tenant-scoped PostgreSQL API; Telegram identity is linked to a server-created organization and owner membership.
+- B2B customers and draft invoices load from a tenant-scoped PostgreSQL API; invoice managers can atomically void draft invoices, with an audit event recorded in the same transaction.
 - Organization audit log displays the latest 100 customer, invoice, and member-role events without exposing customer PII.
 - Team screen lists organization members and roles; owners/admins can change roles of existing non-owner members under server-side permission checks.
+- Owners/admins can create one-time Telegram team invitations for permitted roles; invitees accept from their own authenticated Mini App session. Invitation codes are shared manually.
 - Dynamic TON Connect manifest served by the application.
 
 ## Not connected / not production-ready
@@ -23,7 +24,7 @@ Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides re
 - Sending assets other than TON (including USDT jetton transfers).
 - Payment processing, fiat rails, card payments, or exchange functionality.
 - Payment processing, settlement, payment-volume reporting, and company treasury.
-- Team invitations, member removal, organization switching, customer/invoice deletion, ownership transfer, and audit-log filtering/export.
+- Member removal, organization switching, customer deletion, ownership transfer, and audit-log filtering/export.
 - For a fresh deployment, authenticated B2B routes require a server-only `DATABASE_URL` and both SQL migrations applied to a persistent database. The current preview has completed this setup.
 - KYC/AML workflows, compliance review, production monitoring, and independent security audit.
 
