@@ -79,3 +79,18 @@ test("an aborted queued request is rejected promptly and never reaches the provi
   assert.equal(await withProviderRateLimit(host, 0, async () => "recovered"), "recovered");
 });
 
+test("aborting during provider spacing clears the pending delay", async () => {
+  const host = `test-provider-abort-delay-${Date.now()}-${Math.random()}`;
+  await withProviderRateLimit(host, 300, async () => "first");
+
+  const controller = new AbortController();
+  const startedAt = Date.now();
+  const queued = withProviderRateLimit(host, 300, async () => {
+    throw new Error("aborted request must not reach provider");
+  }, controller.signal);
+  setTimeout(() => controller.abort(new Error("deadline exceeded")), 20);
+
+  await assert.rejects(queued, /deadline exceeded/);
+  assert.ok(Date.now() - startedAt < 200, "aborted queue wait should end promptly");
+  assert.equal(await withProviderRateLimit(host, 0, async () => "recovered"), "recovered");
+});
