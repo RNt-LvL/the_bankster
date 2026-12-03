@@ -351,6 +351,7 @@ export default function Home() {
     setTransferBusy(true);
     try {
       await tonConnectUI.sendTransaction({
+        network: "-239",
         validUntil: Math.floor(Date.now() / 1000) + 300,
         messages: [{ address: recipient, amount: amountNano.toString() }]
       });
