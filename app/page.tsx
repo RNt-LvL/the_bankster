@@ -114,6 +114,10 @@ export default function Home() {
   const workspaceTelegramUserRef = useRef<number | null>(null);
   const revokedWorkspaceUserRef = useRef<number | null>(null);
 
+  const currentOrganizationRole = organizations.find((organization) => organization.organizationId === organizationId)?.role;
+  const canManageCustomers = currentOrganizationRole === "owner" || currentOrganizationRole === "admin";
+  const canManageInvoices = canManageCustomers || currentOrganizationRole === "accountant";
+
 
   useEffect(() => {
     const controller = new AbortController();
@@ -834,11 +838,11 @@ export default function Home() {
         {mode === "business" && active === "Customers" && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">♙</span><h2>{t("Customers")}</h2></div><div className="demo-heading-actions"><span className="count">{t("SERVER DATABASE")}</span><button type="button" className="export-button" onClick={exportCustomers} disabled={!demoCustomers.length}>{t("Export CSV ↓")}</button></div></div>
           <p className="demo-disclaimer" role="status">{telegramDebug}</p>
-          <form className="demo-form" onSubmit={addDemoCustomer}>
+          {canManageCustomers && <form className="demo-form" onSubmit={addDemoCustomer}>
             <label>{t("Customer name")}<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder={t("Company or person")} maxLength={80} required /></label>
             <label>{t("Email address")}<input type="email" value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} placeholder="name@example.com" maxLength={120} required /></label>
             <button type="submit" disabled={!storageReady || b2bSaving}>＋ {t(b2bSaving ? "Saving…" : "Add customer")}</button>
-          </form>
+          </form>}
           {(storageWarning || backupMessage) && <p className="demo-disclaimer" role={storageWarning ? "alert" : "status"}>{storageWarning || backupMessage}</p>}
           <div className="demo-records">{demoCustomers.length ? [...demoCustomers].sort((a, b) => a.name.localeCompare(b.name, locale)).map((customer) => <div className="demo-record" key={customer.id}><span><b>{customer.name}</b><small>{customer.email}</small></span></div>) : <div className="empty-transactions"><b>{t("No customers added")}</b><small>{t("No customers yet. Add the first customer to your organization.")}</small></div>}</div>
           <p className="demo-disclaimer">{t("Business data is stored in your organization’s server database.")}</p>
@@ -898,13 +902,13 @@ export default function Home() {
         </section>}
         {mode === "business" && active === "Invoices" && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">▧</span><h2>{t("Invoices")}</h2></div><div className="demo-heading-actions"><span className="count">{t("DRAFTS ONLY")}</span><button type="button" className="export-button" onClick={exportInvoices} disabled={!demoInvoices.length}>{t("Export CSV ↓")}</button></div></div>
-          <form className="demo-form" onSubmit={addDemoInvoice}>
+{canManageInvoices &&           <form className="demo-form" onSubmit={addDemoInvoice}>
             <label>{t("Customer")}<select value={invoiceCustomer} onChange={(event) => setInvoiceCustomer(event.target.value)} required><option value="">{t("Choose customer")}</option>{demoCustomers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select></label>
             <label>{t("Amount (USDT)")}<input type="number" min="0.01" max="1000000000000" step="0.01" value={invoiceAmount} onChange={(event) => setInvoiceAmount(event.target.value)} placeholder="100.00" required /></label>
             <button type="submit" disabled={!storageReady || !demoCustomers.length || b2bSaving}>＋ {t(b2bSaving ? "Saving…" : "Create draft")}</button>
-          </form>
+          </form>}
           {(storageWarning || backupMessage) && <p className="demo-disclaimer" role={storageWarning ? "alert" : "status"}>{storageWarning || backupMessage}</p>}
-          <div className="demo-records">{demoInvoices.length ? [...demoInvoices].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).map((invoice) => <div className="demo-record" key={invoice.id}><span><b>{invoice.customer}</b><small>{new Date(invoice.createdAt).toLocaleDateString(locale)} · {t(invoice.status)}</small></span><strong>{formatInvoiceAmount(invoice.amount, locale)} {invoice.currency}</strong>{invoice.status === "Draft" && <button type="button" className="export-button" onClick={() => voidDraftInvoice(invoice.id)} disabled={!storageReady || b2bSaving || invoiceVoidingId !== null}>{invoiceVoidingId === invoice.id ? t("Voiding…") : t("Void invoice")}</button>}</div>) : <div className="empty-transactions"><b>{t("No draft invoices")}</b><small>{t("Add a customer first, then create a local draft.")}</small></div>}</div>
+          <div className="demo-records">{demoInvoices.length ? [...demoInvoices].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).map((invoice) => <div className="demo-record" key={invoice.id}><span><b>{invoice.customer}</b><small>{new Date(invoice.createdAt).toLocaleDateString(locale)} · {t(invoice.status)}</small></span><strong>{formatInvoiceAmount(invoice.amount, locale)} {invoice.currency}</strong>{canManageInvoices && invoice.status === "Draft" && <button type="button" className="export-button" onClick={() => voidDraftInvoice(invoice.id)} disabled={!storageReady || b2bSaving || invoiceVoidingId !== null}>{invoiceVoidingId === invoice.id ? t("Voiding…") : t("Void invoice")}</button>}</div>) : <div className="empty-transactions"><b>{t("No draft invoices")}</b><small>{t("Add a customer first, then create a local draft.")}</small></div>}</div>
           <p className="demo-disclaimer">{t("Invoices are saved as drafts in your organization’s database. No payment is collected.")}</p>
         </section>}
         {active !== "Accounts" && active !== "Home" && active !== "Overview" && active !== "Activity" && active !== "Customers" && active !== "Invoices" && active !== "Audit log" && !(mode === "business" && active === "Team") && <section className="data-card workspace-placeholder">
