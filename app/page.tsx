@@ -220,63 +220,6 @@ export default function Home() {
 
   useEffect(() => {
     if (mode !== "business" || active !== "Audit log" || !storageReady || !organizationId) return;
-          credentials: "same-origin", cache: "no-store", signal: controller.signal
-        });
-        const workspaceData = await workspaceResponse.json();
-        if (controller.signal.aborted || workspaceEpochRef.current !== workspaceEpoch) return;
-        if (!workspaceResponse.ok || typeof workspaceData.organizationId !== "string") {
-          throw new Error(workspaceData.error === "unauthenticated"
-            ? "Сессия Telegram не подтверждена. Перезагрузите приложение внутри Telegram."
-            : "Не удалось открыть рабочее пространство. Проверьте подключение базы данных.");
-        }
-        setOrganizationId(workspaceData.organizationId);
-        const organizationId = encodeURIComponent(workspaceData.organizationId);
-        const [customersResponse, invoicesResponse] = await Promise.all([
-          fetch(`/api/b2b/customers?organizationId=${organizationId}`, {
-            credentials: "same-origin", cache: "no-store", signal: controller.signal
-          }),
-          fetch(`/api/b2b/invoices?organizationId=${organizationId}`, {
-            credentials: "same-origin", cache: "no-store", signal: controller.signal
-          })
-        ]);
-        const [customersData, invoicesData] = await Promise.all([
-          customersResponse.json(), invoicesResponse.json()
-        ]);
-        if (controller.signal.aborted || workspaceEpochRef.current !== workspaceEpoch) return;
-        if (!customersResponse.ok || !invoicesResponse.ok ||
-            !Array.isArray(customersData.data) || !Array.isArray(invoicesData.data)) {
-          throw new Error("Не удалось загрузить клиентов и счета из серверной базы.");
-        }
-        const customers = customersData.data as Array<{id:string;name:string;email:string;createdAt:string}>;
-        const customerNames = new Map(customers.map((item) => [item.id, item.name]));
-        const invoices = (invoicesData.data as Array<{id:string;customerId:string;amount:string;currency:"USDT"|"TON";status:"draft"|"void";createdAt:string}>)
-          .filter((item) => customerNames.has(item.customerId))
-          .map((item) => ({
-            id: item.id, customer: customerNames.get(item.customerId)!, amount: item.amount,
-            currency: item.currency, createdAt: item.createdAt, status: item.status === "void" ? "Void" as const : "Draft" as const
-          }));
-        setDemoCustomers(customers.map(({id,name,email}) => ({id,name,email})));
-        setDemoInvoices(invoices);
-        setStorageReady(true);
-        setStorageWarning("");
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          setOrganizationId(null);
-          setDemoCustomers([]);
-          setDemoInvoices([]);
-          setStorageWarning(error instanceof Error ? error.message : "Ошибка подключения к серверной базе.");
-        }
-      }
-    }
-    void loadBusinessWorkspace();
-    return () => {
-      controller.abort();
-      if (workspaceEpochRef.current === workspaceEpoch) workspaceEpochRef.current += 1;
-    };
-  }, [telegramUserId, telegramAuthWarning, workspaceReloadKey]);
-
-  useEffect(() => {
-    if (mode !== "business" || active !== "Audit log" || !storageReady || !organizationId) return;
     const currentOrganizationId = organizationId;
     const controller = new AbortController();
     async function loadAuditEvents() {
