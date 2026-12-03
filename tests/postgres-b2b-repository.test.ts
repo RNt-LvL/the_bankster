@@ -80,15 +80,13 @@ test("invoice creation rejects a customer outside the selected organization", as
   );
 });
 
-test("creates the default organization and selects the most recently joined membership", async () => {
+test("preserves an invited user's existing organization instead of creating a default workspace", async () => {
   const calls: Array<{ text: string; values: readonly unknown[] }> = [];
   let sql: SqlExecutor;
   sql = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values });
       if (text.includes("INSERT INTO app_users")) return { rows: [{ id: "tg_42" } as unknown as Row] };
-      if (text.includes("SELECT owner_user_id")) return { rows: [{ owner_user_id: "tg_42" } as unknown as Row] };
-      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
       if (text.includes("SELECT organization_id FROM organization_memberships")) {
         return { rows: [{ organization_id: "org_invited" } as unknown as Row] };
       }
@@ -103,13 +101,42 @@ test("creates the default organization and selects the most recently joined memb
     userId: "tg_42",
     organizationId: "org_invited"
   });
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 2);
   assert.deepEqual(calls[0].values, ["tg_42", "telegram:42"]);
-  assert.ok(calls.some((call) => call.text.includes("INSERT INTO organizations")));
-  assert.ok(calls.some((call) => call.text.includes("INSERT INTO organization_memberships")));
-  const activeMembership = calls.find((call) => call.text.includes("SELECT organization_id FROM organization_memberships"));
-  assert.deepEqual(activeMembership?.values, ["tg_42"]);
-  assert.match(activeMembership?.text ?? "", /ORDER BY joined_at DESC NULLS LAST, created_at DESC/);
+  assert.deepEqual(calls[1].values, ["tg_42"]);
+  assert.match(calls[1].text, /ORDER BY joined_at DESC NULLS LAST, created_at DESC/);
+  assert.equal(calls.some((call) => call.text.includes("INSERT INTO organizations")), false);
+  assert.equal(calls.some((call) => call.text.includes("INSERT INTO organization_memberships")), false);
+});
+
+test("creates a default organization only when the Telegram user has no memberships", async () => {
+  const calls: string[] = [];
+  let membershipLookupCount = 0;
+  let sql: SqlExecutor;
+  sql = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
+      calls.push(text);
+      if (text.includes("INSERT INTO app_users")) return { rows: [{ id: "tg_43" } as unknown as Row] };
+      if (text.includes("SELECT organization_id FROM organization_memberships")) {
+        membershipLookupCount += 1;
+        return { rows: membershipLookupCount === 1 ? [] : [{ organization_id: "org_tg_43" } as unknown as Row] };
+      }
+      if (text.includes("SELECT owner_user_id")) return { rows: [{ owner_user_id: "tg_43" } as unknown as Row] };
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.deepEqual(await repo.ensureTelegramWorkspace(43), {
+    userId: "tg_43",
+    organizationId: "org_tg_43"
+  });
+  assert.ok(calls.some((text) => text.includes("INSERT INTO organizations")));
+  assert.ok(calls.some((text) => text.includes("INSERT INTO organization_memberships")));
+  assert.equal(membershipLookupCount, 2);
 });
 
 test("rejects invalid Telegram IDs before attempting database work", async () => {
