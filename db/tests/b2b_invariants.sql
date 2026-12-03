@@ -19,7 +19,7 @@ COMMIT;
 BEGIN;
 INSERT INTO organization_memberships (organization_id, user_id, role, joined_at)
 VALUES ('test-org', 'test-owner-b', 'owner', now());
-DO $$$
+DO $$
 BEGIN
   BEGIN
     SET CONSTRAINTS ALL IMMEDIATE;
@@ -35,7 +35,7 @@ ROLLBACK;
 BEGIN;
 DELETE FROM organization_memberships
 WHERE organization_id = 'test-org' AND user_id = 'test-owner-a';
-DO $$$
+DO $$
 BEGIN
   BEGIN
     SET CONSTRAINTS ALL IMMEDIATE;
