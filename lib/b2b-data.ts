@@ -78,7 +78,8 @@ function normalizeInvoice(input: unknown): NewBusinessInvoice | null {
     !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(value.customerId)
   ) return null;
   if (typeof value.amount !== "string" || !/^(?:0|[1-9]\d{0,12})(?:\.\d{1,9})?$/.test(value.amount)) return null;
-  const nano = BigInt(value.amount.replace(".", "").padEnd(value.amount.includes(".") ? value.amount.indexOf(".") + 10 : value.amount.length + 9, "0"));
+  const [whole, fraction = ""] = value.amount.split(".");
+  const nano = BigInt(whole) * 1_000_000_000n + BigInt((fraction + "000000000").slice(0, 9));
   if (nano <= 0n || nano > 1_000_000_000_000n * 1_000_000_000n) return null;
   if (value.currency !== "USDT" && value.currency !== "TON") return null;
   if (value.description !== undefined && value.description !== null && typeof value.description !== "string") return null;
