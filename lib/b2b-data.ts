@@ -137,6 +137,9 @@ export async function updateOrganizationMemberRole(
   if (typeof value.userId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value.userId)) return invalid("invalid_member_role");
   if (value.role !== "admin" && value.role !== "accountant" && value.role !== "viewer") return invalid("invalid_member_role");
   if (value.userId === access.userId) return { ok: false, status: 400, reason: "cannot_change_own_role" };
+  if (access.role !== "owner" && access.role !== "admin") {
+    return { ok: false, status: 403, reason: "insufficient_role" };
+  }
   try {
     const member = await repository.updateMemberRole(
       access.organizationId, value.userId, access.userId, access.role, value.role
