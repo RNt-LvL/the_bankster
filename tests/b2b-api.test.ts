@@ -46,3 +46,14 @@ test("B2B POST persists through the scoped service only after role authorization
   assert.equal(response.status, 201);
   assert.equal((await response.json() as { data: { id: string } }).data.id, "org_a_new");
 });
+
+test("B2B handlers return a generic 503 when the repository is unavailable", async () => {
+  const broken = repository();
+  broken.listCustomers = async () => { throw new Error("database credentials must not leak"); };
+  const handlers = createB2BRouteHandlers({ repository: broken, sessionSecret: secret });
+  const response = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a", {
+    headers: { cookie: await authCookie() }
+  }));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "service_unavailable" });
+});

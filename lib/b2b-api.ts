@@ -91,10 +91,14 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
     const organizationId = url.searchParams.get("organizationId") ?? "";
     const session = sessionFor(request, sessionSecret);
     if (request.method === "GET") {
-      const result = kind === "customers"
-        ? await listOrganizationCustomers(session, organizationId, repository)
-        : await listOrganizationInvoices(session, organizationId, repository);
-      return resultResponse(result);
+      try {
+        const result = kind === "customers"
+          ? await listOrganizationCustomers(session, organizationId, repository)
+          : await listOrganizationInvoices(session, organizationId, repository);
+        return resultResponse(result);
+      } catch {
+        return json({ error: "service_unavailable" }, 503);
+      }
     }
 
     let body: unknown;
@@ -105,10 +109,14 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
       throw error;
     }
     if (body === null) return json({ error: "invalid_json" }, 400);
-    const result = kind === "customers"
-      ? await createOrganizationCustomer(session, organizationId, body, repository)
-      : await createOrganizationInvoice(session, organizationId, body, repository);
-    return resultResponse(result, result.ok);
+    try {
+      const result = kind === "customers"
+        ? await createOrganizationCustomer(session, organizationId, body, repository)
+        : await createOrganizationInvoice(session, organizationId, body, repository);
+      return resultResponse(result, result.ok);
+    } catch {
+      return json({ error: "service_unavailable" }, 503);
+    }
   }
 
   return {
