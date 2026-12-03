@@ -9,6 +9,7 @@ declare global {
       WebApp?: {
         ready: () => void;
         expand: () => void;
+        initData?: string;
       };
     };
   }
@@ -41,6 +42,7 @@ export default function Home() {
   const [mode, setMode] = useState<Mode>("personal");
   const [language, setLanguage] = useState<Language>("en");
   const [languageLoaded, setLanguageLoaded] = useState(false);
+  const [telegramUserId, setTelegramUserId] = useState<number | null>(null);
   const t = (value: string) => TRANSLATIONS[language][value] ?? value;
   const locale = ({ en: "en-US", zh: "zh-CN", hi: "hi-IN", es: "es-ES", ar: "ar", ru: "ru-RU", tt: "tt-RU" } as Record<Language, string>)[language];
   useEffect(() => {
@@ -252,6 +254,48 @@ export default function Home() {
   useEffect(() => {
     window.Telegram?.WebApp?.ready();
     window.Telegram?.WebApp?.expand();
+
+    const controller = new AbortController();
+    const loadSession = async () => {
+      const initData = window.Telegram?.WebApp?.initData;
+      if (initData) {
+        const loginResponse = await fetch("/api/auth/telegram", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ initData }),
+          signal: controller.signal
+        });
+        if (!loginResponse.ok) return;
+      }
+
+      const sessionResponse = await fetch("/api/auth/session", {
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: controller.signal
+      });
+      if (!sessionResponse.ok) return;
+      const sessionData: unknown = await sessionResponse.json();
+      if (
+        typeof sessionData === "object" &&
+        sessionData !== null &&
+        "authenticated" in sessionData &&
+        sessionData.authenticated === true &&
+        "telegramUserId" in sessionData &&
+        typeof sessionData.telegramUserId === "number" &&
+        Number.isSafeInteger(sessionData.telegramUserId) &&
+        sessionData.telegramUserId > 0
+      ) {
+        setTelegramUserId(sessionData.telegramUserId);
+      }
+    };
+
+    loadSession().catch((error: unknown) => {
+      if (!controller.signal.aborted) {
+        console.warn("[telegram-auth] session initialization failed", error instanceof Error ? error.name : "unknown");
+      }
+    });
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
@@ -400,7 +444,7 @@ export default function Home() {
         </nav>
         <div className="sidebar-bottom">
           <label className="language-picker" aria-label={t("Language")}>{language === "tt" ? <span className="tatarstan-flag-wrap" role="img" aria-label="Флаг Татарстана с государственным гербом"><svg className="tatarstan-flag" viewBox="0 0 60 30" aria-hidden="true"><rect width="60" height="14" fill="#009A49" /><rect y="14" width="60" height="2" fill="#fff" /><rect y="16" width="60" height="14" fill="#E4181C" /></svg><img className="tatarstan-emblem" src="https://upload.wikimedia.org/wikipedia/commons/9/90/Coat_of_arms_of_Tatarstan.svg" alt="" /></span> : <span>🌐</span>}<select value={language} onChange={(event) => setLanguage(event.target.value as Language)}>{(Object.keys(LANGUAGE_LABELS) as Language[]).map((code) => <option key={code} value={code}>{LANGUAGE_LABELS[code]}</option>)}</select></label>
-          <div className="profile"><div className="profile-avatar">{address ? address.slice(2,4).toUpperCase() : "G"}</div><div><b>{address ? t("Connected wallet") : t("Guest account")}</b><small>{address ? address.slice(0,6)+"…"+address.slice(-5) : t("Preview workspace")}</small></div></div>
+          <div className="profile"><div className="profile-avatar">{address ? address.slice(2,4).toUpperCase() : telegramUserId ? "T" : "G"}</div><div><b>{address ? t("Connected wallet") : telegramUserId ? t("Telegram account") : t("Guest account")}</b><small>{address ? address.slice(0,6)+"…"+address.slice(-5) : telegramUserId ? `Telegram · ${telegramUserId}` : t("Preview workspace")}</small></div></div>
           {address && <button className="copy-address" onClick={copyAddress}>{copied ? t("Address copied") : t("Copy wallet address")}</button>}
         </div>
       </aside>
