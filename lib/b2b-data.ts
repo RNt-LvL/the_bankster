@@ -61,6 +61,7 @@ export interface OrganizationDataRepository extends OrganizationAuthorizationRep
   createCustomer(organizationId: string, createdByUserId: string, input: NewBusinessCustomer): Promise<BusinessCustomer>;
   listInvoices(organizationId: string): Promise<BusinessInvoice[]>;
   createInvoice(organizationId: string, createdByUserId: string, input: NewBusinessInvoice): Promise<BusinessInvoice>;
+  voidInvoice(organizationId: string, actorUserId: string, invoiceId: string): Promise<BusinessInvoice | null>;
 }
 
 export type B2BResult<T> =
@@ -213,6 +214,27 @@ export async function listOrganizationInvoices(
   const access = await authorize(session, organizationId, "read", repository);
   if (!access.allowed) return authFailure(access);
   return { ok: true, value: await repository.listInvoices(access.organizationId) };
+}
+
+export async function voidOrganizationInvoice(
+  session: TelegramSession | null,
+  organizationId: string,
+  invoiceId: unknown,
+  repository: OrganizationDataRepository
+): Promise<B2BResult<BusinessInvoice>> {
+  const access = await authorize(session, organizationId, "manage_invoices", repository);
+  if (!access.allowed) return authFailure(access);
+  if (typeof invoiceId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(invoiceId)) {
+    return invalid("invalid_invoice_id");
+  }
+  try {
+    const invoice = await repository.voidInvoice(access.organizationId, access.userId, invoiceId);
+    return invoice
+      ? { ok: true, value: invoice }
+      : { ok: false, status: 404, reason: "invoice_not_found_or_not_draft" };
+  } catch {
+    throw new Error("INVOICE_VOID_FAILED");
+  }
 }
 
 export async function createOrganizationInvoice(
