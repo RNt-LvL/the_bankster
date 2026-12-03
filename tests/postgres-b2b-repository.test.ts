@@ -81,7 +81,7 @@ test("creates a default Telegram organization and owner membership atomically", 
     userId: "tg_42",
     organizationId: "org_tg_42"
   });
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
   assert.deepEqual(calls[0].values, ["tg_42", "telegram:42"]);
   assert.ok(calls.some((call) => call.text.includes("INSERT INTO organizations")));
   assert.ok(calls.some((call) => call.text.includes("INSERT INTO organization_memberships")));
