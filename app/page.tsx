@@ -137,7 +137,6 @@ export default function Home() {
           setDemoInvoices([]);
           setStorageWarning(error instanceof Error ? error.message : "Ошибка подключения к серверной базе.");
         }
-      } finally {
       }
     }
     void loadBusinessWorkspace();
