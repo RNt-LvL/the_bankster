@@ -27,6 +27,7 @@ test("customer and invoice writes are tenant-scoped and audit logged atomically"
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values, inTransaction });
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
       if (text.includes("INSERT INTO business_customers") || text.includes("SELECT id, name, email, created_at FROM business_customers")) {
         return { rows: [{ id: "c1", name: "Acme", email: "a@b.co", created_at: "2026-01-01T00:00:00Z" } as unknown as Row] };
       }
@@ -188,6 +189,7 @@ test("voiding a draft invoice locks it and writes an audit event atomically", as
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values, inTransaction });
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "accountant" } as unknown as Row] };
       if (text.includes("SELECT status FROM business_invoices")) return { rows: [{ status: "draft" } as unknown as Row] };
       if (text.includes("UPDATE business_invoices")) return { rows: [{
         id: "i1", customer_id: "c1", amount: "9.50", currency: "USDT", status: "void", description: null, created_at: "2026-01-01T00:00:00Z"
@@ -219,6 +221,7 @@ test("voiding an already-void invoice is a no-op and does not add another audit 
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
       calls.push(text);
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
       if (text.includes("SELECT status FROM business_invoices")) return { rows: [{ status: "void" } as unknown as Row] };
       return { rows: [] as Row[] };
     },
@@ -255,4 +258,25 @@ test("member role update rejects an actor whose role changed before the transact
   );
   assert.equal(calls.filter((text) => text.includes("UPDATE organization_memberships")).length, 0);
   assert.equal(calls.filter((text) => text.includes("INSERT INTO organization_audit_events")).length, 0);
+});
+
+
+test("customer and invoice mutations re-check the actor role under a row lock", async () => {
+  const calls: string[] = [];
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
+      calls.push(text);
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "viewer" } as unknown as Row] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  await assert.rejects(repo.createCustomer("org_a", "u1", { name: "Acme", email: "a@b.co" }), /INSUFFICIENT_CUSTOMER_ROLE/);
+  await assert.rejects(repo.createInvoice("org_a", "u1", { customerId: "c1", amount: "1", currency: "USDT" }), /INSUFFICIENT_INVOICE_ROLE/);
+  await assert.rejects(repo.voidInvoice("org_a", "u1", "i1"), /INSUFFICIENT_INVOICE_ROLE/);
+  assert.equal(calls.some((text) => /INSERT INTO business_(customers|invoices)|UPDATE business_invoices|INSERT INTO organization_audit_events/.test(text)), false);
+  assert.equal(calls.filter((text) => text.includes("FOR UPDATE")).length, 3);
 });
