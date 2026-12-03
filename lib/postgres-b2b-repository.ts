@@ -207,36 +207,41 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     async acceptOrganizationInvitation(telegramUserId, tokenHash) {
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
       if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error("INVALID_TELEGRAM_USER_ID");
-      return sql.transaction(async (tx) => {
-        const invitation = await tx.query<{ id: string; organization_id: string; role: "admin" | "accountant" | "viewer"; expires_at: Date | string }>(
-          "SELECT id, organization_id, role, expires_at FROM organization_invitations WHERE token_hash = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now() FOR UPDATE",
-          [tokenHash]
-        );
-        const invite = invitation.rows[0];
-        if (!invite) return null;
-        const userId = `tg_${telegramUserId}`;
-        const user = await tx.query<{ id: string }>(
-          "INSERT INTO app_users (id, auth_subject) VALUES ($1, $2) ON CONFLICT (auth_subject) DO UPDATE SET updated_at = now() RETURNING id",
-          [userId, `telegram:${telegramUserId}`]
-        );
-        const acceptedUserId = user.rows[0]?.id;
-        if (!acceptedUserId) throw new Error("APP_USER_UPSERT_FAILED");
-        const membership = await tx.query<{ role: string }>(
-          "INSERT INTO organization_memberships (organization_id, user_id, role, invited_by_user_id, joined_at) VALUES ($1, $2, $3, (SELECT created_by_user_id FROM organization_invitations WHERE id = $4), now()) ON CONFLICT (organization_id, user_id) DO NOTHING RETURNING role",
-          [invite.organization_id, acceptedUserId, invite.role, invite.id]
-        );
-        // Existing members cannot consume an invitation or silently change their role.
-        if (!membership.rows[0]) return null;
-        await tx.query(
-          "UPDATE organization_invitations SET accepted_at = now(), accepted_by_user_id = $2 WHERE id = $1 AND accepted_at IS NULL",
-          [invite.id, acceptedUserId]
-        );
-        await tx.query(
-          "INSERT INTO organization_audit_events (id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata) VALUES ($1, $2, $3, 'member.invitation_accepted', 'membership', $4, jsonb_build_object('role', $5::text))",
-          [randomUUID(), invite.organization_id, acceptedUserId, acceptedUserId, invite.role]
-        );
-        return { organizationId: invite.organization_id, role: invite.role };
-      });
+      try {
+        return await sql.transaction(async (tx) => {
+          const invitation = await tx.query<{ id: string; organization_id: string; role: "admin" | "accountant" | "viewer"; expires_at: Date | string }>(
+            "SELECT id, organization_id, role, expires_at FROM organization_invitations WHERE token_hash = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now() FOR UPDATE",
+            [tokenHash]
+          );
+          const invite = invitation.rows[0];
+          if (!invite) return null;
+          const userId = `tg_${telegramUserId}`;
+          const user = await tx.query<{ id: string }>(
+            "INSERT INTO app_users (id, auth_subject) VALUES ($1, $2) ON CONFLICT (auth_subject) DO UPDATE SET updated_at = now() RETURNING id",
+            [userId, `telegram:${telegramUserId}`]
+          );
+          const acceptedUserId = user.rows[0]?.id;
+          if (!acceptedUserId) throw new Error("APP_USER_UPSERT_FAILED");
+          const membership = await tx.query<{ role: string }>(
+            "INSERT INTO organization_memberships (organization_id, user_id, role, invited_by_user_id, joined_at) VALUES ($1, $2, $3, (SELECT created_by_user_id FROM organization_invitations WHERE id = $4), now()) ON CONFLICT (organization_id, user_id) DO NOTHING RETURNING role",
+            [invite.organization_id, acceptedUserId, invite.role, invite.id]
+          );
+          // Roll back the app-user upsert too when this Telegram user is already a member.
+          if (!membership.rows[0]) throw new Error("INVITATION_ALREADY_MEMBER");
+          await tx.query(
+            "UPDATE organization_invitations SET accepted_at = now(), accepted_by_user_id = $2 WHERE id = $1 AND accepted_at IS NULL",
+            [invite.id, acceptedUserId]
+          );
+          await tx.query(
+            "INSERT INTO organization_audit_events (id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata) VALUES ($1, $2, $3, 'member.invitation_accepted', 'membership', $4, jsonb_build_object('role', $5::text))",
+            [randomUUID(), invite.organization_id, acceptedUserId, acceptedUserId, invite.role]
+          );
+          return { organizationId: invite.organization_id, role: invite.role };
+        });
+      } catch (error) {
+        if (error instanceof Error && error.message === "INVITATION_ALREADY_MEMBER") return null;
+        throw error;
+      }
     },
 
     async listMembers(organizationId) {
