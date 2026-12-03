@@ -65,7 +65,8 @@ test("customer and invoice writes are tenant-scoped and audit logged atomically"
 
 test("invoice creation rejects a customer outside the selected organization", async () => {
   const sql: SqlExecutor = {
-    async query<Row extends Record<string, unknown> = Record<string, unknown>>(): Promise<{ rows: Row[] }> {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "accountant" } as unknown as Row] };
       return { rows: [] as Row[] };
     },
     async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
