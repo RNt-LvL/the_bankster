@@ -7,8 +7,8 @@ test("identity and membership lookups are parameterized and tenant-scoped", asyn
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values });
-      if (text.includes("FROM app_users")) return { rows: [{ id: "u1" } as Row] };
-      if (text.includes("FROM organization_memberships")) return { rows: [{ role: "accountant" } as Row] };
+      if (text.includes("FROM app_users")) return { rows: [{ id: "u1" } as unknown as Row] };
+      if (text.includes("FROM organization_memberships")) return { rows: [{ role: "accountant" } as unknown as Row] };
       return { rows: [] as Row[] };
     }
   };
@@ -26,11 +26,11 @@ test("customer and invoice queries always constrain organization and use SQL par
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values });
       if (text.includes("INSERT INTO business_customers")) {
-        return { rows: [{ id: "c1", name: "Acme", email: "a@b.co", created_at: "2026-01-01T00:00:00Z" } as Row] };
+        return { rows: [{ id: "c1", name: "Acme", email: "a@b.co", created_at: "2026-01-01T00:00:00Z" } as unknown as Row] };
       }
-      if (text.includes("FROM business_customers")) return { rows: [{ id: "c1" } as Row] };
+      if (text.includes("FROM business_customers")) return { rows: [{ id: "c1" } as unknown as Row] };
       if (text.includes("INSERT INTO business_invoices")) {
-        return { rows: [{ id: "i1", customer_id: "c1", amount: "12.5", currency: "USDT", status: "draft", description: null, created_at: "2026-01-01T00:00:00Z" } as Row] };
+        return { rows: [{ id: "i1", customer_id: "c1", amount: "12.5", currency: "USDT", status: "draft", description: null, created_at: "2026-01-01T00:00:00Z" } as unknown as Row] };
       }
       return { rows: [] as Row[] };
     }
