@@ -19,7 +19,7 @@ COMMIT;
 BEGIN;
 INSERT INTO organization_memberships (organization_id, user_id, role, joined_at)
 VALUES ('test-org', 'test-owner-b', 'owner', now());
-DO $$
+DO $$$
 BEGIN
   BEGIN
     SET CONSTRAINTS ALL IMMEDIATE;
@@ -35,7 +35,7 @@ ROLLBACK;
 BEGIN;
 DELETE FROM organization_memberships
 WHERE organization_id = 'test-org' AND user_id = 'test-owner-a';
-DO $$
+DO $$$
 BEGIN
   BEGIN
     SET CONSTRAINTS ALL IMMEDIATE;
@@ -66,7 +66,7 @@ INSERT INTO organization_memberships (organization_id, user_id, role, joined_at)
 VALUES ('test-org-2', 'test-owner-a', 'owner', now());
 INSERT INTO business_customers (id, organization_id, name, email, created_by_user_id)
 VALUES ('customer-2', 'test-org-2', 'Second customer', 'customer@example.test', 'test-owner-a');
-DO $
+DO $$
 BEGIN
   BEGIN
     INSERT INTO business_invoices (id, organization_id, customer_id, amount, currency, created_by_user_id)
@@ -76,7 +76,7 @@ BEGIN
     NULL;
   END;
 END;
-$;
+$$;
 ROLLBACK;
 
 -- Clean up the committed fixture rows.
