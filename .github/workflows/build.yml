@@ -22,9 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
-      - name: Capture generated lockfile for reproducible install
-        run: echo "BANKSTER_LOCKFILE_BASE64=$(base64 -w0 package-lock.json)"
+      - run: npm ci
       - run: npm test
       - run: npm run lint
       - run: npm run build
