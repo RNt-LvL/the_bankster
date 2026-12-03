@@ -6,7 +6,7 @@ import type { TelegramSession } from "../lib/telegram-session.ts";
 const NOW = 1_800_000_000;
 const session: TelegramSession = { telegramUserId: 42, issuedAt: NOW - 60, expiresAt: NOW + 3600 };
 
-function repository(role: OrganizationRole | null, linkedUser = "user_42") {
+function repository(role: OrganizationRole | null, linkedUser: string | null = "user_42") {
   const calls: string[] = [];
   const repo: OrganizationAuthorizationRepository = {
     async findAppUserIdByAuthSubject(subject) {
