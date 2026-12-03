@@ -82,7 +82,6 @@ export default function Home() {
   useEffect(() => {
     const controller = new AbortController();
     async function loadBusinessWorkspace() {
-      setDemoLoaded(false);
       setStorageReady(false);
       setStorageWarning("");
       if (!telegramUserId) {
