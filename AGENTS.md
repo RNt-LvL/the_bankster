@@ -1,12 +1,6 @@
-# Agent skills for THE BANKSTER
+# Project guidance for THE BANKSTER
 
-These project-local skills guide future UI work. Read the relevant skill before changing the interface:
 
-- `.agents/skills/impeccable/SKILL.md` — design direction, critique, polish, accessibility, responsive and UX quality.
-- `.agents/skills/design-taste-frontend/SKILL.md` — distinctive visual design and anti-template frontend craft.
-- `.agents/skills/motion-react/SKILL.md` — restrained, accessible React animation using Motion.
-
-## Product-specific constraints
 
 - Preserve THE BANKSTER's minimalist black-and-white finance-dashboard identity. Visual ambition must not compromise scanability, trust, or speed.
 - Prioritize task completion and information hierarchy over marketing-style spectacle.
