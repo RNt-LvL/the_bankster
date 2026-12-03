@@ -18,7 +18,6 @@ export async function GET(request: NextRequest) {
   if (!process.env.DATABASE_URL) return response({ error: "storage_not_configured" }, 503);
   try {
     const repository = getB2BRepository();
-    const workspace = await repository.ensureTelegramWorkspace(session.telegramUserId);
     const requestedOrganizationId = request.nextUrl.searchParams.get("organizationId");
     if (requestedOrganizationId) {
       const memberships = await repository.listUserOrganizations(session.telegramUserId);
@@ -26,6 +25,7 @@ export async function GET(request: NextRequest) {
       if (!selected) return response({ error: "organization_not_found" }, 404);
       return response({ organizationId: selected.organizationId, organizationName: selected.name, role: selected.role });
     }
+    const workspace = await repository.ensureTelegramWorkspace(session.telegramUserId);
     const memberships = await repository.listUserOrganizations(session.telegramUserId);
     const selected = memberships.find((item) => item.organizationId === workspace.organizationId);
     return response({ organizationId: workspace.organizationId, organizationName: selected?.name ?? "My organization", role: selected?.role ?? "owner" });
