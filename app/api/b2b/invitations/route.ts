@@ -39,9 +39,11 @@ export async function POST(request: NextRequest) {
     const token = randomBytes(32).toString("base64url");
     const tokenHash = createHash("sha256").update(token).digest("hex");
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    const invitation = await repository.createOrganizationInvitation(access.organizationId, access.userId, input.role, tokenHash, expiresAt);
+    const invitation = await repository.createOrganizationInvitation(access.organizationId, access.userId, access.role as "owner" | "admin", input.role, tokenHash, expiresAt);
     return json({ data: { id: invitation.id, role: invitation.role, expiresAt: invitation.expiresAt, token } }, 201);
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message === "INVITATION_LIMIT_REACHED") return json({ error: "invitation_limit_reached" }, 429);
+    if (error instanceof Error && (error.message === "INVITATION_ROLE_NOT_ALLOWED" || error.message === "INVITATION_PERMISSION_CHANGED")) return json({ error: "forbidden" }, 403);
     return json({ error: "service_unavailable" }, 503);
   }
 }
