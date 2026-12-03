@@ -27,12 +27,16 @@ Transfer and payment controls are not operational. B2B demo metrics are not live
 
 **Never enter or share a seed phrase or private key with this application or anyone assisting with it.**
 
+## Zero-budget operating model
+
+The prototype is designed to run without paid APIs, a paid database, or paid add-ons. TON account data uses public read-only providers by default; optional API keys are not required to start. Market prices use public provider endpoints and may be rate-limited. B2B demo records stay in the browser and are not backed by a hosted database. The current preview uses a free hosting tier, which may sleep when idle and is subject to the host's free-tier limits; do not enable paid resources or services for this project without explicit approval.
+
 ## Run locally
 
 Requirements: Node.js 22+ and npm (the test command uses Node's built-in TypeScript stripping).
 
 ```bash
-npm install
+npm ci
 cp .env.example .env.local
 npm run dev
 ```
