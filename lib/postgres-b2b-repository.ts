@@ -55,6 +55,20 @@ async function recordAuditEvent(
   );
 }
 
+async function requireActorRole(
+  tx: SqlExecutor,
+  organizationId: string,
+  actorUserId: string,
+  allowedRoles: readonly ("owner" | "admin" | "accountant" | "viewer")[],
+  errorCode: string
+) {
+  const actor = await tx.query<{ role: "owner" | "admin" | "accountant" | "viewer" }>(
+    "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 FOR UPDATE",
+    [organizationId, actorUserId]
+  );
+  if (!actor.rows[0] || !allowedRoles.includes(actor.rows[0].role)) throw new Error(errorCode);
+}
+
 /** Parameterized, tenant-scoped PostgreSQL implementation. */
 export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BRepository {
   return {
@@ -266,6 +280,7 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     async createCustomer(organizationId, createdByUserId, input: NewBusinessCustomer) {
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
       return sql.transaction(async (tx) => {
+        await requireActorRole(tx, organizationId, createdByUserId, ["owner", "admin"], "INSUFFICIENT_CUSTOMER_ROLE");
         const result = await tx.query<CustomerRow>(
           "INSERT INTO business_customers (id, organization_id, name, email, created_by_user_id) VALUES ($1, $2, $3, $4, $5) RETURNING id, name, email, created_at",
           [randomUUID(), organizationId, input.name, input.email, createdByUserId]
@@ -285,6 +300,7 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     async voidInvoice(organizationId, actorUserId, invoiceId) {
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
       return sql.transaction(async (tx) => {
+        await requireActorRole(tx, organizationId, actorUserId, ["owner", "admin", "accountant"], "INSUFFICIENT_INVOICE_ROLE");
         const current = await tx.query<{ status: "draft" | "void" }>(
           "SELECT status FROM business_invoices WHERE organization_id = $1 AND id = $2 FOR UPDATE",
           [organizationId, invoiceId]
@@ -315,6 +331,7 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     async createInvoice(organizationId, createdByUserId, input: NewBusinessInvoice) {
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
       return sql.transaction(async (tx) => {
+        await requireActorRole(tx, organizationId, createdByUserId, ["owner", "admin", "accountant"], "INSUFFICIENT_INVOICE_ROLE");
         const customerExists = await tx.query<{ id: string }>(
           "SELECT id FROM business_customers WHERE id = $1 AND organization_id = $2 LIMIT 1",
           [input.customerId, organizationId]
