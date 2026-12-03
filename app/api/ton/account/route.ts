@@ -99,10 +99,11 @@ async function fetchJson(provider: string, url: string, init: RequestInit, timeo
   const key = `${provider}:${url}`;
   return dedupeProviderRequest(key, async () => {
     try {
+      const signal = AbortSignal.timeout(timeoutMs);
       const execute = () => fetch(url, {
         ...init,
         cache: "no-store",
-        signal: AbortSignal.timeout(timeoutMs)
+        signal
       });
       const host = new URL(url).hostname;
       // Anonymous TonAPI allows one request per four seconds; TonCenter allows
@@ -113,7 +114,7 @@ async function fetchJson(provider: string, url: string, init: RequestInit, timeo
           ? (process.env.TONCENTER_API_KEY ? 120 : 1100)
           : 0;
       const response = minimumIntervalMs > 0
-        ? await withProviderRateLimit(host, minimumIntervalMs, execute)
+        ? await withProviderRateLimit(host, minimumIntervalMs, execute, signal)
         : await execute();
       if (!response.ok) {
         console.warn("[ton-account] provider returned an error", { provider, status: response.status });
