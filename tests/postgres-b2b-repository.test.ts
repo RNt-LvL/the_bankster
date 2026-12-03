@@ -59,3 +59,43 @@ test("invoice creation rejects a customer outside the selected organization", as
     /CUSTOMER_NOT_IN_ORGANIZATION/
   );
 });
+
+
+test("creates a default Telegram organization and owner membership atomically", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let sql: SqlExecutor;
+  sql = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      if (text.includes("INSERT INTO app_users")) return { rows: [{ id: "tg_42" } as unknown as Row] };
+      if (text.includes("SELECT owner_user_id")) return { rows: [{ owner_user_id: "tg_42" } as unknown as Row] };
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.deepEqual(await repo.ensureTelegramWorkspace(42), {
+    userId: "tg_42",
+    organizationId: "org_tg_42"
+  });
+  assert.equal(calls.length, 4);
+  assert.deepEqual(calls[0].values, ["tg_42", "telegram:42"]);
+  assert.ok(calls.some((call) => call.text.includes("INSERT INTO organizations")));
+  assert.ok(calls.some((call) => call.text.includes("INSERT INTO organization_memberships")));
+});
+
+test("rejects invalid Telegram IDs before attempting database work", async () => {
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(): Promise<{ rows: Row[] }> {
+      throw new Error("Database should not be called");
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  await assert.rejects(repo.ensureTelegramWorkspace(0), /INVALID_TELEGRAM_USER_ID/);
+});
