@@ -24,7 +24,7 @@ function crc16Xmodem(bytes: Uint8Array): number {
 function isFriendlyTonAddress(value: string): boolean {
   const bytes = decodeBase64Url(value);
   if (!bytes) return false;
-  const tag = bytes[0] & 0x7f;
+  if ((bytes[0] & 0x80) !== 0) return false; // Reject testnet-only friendly addresses.\n  const tag = bytes[0] & 0x7f;
   if (tag !== 0x11 && tag !== 0x51) return false;
   const workchain = bytes[1] > 127 ? bytes[1] - 256 : bytes[1];
   if (workchain !== 0 && workchain !== -1) return false;
