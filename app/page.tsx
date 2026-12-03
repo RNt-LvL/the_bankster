@@ -165,7 +165,12 @@ export default function Home() {
         if (!organizationsResponse.ok || !Array.isArray(organizationsPayload.data)) {
           throw new Error("Could not load organization memberships.");
         }
-        setOrganizations(organizationsPayload.data as UserOrganization[]);
+        const availableOrganizations = organizationsPayload.data as UserOrganization[];
+        setOrganizations(availableOrganizations);
+        if (selectedOrganizationId && !availableOrganizations.some((item) => item.organizationId === selectedOrganizationId)) {
+          setSelectedOrganizationId(null);
+          return;
+        }
         if (!workspaceResponse.ok || typeof workspaceData.organizationId !== "string") {
           throw new Error(workspaceData.error === "unauthenticated"
             ? "Сессия Telegram не подтверждена. Перезагрузите приложение внутри Telegram."
