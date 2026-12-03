@@ -22,6 +22,14 @@ export type BusinessInvoice = {
   createdAt: string;
 };
 
+export type OrganizationMember = {
+  userId: string;
+  displayName: string | null;
+  email: string | null;
+  role: "owner" | "admin" | "accountant" | "viewer";
+  joinedAt: string | null;
+};
+
 export type OrganizationAuditEvent = {
   id: string;
   actorUserId: string | null;
@@ -41,6 +49,7 @@ export type NewBusinessInvoice = {
 
 export interface OrganizationDataRepository extends OrganizationAuthorizationRepository {
   listAuditEvents(organizationId: string, limit?: number): Promise<OrganizationAuditEvent[]>;
+  listMembers(organizationId: string): Promise<OrganizationMember[]>;
   listCustomers(organizationId: string): Promise<BusinessCustomer[]>;
   createCustomer(organizationId: string, createdByUserId: string, input: NewBusinessCustomer): Promise<BusinessCustomer>;
   listInvoices(organizationId: string): Promise<BusinessInvoice[]>;
@@ -105,6 +114,16 @@ async function authorize(
   repository: OrganizationDataRepository
 ) {
   return authorizeOrganizationAction(session, organizationId, action, repository);
+}
+
+export async function listOrganizationMembers(
+  session: TelegramSession | null,
+  organizationId: string,
+  repository: OrganizationDataRepository
+): Promise<B2BResult<OrganizationMember[]>> {
+  const access = await authorize(session, organizationId, "read", repository);
+  if (!access.allowed) return authFailure(access);
+  return { ok: true, value: await repository.listMembers(access.organizationId) };
 }
 
 export async function listOrganizationAuditEvents(
