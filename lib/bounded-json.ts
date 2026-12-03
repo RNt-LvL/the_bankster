@@ -2,7 +2,7 @@ export type BoundedJsonResult =
   | { ok: true; value: unknown }
   | { ok: false; reason: "too_large" | "invalid_utf8" | "invalid_json" | "missing_body" };
 
-export async function readBoundedJson(request: Request, maxBytes: number): Promise<BoundedJsonResult> {
+export async function readBoundedJson(request: Pick<Request, "body">, maxBytes: number): Promise<BoundedJsonResult> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
     throw new RangeError("maxBytes must be a positive safe integer");
   }
