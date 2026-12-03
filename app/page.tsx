@@ -155,7 +155,7 @@ export default function Home() {
           ? `/api/b2b/workspace?organizationId=${encodeURIComponent(selectedOrganizationId)}`
           : "/api/b2b/workspace";
         const [workspaceResponse, organizationsResponse] = await Promise.all([
-          fetch(workspaceUrl, { credentials: "same-origin", cache: "no-store", signal: controller.signal }),
+          fetch(workspaceUrl, { method: selectedOrganizationId ? "GET" : "POST", credentials: "same-origin", cache: "no-store", signal: controller.signal }),
           fetch("/api/b2b/organizations", { credentials: "same-origin", cache: "no-store", signal: controller.signal })
         ]);
         const [workspaceData, organizationsPayload] = await Promise.all([
