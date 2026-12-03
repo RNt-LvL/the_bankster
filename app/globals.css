@@ -302,3 +302,13 @@ body{
 @media(max-width:650px){.dark-logo .logo-symbol{width:40px;height:40px;min-width:40px}.dark-logo .snow-leopard-mark{width:40px;height:40px}}
 
 @media(max-width:650px){.dark-logo .logo-symbol{width:40px;height:36px;min-width:40px}.dark-logo .brand-mark{width:40px;height:36px}}
+
+
+.wallet-action-panel{margin-top:16px;min-height:0;display:grid;gap:12px}
+.wallet-action-panel>p{margin:0;color:#69717c;font-size:12px;line-height:1.6}
+.wallet-action-panel .card-heading{margin-bottom:2px}
+.wallet-action-panel .demo-form{padding:0;border:0;grid-template-columns:minmax(0,1.4fr) minmax(140px,.7fr) auto;align-items:end}
+.wallet-action-panel .demo-form button{white-space:nowrap}
+.wallet-address-value{display:block;max-width:100%;overflow-wrap:anywhere;padding:12px;border:1px solid #e5e8ec;border-radius:8px;background:#f8f9fa;color:#303640;font-size:12px;line-height:1.6}
+.wallet-action-panel .demo-disclaimer{margin:0}
+@media(max-width:640px){.wallet-action-panel .demo-form{grid-template-columns:1fr}.wallet-action-panel .demo-form button{width:100%}}
