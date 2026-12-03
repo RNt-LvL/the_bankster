@@ -12,11 +12,13 @@ const MAX_PENDING_PROVIDER_REQUESTS = 64;
 export async function withProviderRateLimit<T>(
   host: string,
   minimumIntervalMs: number,
-  request: () => Promise<T>
+  request: () => Promise<T>,
+  signal?: AbortSignal
 ): Promise<T> {
   if (!host || !Number.isFinite(minimumIntervalMs) || minimumIntervalMs < 0) {
     throw new TypeError("A provider host and non-negative interval are required.");
   }
+  if (signal?.aborted) throw signal.reason ?? new Error("Provider request aborted.");
 
   let queue = providerQueues.get(host);
   if (!queue) {
@@ -30,18 +32,42 @@ export async function withProviderRateLimit<T>(
   }
   activeQueue.pending += 1;
 
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    activeQueue.pending -= 1;
+  };
+
   const result = activeQueue.tail.then(async () => {
     try {
+      if (signal?.aborted) throw signal.reason ?? new Error("Provider request aborted.");
       const waitMs = Math.max(0, activeQueue.nextAt - Date.now());
       if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+      if (signal?.aborted) throw signal.reason ?? new Error("Provider request aborted.");
       activeQueue.nextAt = Date.now() + minimumIntervalMs;
       return await request();
     } finally {
-      activeQueue.pending -= 1;
+      release();
     }
   });
 
   // A failed request must not poison the queue for subsequent requests.
   activeQueue.tail = result.then(() => undefined, () => undefined);
-  return result;
+
+  if (!signal) return result;
+  let abortHandler: (() => void) | undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    abortHandler = () => {
+      release();
+      reject(signal.reason ?? new Error("Provider request aborted."));
+    };
+    signal.addEventListener("abort", abortHandler, { once: true });
+  });
+
+  try {
+    return await Promise.race([result, aborted]);
+  } finally {
+    if (abortHandler) signal.removeEventListener("abort", abortHandler);
+  }
 }
