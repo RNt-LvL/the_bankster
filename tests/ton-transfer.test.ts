@@ -12,7 +12,21 @@ test("TON address validation accepts raw addresses and checksum-valid friendly a
   assert.equal(isTonAddress("1:" + "a".repeat(64)), false);
 });
 
-function withTestnetOnlyFlag(address: string): string {\n  const bytes = Buffer.from(address, "base64url");\n  bytes[0] |= 0x80;\n  let crc = 0;\n  for (const byte of bytes.subarray(0, 34)) {\n    crc ^= byte << 8;\n    for (let bit = 0; bit < 8; bit += 1) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;\n  }\n  bytes[34] = crc >> 8;\n  bytes[35] = crc & 0xff;\n  return bytes.toString("base64url");\n}\n\ntest("friendly TON addresses with bad checksum, tag, or workchain are rejected", () => {\n  assert.equal(isTonAddress(withTestnetOnlyFlag("UQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJKZ")), false);
+function withTestnetOnlyFlag(address: string): string {
+  const bytes = Buffer.from(address, "base64url");
+  bytes[0] |= 0x80;
+  let crc = 0;
+  for (const byte of bytes.subarray(0, 34)) {
+    crc ^= byte << 8;
+    for (let bit = 0; bit < 8; bit += 1) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+  }
+  bytes[34] = crc >> 8;
+  bytes[35] = crc & 0xff;
+  return bytes.toString("base64url");
+}
+
+test("friendly TON addresses with bad checksum, tag, or workchain are rejected", () => {
+  assert.equal(isTonAddress(withTestnetOnlyFlag("UQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJKZ")), false);
   assert.equal(isTonAddress("UQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJKA"), false);
   assert.equal(isTonAddress("0QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJKZ"), false);
   assert.equal(isTonAddress("UwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJKZ"), false);
