@@ -4,6 +4,7 @@ import type {
   BusinessInvoice,
   NewBusinessCustomer,
   NewBusinessInvoice,
+  OrganizationAuditEvent,
   OrganizationDataRepository
 } from "./b2b-data.ts";
 
@@ -102,6 +103,25 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         [organizationId, userId]
       );
       return result.rows[0]?.role ?? null;
+    },
+
+    async listAuditEvents(organizationId, limit = 100) {
+      const safeLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
+      const result = await sql.query<{
+        id: string; actor_user_id: string | null; event_type: string;
+        subject_type: string; subject_id: string | null; created_at: Date | string;
+      }>(
+        "SELECT id, actor_user_id, event_type, subject_type, subject_id, created_at FROM organization_audit_events WHERE organization_id = $1 ORDER BY created_at DESC LIMIT $2",
+        [organizationId, safeLimit]
+      );
+      return result.rows.map((row): OrganizationAuditEvent => ({
+        id: row.id,
+        actorUserId: row.actor_user_id,
+        eventType: row.event_type,
+        subjectType: row.subject_type,
+        subjectId: row.subject_id,
+        createdAt: new Date(row.created_at).toISOString()
+      }));
     },
 
     async listCustomers(organizationId) {
