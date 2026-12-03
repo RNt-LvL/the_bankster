@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   createOrganizationCustomer,
   createOrganizationInvoice,
+  updateOrganizationMemberRole,
   listOrganizationCustomers,
   listOrganizationInvoices,
   type BusinessCustomer,
@@ -23,6 +24,10 @@ function fixture(role: "owner" | "admin" | "accountant" | "viewer" | null = "own
     async findMembershipRole(org, user) { calls.push("membership:" + org + ":" + user); return role; },
     async listAuditEvents(org) { calls.push("list-audit:" + org); return []; },
     async listMembers(org) { calls.push("list-members:" + org); return []; },
+    async updateMemberRole(org, targetUserId, actorUserId, actorRole, nextRole) {
+      calls.push("update-member:" + org + ":" + targetUserId + ":" + actorUserId + ":" + actorRole + ":" + nextRole);
+      return { userId: targetUserId, displayName: null, email: null, role: nextRole, joinedAt: null };
+    },
     async listCustomers(org) { calls.push("list-customers:" + org); return customers; },
     async createCustomer(org, user, input) {
       calls.push("create-customer:" + org + ":" + user);
@@ -126,4 +131,25 @@ test("maps missing customer and duplicate email repository conflicts to safe err
   assert.deepEqual(await createOrganizationCustomer(session, "org_a", {
     name: "Acme", email: "a@b.co"
   }, conflict.repository), { ok: false, status: 400, reason: "customer_email_conflict" });
+});
+
+test("only owner/admin can update another member role; self and owner role changes are rejected", async () => {
+  const owner = fixture("owner");
+  const changed = await updateOrganizationMemberRole(session, "org_a", { userId: "member_2", role: "accountant" }, owner.repository);
+  assert.equal(changed.ok, true);
+  assert.ok(owner.calls.includes("update-member:org_a:member_2:internal-user:owner:accountant"));
+
+  const admin = fixture("admin");
+  assert.equal((await updateOrganizationMemberRole(session, "org_a", { userId: "member_2", role: "viewer" }, admin.repository)).ok, true);
+
+  const viewer = fixture("viewer");
+  assert.deepEqual(await updateOrganizationMemberRole(session, "org_a", { userId: "member_2", role: "viewer" }, viewer.repository), {
+    ok: false, status: 403, reason: "insufficient_role"
+  });
+  assert.deepEqual(await updateOrganizationMemberRole(session, "org_a", { userId: "internal-user", role: "viewer" }, owner.repository), {
+    ok: false, status: 400, reason: "cannot_change_own_role"
+  });
+  assert.deepEqual(await updateOrganizationMemberRole(session, "org_a", { userId: "member_2", role: "owner" }, owner.repository), {
+    ok: false, status: 400, reason: "invalid_member_role"
+  });
 });
