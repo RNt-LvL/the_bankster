@@ -43,8 +43,9 @@ Open http://localhost:3000.
 
 Optional API credentials can be supplied in `.env.local`:
 
-- `TONCENTER_API_KEY` — TON Center API access.
-- `COINGECKO_DEMO_API_KEY` — CoinGecko market-price access.
+- `TONCENTER_API_KEY` — optional TON Center API access; when absent, the account endpoint uses public TonAPI.
+- `TONAPI_KEY` — optional TonAPI bearer token for managed API access / higher quotas.
+- `COINGECKO_DEMO_API_KEY` — optional CoinGecko Demo API access for market prices.
 
 The application has public/read-only data dependencies. Missing credentials or upstream outages may limit data availability; they do not enable payment functionality.
 
