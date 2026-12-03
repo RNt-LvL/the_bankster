@@ -43,6 +43,7 @@ export default function Home() {
   const [languageLoaded, setLanguageLoaded] = useState(false);
   const [telegramUserId, setTelegramUserId] = useState<number | null>(null);
   const [telegramAuthWarning, setTelegramAuthWarning] = useState("");
+  const [telegramDebug, setTelegramDebug] = useState("Проверяю подключение Telegram…");
   const t = (value: string) => TRANSLATIONS[language][value] ?? value;
   const locale = ({ en: "en-US", zh: "zh-CN", hi: "hi-IN", es: "es-ES", ar: "ar", ru: "ru-RU", tt: "tt-RU" } as Record<Language, string>)[language];
   useEffect(() => {
@@ -245,8 +246,10 @@ export default function Home() {
   }
 
   useEffect(() => {
+    setTelegramDebug("Страница открылась. Проверяю Telegram WebApp SDK…");
     window.Telegram?.WebApp?.ready();
     window.Telegram?.WebApp?.expand();
+    setTelegramDebug(window.Telegram?.WebApp ? "Telegram SDK найден. Ожидаю данные безопасного входа…" : "Telegram SDK пока не найден. Проверяю повторно…");
 
     const controller = new AbortController();
     const loadSession = async () => {
@@ -258,6 +261,7 @@ export default function Home() {
         initData = window.Telegram?.WebApp?.initData ?? "";
       }
       if (controller.signal.aborted) return;
+      setTelegramDebug(initData ? "Данные Telegram получены. Проверяю подпись на сервере…" : (window.Telegram?.WebApp ? "Telegram SDK есть, но initData не пришёл за 3 секунды." : "Telegram SDK не загрузился. Откройте приложение через меню бота."));
       if (initData) {
         const loginResponse = await fetch("/api/auth/telegram", {
           method: "POST",
@@ -268,6 +272,7 @@ export default function Home() {
         });
         if (!loginResponse.ok) {
           const loginError = await loginResponse.json().catch(() => ({})) as { error?: string };
+          setTelegramDebug(`Сервер авторизации ответил: HTTP ${loginResponse.status}.`);
           setTelegramAuthWarning(
             loginResponse.status === 503
               ? "На Render не настроен вход Telegram: нужны TELEGRAM_BOT_TOKEN и AUTH_SESSION_SECRET."
@@ -302,8 +307,10 @@ export default function Home() {
         sessionData.telegramUserId > 0
       ) {
         setTelegramAuthWarning("");
+        setTelegramDebug("Вход Telegram подтверждён. Загружаю бизнес-пространство…");
         setTelegramUserId(sessionData.telegramUserId);
       } else {
+        setTelegramDebug("Сервер ответил, но активная Telegram-сессия не подтверждена.");
         setTelegramAuthWarning((current) => current || "Вход Telegram не подтверждён. Откройте Mini App через кнопку меню в чате бота.");
       }
     };
@@ -311,6 +318,7 @@ export default function Home() {
     loadSession().catch((error: unknown) => {
       if (!controller.signal.aborted) {
         console.warn("[telegram-auth] session initialization failed", error instanceof Error ? error.name : "unknown");
+        setTelegramDebug(`Ошибка запроса: ${error instanceof Error ? error.name : "неизвестно"}.`);
         setTelegramAuthWarning("Не удалось связаться с сервером авторизации. Проверьте интернет и заново откройте Mini App через меню бота.");
       }
     });
@@ -499,7 +507,7 @@ export default function Home() {
         </div>
 
         <div className="tabs"><button className={active !== "Activity" ? "tab-active" : ""} onClick={() => setActive("Accounts")}>{t("Balances")}</button><button className={active === "Activity" ? "tab-active" : ""} onClick={() => setActive("Activity")}>{t("History")}</button></div>
-        {mode === "business" && storageWarning && <p className="demo-disclaimer" role="alert">{storageWarning}</p>}
+        {mode === "business" && <p className="demo-disclaimer" role="status">{telegramDebug}{storageWarning ? ` · ${storageWarning}` : ""}</p>}
 
         <section className="total-card">
           <div><p className="overline">{t(mode === "personal" ? "TOTAL WALLET ASSETS" : "CONNECTED WALLET BALANCE · DEMO")}</p><div className="total-value">{tonBalance ?? "—"} <small>TON</small></div>{totalValueUsd !== null && <p className="usd-estimate">≈ {formatUsd(totalValueUsd)} {t("estimated portfolio value")}</p>}<p className="muted">{mode === "business" ? t("Demo only — this is the connected wallet, not a company treasury.") : tonLoading ? t("Loading verified on-chain balance…") : tonError || (address ? t("Read-only data from TON mainnet.") : t("Connect a wallet to load your on-chain balance."))}</p></div>
