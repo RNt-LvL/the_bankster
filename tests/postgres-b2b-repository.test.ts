@@ -371,8 +371,9 @@ test("expired or unknown invitation does not create an app user or membership", 
   assert.equal(calls.some(text => text.includes("INSERT INTO organization_memberships")), false);
 });
 
-test("existing organization members cannot consume an invitation or create an acceptance audit event", async () => {
+test("existing organization members roll back invitation acceptance without changing app-user state", async () => {
   const calls: string[] = [];
+  let transactionRolledBack = false;
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
       calls.push(text);
@@ -384,11 +385,18 @@ test("existing organization members cannot consume an invitation or create an ac
       return { rows: [] as Row[] };
     },
     async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
-      return callback(sql);
+      try {
+        return await callback(sql);
+      } catch (error) {
+        transactionRolledBack = error instanceof Error && error.message === "INVITATION_ALREADY_MEMBER";
+        throw error;
+      }
     }
   };
   const repo = createPostgresB2BRepository(sql);
   assert.equal(await repo.acceptOrganizationInvitation(77, "d".repeat(64)), null);
+  assert.equal(transactionRolledBack, true);
+  assert.equal(calls.some(text => text.includes("INSERT INTO app_users")), true);
   assert.equal(calls.some(text => text.includes("UPDATE organization_invitations SET accepted_at")), false);
   assert.equal(calls.some(text => text.includes("'member.invitation_accepted'")), false);
 });
