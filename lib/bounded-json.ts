@@ -7,7 +7,7 @@ export async function readBoundedJson(request: { body: ReadableStream<Uint8Array
     throw new RangeError("maxBytes must be a positive safe integer");
   }
   const declaredLength = request.headers?.get("content-length");
-  if (declaredLength && /^\\d+$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
+  if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
     return { ok: false, reason: "too_large" };
   }
   if (!request.body) return { ok: false, reason: "missing_body" };
