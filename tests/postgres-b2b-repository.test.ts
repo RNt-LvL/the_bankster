@@ -5,11 +5,11 @@ import { createPostgresB2BRepository, type SqlExecutor } from "../lib/postgres-b
 test("identity and membership lookups are parameterized and tenant-scoped", async () => {
   const calls: Array<{ text: string; values: readonly unknown[] }> = [];
   const sql: SqlExecutor = {
-    async query(text, values = []) {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values });
-      if (text.includes("FROM app_users")) return { rows: [{ id: "u1" }] };
-      if (text.includes("FROM organization_memberships")) return { rows: [{ role: "accountant" }] };
-      return { rows: [] };
+      if (text.includes("FROM app_users")) return { rows: [{ id: "u1" } as Row] };
+      if (text.includes("FROM organization_memberships")) return { rows: [{ role: "accountant" } as Row] };
+      return { rows: [] as Row[] };
     }
   };
   const repo = createPostgresB2BRepository(sql);
@@ -23,16 +23,16 @@ test("identity and membership lookups are parameterized and tenant-scoped", asyn
 test("customer and invoice queries always constrain organization and use SQL parameters", async () => {
   const calls: Array<{ text: string; values: readonly unknown[] }> = [];
   const sql: SqlExecutor = {
-    async query(text, values = []) {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values });
       if (text.includes("INSERT INTO business_customers")) {
-        return { rows: [{ id: "c1", name: "Acme", email: "a@b.co", created_at: "2026-01-01T00:00:00Z" }] };
+        return { rows: [{ id: "c1", name: "Acme", email: "a@b.co", created_at: "2026-01-01T00:00:00Z" } as Row] };
       }
-      if (text.includes("FROM business_customers")) return { rows: [{ id: "c1" }] };
+      if (text.includes("FROM business_customers")) return { rows: [{ id: "c1" } as Row] };
       if (text.includes("INSERT INTO business_invoices")) {
-        return { rows: [{ id: "i1", customer_id: "c1", amount: "12.5", currency: "USDT", status: "draft", description: null, created_at: "2026-01-01T00:00:00Z" }] };
+        return { rows: [{ id: "i1", customer_id: "c1", amount: "12.5", currency: "USDT", status: "draft", description: null, created_at: "2026-01-01T00:00:00Z" } as Row] };
       }
-      return { rows: [] };
+      return { rows: [] as Row[] };
     }
   };
   const repo = createPostgresB2BRepository(sql);
@@ -48,7 +48,11 @@ test("customer and invoice queries always constrain organization and use SQL par
 });
 
 test("invoice creation rejects a customer outside the selected organization", async () => {
-  const sql: SqlExecutor = { async query() { return { rows: [] }; } };
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(): Promise<{ rows: Row[] }> {
+      return { rows: [] as Row[] };
+    }
+  };
   const repo = createPostgresB2BRepository(sql);
   await assert.rejects(
     repo.createInvoice("org_a", "u1", { customerId: "c_from_org_b", amount: "1", currency: "TON" }),
