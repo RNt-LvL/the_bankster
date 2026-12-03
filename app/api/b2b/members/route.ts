@@ -27,3 +27,12 @@ export async function GET(request: NextRequest) {
     return unavailable();
   }
 }
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const api = handlers();
+    return api ? api.members(request) : unavailable();
+  } catch {
+    return unavailable();
+  }
+}
