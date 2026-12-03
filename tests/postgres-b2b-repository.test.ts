@@ -20,11 +20,13 @@ test("identity and membership lookups are parameterized and tenant-scoped", asyn
   assert.match(calls[1].text, /organization_id = \$1 AND user_id = \$2/);
 });
 
-test("customer and invoice queries always constrain organization and use SQL parameters", async () => {
-  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+test("customer and invoice writes are tenant-scoped and audit logged atomically", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[]; inTransaction: boolean }> = [];
+  let transactionCount = 0;
+  let inTransaction = false;
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
-      calls.push({ text, values });
+      calls.push({ text, values, inTransaction });
       if (text.includes("INSERT INTO business_customers") || text.includes("SELECT id, name, email, created_at FROM business_customers")) {
         return { rows: [{ id: "c1", name: "Acme", email: "a@b.co", created_at: "2026-01-01T00:00:00Z" } as unknown as Row] };
       }
@@ -33,6 +35,11 @@ test("customer and invoice queries always constrain organization and use SQL par
         return { rows: [{ id: "i1", customer_id: "c1", amount: "12.5", currency: "USDT", status: "draft", description: null, created_at: "2026-01-01T00:00:00Z" } as unknown as Row] };
       }
       return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      transactionCount += 1;
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
     }
   };
   const repo = createPostgresB2BRepository(sql);
@@ -40,9 +47,17 @@ test("customer and invoice queries always constrain organization and use SQL par
   await repo.listInvoices("org_a");
   const created = await repo.createCustomer("org_a", "u1", { name: "Acme", email: "a@b.co" });
   assert.equal(created.id, "c1");
-  const invoice = await repo.createInvoice("org_a", "u1", { customerId: "c1", amount: "12.5", currency: "USDT" });
-  assert.equal(invoice.amount, "12.5");
-  assert.equal(invoice.status, "draft");
+  const createdInvoice = await repo.createInvoice("org_a", "u1", { customerId: "c1", amount: "12.5", currency: "USDT" });
+  assert.equal(createdInvoice.amount, "12.5");
+  assert.equal(createdInvoice.status, "draft");
+  assert.equal(transactionCount, 2);
+  const auditCalls = calls.filter(call => call.text.includes("INSERT INTO organization_audit_events"));
+  assert.equal(auditCalls.length, 2);
+  assert.ok(auditCalls.every(call => call.inTransaction));
+  assert.deepEqual(auditCalls.map(call => call.values.slice(1, 6)), [
+    ["org_a", "u1", "customer.created", "customer", "c1"],
+    ["org_a", "u1", "invoice.created", "invoice", "i1"]
+  ]);
   assert.ok(calls.every(call => call.values.length > 0));
   assert.ok(calls.filter(call => /FROM business_(customers|invoices)/.test(call.text)).every(call => /organization_id = \$[12]/.test(call.text)));
 });
@@ -51,6 +66,9 @@ test("invoice creation rejects a customer outside the selected organization", as
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(): Promise<{ rows: Row[] }> {
       return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
     }
   };
   const repo = createPostgresB2BRepository(sql);
@@ -59,7 +77,6 @@ test("invoice creation rejects a customer outside the selected organization", as
     /CUSTOMER_NOT_IN_ORGANIZATION/
   );
 });
-
 
 test("creates a default Telegram organization and owner membership atomically", async () => {
   const calls: Array<{ text: string; values: readonly unknown[] }> = [];
