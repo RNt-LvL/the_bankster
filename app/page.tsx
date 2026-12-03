@@ -116,6 +116,10 @@ export default function Home() {
       setMembersError("");
       setMembersLoading(false);
       setMemberMessage("");
+      setMemberSavingId(null);
+      setInvoiceVoidingId(null);
+      setInvitationBusy(false);
+      setAcceptBusy(false);
       setInvitationToken("");
       setInvitationMessage("");
       setAcceptToken("");
