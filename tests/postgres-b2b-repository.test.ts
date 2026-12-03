@@ -25,7 +25,7 @@ test("customer and invoice queries always constrain organization and use SQL par
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values });
-      if (text.includes("INSERT INTO business_customers")) {
+      if (text.includes("INSERT INTO business_customers") || text.includes("SELECT id, name, email, created_at FROM business_customers")) {
         return { rows: [{ id: "c1", name: "Acme", email: "a@b.co", created_at: "2026-01-01T00:00:00Z" } as unknown as Row] };
       }
       if (text.includes("FROM business_customers")) return { rows: [{ id: "c1" } as unknown as Row] };
