@@ -2,7 +2,7 @@ export function isTonAddress(value: string): boolean {
   const address = value.trim();
   // TON raw form: workchain:64-hex account id. Friendly form: base64url,
   // 36 bytes encoded without padding (48 characters).
-  return /^-?\d:[a-fA-F0-9]{64}$/.test(address) || /^[A-Za-z0-9_-]{48}$/.test(address);
+  return /^(?:-1|0):[a-fA-F0-9]{64}$/.test(address) || /^[A-Za-z0-9_-]{48}$/.test(address);
 }
 
 export function parseTonAmountToNano(value: string): bigint | null {
