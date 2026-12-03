@@ -422,3 +422,28 @@ test("lists only organizations joined by the authenticated Telegram identity", a
   assert.match(calls[0].text, /JOIN organizations o ON o.id = m.organization_id/);
   await assert.rejects(repo.listUserOrganizations(0), /INVALID_TELEGRAM_USER_ID/);
 });
+
+test("admins cannot promote members to admin or change an existing admin role", async () => {
+  for (const targetRole of ["viewer", "admin"] as const) {
+    const calls: string[] = [];
+    const sql: SqlExecutor = {
+      async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
+        calls.push(text);
+        if (text.includes("SELECT role FROM organization_memberships")) {
+          return { rows: [{ role: calls.length === 1 ? "admin" : targetRole } as unknown as Row] };
+        }
+        return { rows: [] as Row[] };
+      },
+      async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+        return callback(sql);
+      }
+    };
+    const repo = createPostgresB2BRepository(sql);
+    await assert.rejects(
+      repo.updateMemberRole("org_a", "member_2", "admin_1", "admin", targetRole === "viewer" ? "admin" : "viewer"),
+      /INSUFFICIENT_MEMBER_ROLE/
+    );
+    assert.equal(calls.some((text) => text.includes("UPDATE organization_memberships")), false);
+    assert.equal(calls.some((text) => text.includes("INSERT INTO organization_audit_events")), false);
+  }
+});
