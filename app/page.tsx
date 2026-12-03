@@ -2,6 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTonAddress, useTonWallet, useTonConnectUI } from "@tonconnect/ui-react";
+
+declare global {
+  interface Window {
+    Telegram?: {
+      WebApp?: {
+        ready?: () => void;
+        expand?: () => void;
+      };
+    };
+  }
+}
 import { buildCsv } from "../lib/csv.ts";
 import BrandMark from "../components/BrandMark";
 
