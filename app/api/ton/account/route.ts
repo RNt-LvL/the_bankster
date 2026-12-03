@@ -58,6 +58,27 @@ async function fetchMarketPrices(): Promise<{ ton: number | null; usdt: number |
     if (Number.isFinite(parsed) && parsed > 0) ton = parsed;
   }
 
+  // USDT normally tracks USD closely, but display a live provider quote when
+  // available instead of silently assuming a fixed $1.00 peg.
+  if (usdt === null) {
+    const coinbaseUsdt = await fetchJson("coinbase-usdt-price", "https://api.coinbase.com/v2/prices/USDT-USD/spot", {
+      headers: { accept: "application/json" }
+    }, 5000);
+    const amount = (coinbaseUsdt as any)?.data?.amount;
+    const parsed = typeof amount === "string" || typeof amount === "number" ? Number(amount) : NaN;
+    if (Number.isFinite(parsed) && parsed > 0) usdt = parsed;
+  }
+
+  if (usdt === null) {
+    const krakenUsdt = await fetchJson("kraken-usdt-price", "https://api.kraken.com/0/public/Ticker?pair=USDTUSD", {
+      headers: { accept: "application/json" }
+    }, 5000);
+    const result = (krakenUsdt as any)?.result;
+    const ticker = result && typeof result === "object" ? Object.values(result)[0] as any : null;
+    const parsed = Number(ticker?.c?.[0]);
+    if (Number.isFinite(parsed) && parsed > 0) usdt = parsed;
+  }
+
   const prices = { ton, usdt };
   marketPriceCache = { prices, expiresAt: Date.now() + 60_000 };
   return prices;
