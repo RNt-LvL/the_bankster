@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readBoundedJson } from "../lib/bounded-json.ts";
 
-function requestWithChunks(chunks: string[]): Pick<Request, "body"> {
+function requestWithChunks(chunks: string[]): { body: ReadableStream<Uint8Array<ArrayBufferLike>> | null } {
   const encoder = new TextEncoder();
   return {
-    body: new ReadableStream<Uint8Array>({
+    body: new ReadableStream<Uint8Array<ArrayBufferLike>>({
       start(controller) {
         for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
         controller.close();
