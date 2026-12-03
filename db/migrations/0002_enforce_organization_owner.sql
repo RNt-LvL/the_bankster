@@ -29,7 +29,8 @@ BEGIN
     SELECT owner_user_id
       INTO expected_owner_user_id
       FROM organizations
-      WHERE id = target_organization_id;
+      WHERE id = target_organization_id
+      FOR UPDATE;
 
     -- Organization deletion (including ON DELETE CASCADE) needs no owner check.
     IF NOT FOUND THEN
