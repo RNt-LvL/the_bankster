@@ -1,8 +1,6 @@
 # THE BANKSTER
 
-Minimalist black-and-white B2C / B2B dashboard prototype for TON.
-
-The current application is a **read-only wallet and dashboard prototype**. It does not process payments, custody funds, or provide production financial services.
+Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides read-only account data plus a non-custodial TON send request through the user's connected wallet. It does not custody funds or provide production financial services.
 
 ## Current functionality
 
