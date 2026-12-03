@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { normalizeTonAddress } from "../../../../lib/ton-address";
+import { withProviderRateLimit } from "../../../../lib/ton-provider-rate-limit";
 import {
   parseJettonBalanceResponse,
   parseTonApiBalanceResponse,
@@ -90,31 +91,6 @@ function apiError(message: string, status: number) {
   );
 }
 
-type ProviderQueue = { nextAt: number; tail: Promise<void> };
-const providerQueues = new Map<string, ProviderQueue>();
-
-/** Serialize public TON API calls to stay inside their anonymous/free-tier limits. */
-async function withProviderRateLimit<T>(
-  host: string,
-  minimumIntervalMs: number,
-  request: () => Promise<T>
-): Promise<T> {
-  let queue = providerQueues.get(host);
-  if (!queue) {
-    queue = { nextAt: 0, tail: Promise.resolve() };
-    providerQueues.set(host, queue);
-  }
-
-  const activeQueue = queue;
-  const result = activeQueue.tail.then(async () => {
-    const waitMs = Math.max(0, activeQueue.nextAt - Date.now());
-    if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
-    activeQueue.nextAt = Date.now() + minimumIntervalMs;
-    return request();
-  });
-  activeQueue.tail = result.then(() => undefined, () => undefined);
-  return result;
-}
 
 async function fetchJson(provider: string, url: string, init: RequestInit, timeoutMs: number): Promise<unknown | null> {
   try {
