@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { authorizeOrganizationAction } from "../../../../lib/organization-authz.ts";
 import { readTelegramSessionCookie, verifyTelegramSessionToken } from "../../../../lib/telegram-session.ts";
 import { isSameOriginRequest } from "../../../../lib/request-origin.ts";
+import { readBoundedJson } from "../../../../lib/bounded-json.ts";
 import { getB2BRepository } from "../../../../lib/b2b-db.ts";
 
 export const runtime = "nodejs";
@@ -20,12 +21,13 @@ export async function POST(request: NextRequest) {
   const cookie = readTelegramSessionCookie(request.headers.get("cookie"));
   const session = cookie ? verifyTelegramSessionToken(cookie, secret) : null;
   if (!session) return json({ error: "unauthenticated" }, 401);
-  let body: unknown;
-  try {
-    const raw = await request.text();
-    if (raw.length > 4096) return json({ error: "payload_too_large" }, 413);
-    body = JSON.parse(raw);
-  } catch { return json({ error: "invalid_json" }, 400); }
+  const parsedBody = await readBoundedJson(request, 4096);
+  if (!parsedBody.ok) {
+    return parsedBody.reason === "too_large"
+      ? json({ error: "payload_too_large" }, 413)
+      : json({ error: "invalid_json" }, 400);
+  }
+  const body = parsedBody.value;
   if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "invalid_invitation" }, 400);
   const input = body as Record<string, unknown>;
   if (Object.keys(input).some((key) => key !== "organizationId" && key !== "role")) return json({ error: "invalid_invitation" }, 400);
