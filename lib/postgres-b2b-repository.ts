@@ -106,6 +106,41 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
       return result.rows[0]?.role ?? null;
     },
 
+    async updateMemberRole(organizationId, targetUserId, actorUserId, actorRole, role) {
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      return sql.transaction(async (tx) => {
+        const current = await tx.query<{ role: "owner" | "admin" | "accountant" | "viewer" }>(
+          "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 FOR UPDATE",
+          [organizationId, targetUserId]
+        );
+        const previousRole = current.rows[0]?.role;
+        if (!previousRole || previousRole === "owner") return null;
+        if (actorRole === "admin" && previousRole === "admin") {
+          throw new Error("INSUFFICIENT_MEMBER_ROLE");
+        }
+        const updated = await tx.query<{ user_id: string; display_name: string | null; email: string | null; role: "owner" | "admin" | "accountant" | "viewer"; joined_at: Date | string | null }>(
+          "UPDATE organization_memberships SET role = $3 WHERE organization_id = $1 AND user_id = $2 RETURNING user_id, role, joined_at",
+          [organizationId, targetUserId, role]
+        );
+        const row = updated.rows[0];
+        if (!row) return null;
+        const user = await tx.query<{ display_name: string | null; email: string | null }>(
+          "SELECT display_name, email FROM app_users WHERE id = $1 LIMIT 1", [row.user_id]
+        );
+        await tx.query(
+          "INSERT INTO organization_audit_events (id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata) VALUES ($1, $2, $3, 'member.role_updated', 'membership', $4, jsonb_build_object('previous_role', $5::text, 'new_role', $6::text))",
+          [randomUUID(), organizationId, actorUserId, targetUserId, previousRole, role]
+        );
+        return {
+          userId: row.user_id,
+          displayName: user.rows[0]?.display_name ?? null,
+          email: user.rows[0]?.email ?? null,
+          role: row.role,
+          joinedAt: row.joined_at === null ? null : new Date(row.joined_at).toISOString()
+        };
+      });
+    },
+
     async listMembers(organizationId) {
       const result = await sql.query<{
         user_id: string; display_name: string | null; email: string | null;
