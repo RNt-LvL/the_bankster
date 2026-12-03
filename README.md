@@ -23,7 +23,7 @@ The current application is a **read-only wallet and dashboard prototype**. It do
 - Persistent application database, authenticated business backend, and admin panel.
 - KYC/AML workflows, compliance review, production monitoring, and independent security audit.
 
-Transfer and payment controls are not operational. B2B demo metrics are not live financial data. External API prices and indexed account data may be delayed, rate-limited, or unavailable. The account route uses public TonAPI by default and can use TON Center when `TONCENTER_API_KEY` is configured. TON price lookup tries Coinbase, then CoinGecko and Kraken; USDT price lookup uses CoinGecko when available. Only TON and the recognized TON USDT jetton are currently supported by the account endpoint.
+Transfer and payment controls are not operational. B2B demo metrics are not live financial data. External API prices and indexed account data may be delayed, rate-limited, or unavailable. The account route uses public TonAPI by default and can use TON Center when `TONCENTER_API_KEY` is configured. TON price lookup tries Coinbase, then CoinGecko and Kraken; USDT price lookup tries CoinGecko, then Coinbase and Kraken. Only TON and the recognized TON USDT jetton are currently supported by the account endpoint.
 
 **Never enter or share a seed phrase or private key with this application or anyone assisting with it.**
 
