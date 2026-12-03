@@ -202,6 +202,9 @@ export async function createOrganizationCustomer(
     if (error instanceof Error && error.message === "CUSTOMER_EMAIL_CONFLICT") {
       return { ok: false, status: 400, reason: "customer_email_conflict" };
     }
+    if (error instanceof Error && error.message === "INSUFFICIENT_CUSTOMER_ROLE") {
+      return { ok: false, status: 403, reason: "insufficient_role" };
+    }
     throw error;
   }
 }
@@ -232,7 +235,10 @@ export async function voidOrganizationInvoice(
     return invoice
       ? { ok: true, value: invoice }
       : { ok: false, status: 404, reason: "invoice_not_found_or_not_draft" };
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message === "INSUFFICIENT_INVOICE_ROLE") {
+      return { ok: false, status: 403, reason: "insufficient_role" };
+    }
     throw new Error("INVOICE_VOID_FAILED");
   }
 }
@@ -252,6 +258,9 @@ export async function createOrganizationInvoice(
   } catch (error) {
     if (error instanceof Error && error.message === "CUSTOMER_NOT_IN_ORGANIZATION") {
       return { ok: false, status: 404, reason: "customer_not_found" };
+    }
+    if (error instanceof Error && error.message === "INSUFFICIENT_INVOICE_ROLE") {
+      return { ok: false, status: 403, reason: "insufficient_role" };
     }
     throw error;
   }
