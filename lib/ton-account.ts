@@ -13,6 +13,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isValidNano(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (typeof value === "string") return /^\d+$/.test(value);
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
 function safeNano(value: unknown): string {
   if (typeof value === "string" && /^\d+$/.test(value)) return value;
   if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return String(value);
@@ -46,11 +52,14 @@ export function parseTonApiBalanceResponse(value: unknown): string | null {
 export function parseTonTransactionsResponse(value: unknown): TonTransaction[] | null {
   if (!isRecord(value) || value.ok !== true || !Array.isArray(value.result)) return null;
 
-  return value.result.map((item): TonTransaction => {
+  const transactions = value.result.map((item): TonTransaction | null => {
     const tx = isRecord(item) ? item : {};
     const transactionId = isRecord(tx.transaction_id) ? tx.transaction_id : {};
     const inMessage = isRecord(tx.in_msg) ? tx.in_msg : {};
     const outMessages = Array.isArray(tx.out_msgs) ? tx.out_msgs : [];
+    if (!isValidNano(inMessage.value) || outMessages.some((message) =>
+      isRecord(message) && !isValidNano(message.value)
+    )) return null;
 
     return {
       hash: typeof transactionId.hash === "string" ? transactionId.hash : null,
@@ -67,17 +76,23 @@ export function parseTonTransactionsResponse(value: unknown): TonTransaction[] |
       })
     };
   });
+  return transactions.some((transaction) => transaction === null)
+    ? null
+    : transactions as TonTransaction[];
 }
 
 /** Parse TonAPI's blockchain transaction format into the UI-safe shape. */
 export function parseTonApiTransactionsResponse(value: unknown): TonTransaction[] | null {
   if (!isRecord(value) || !Array.isArray(value.transactions)) return null;
 
-  return value.transactions.map((item): TonTransaction => {
+  const transactions = value.transactions.map((item): TonTransaction | null => {
     const tx = isRecord(item) ? item : {};
     const inMessage = isRecord(tx.in_msg) ? tx.in_msg : {};
     const outMessages = Array.isArray(tx.out_msgs) ? tx.out_msgs : [];
     const lt = tx.lt;
+    if (!isValidNano(inMessage.value) || outMessages.some((message) =>
+      isRecord(message) && !isValidNano(message.value)
+    )) return null;
 
     return {
       hash: typeof tx.hash === "string" ? tx.hash : null,
@@ -94,6 +109,9 @@ export function parseTonApiTransactionsResponse(value: unknown): TonTransaction[
       })
     };
   });
+  return transactions.some((transaction) => transaction === null)
+    ? null
+    : transactions as TonTransaction[];
 }
 
 /** Read a jetton balance only when the returned wallet identifies the expected master contract. */
