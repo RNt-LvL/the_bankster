@@ -106,6 +106,7 @@ export default function Home() {
   const [invitationMessage, setInvitationMessage] = useState("");
   const [acceptToken, setAcceptToken] = useState("");
   const [acceptBusy, setAcceptBusy] = useState(false);
+  const [workspaceReloadKey, setWorkspaceReloadKey] = useState(0);
   const workspaceEpochRef = useRef(0);
 
 
@@ -201,7 +202,7 @@ export default function Home() {
       controller.abort();
       if (workspaceEpochRef.current === workspaceEpoch) workspaceEpochRef.current += 1;
     };
-  }, [telegramUserId, telegramAuthWarning]);
+  }, [telegramUserId, telegramAuthWarning, workspaceReloadKey]);
 
   useEffect(() => {
     if (mode !== "business" || active !== "Audit log" || !storageReady || !organizationId) return;
@@ -321,7 +322,8 @@ export default function Home() {
       if (workspaceEpochRef.current !== requestEpoch) return;
       if (!response.ok || !payload.data?.organizationId) throw new Error("INVITATION_ACCEPT_FAILED");
       setAcceptToken("");
-      setInvitationMessage(t("Invitation accepted. Reopen the business workspace to access the organization."));
+      setInvitationMessage(t("Invitation accepted. Loading the joined organization…"));
+      setWorkspaceReloadKey((key) => key + 1);
     } catch {
       if (workspaceEpochRef.current === requestEpoch) setInvitationMessage(t("Invitation is invalid, expired, or already used."));
     } finally {
