@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyTelegramWebAppInitData } from "../../../../lib/telegram-auth";
 import { createTelegramSessionCookie, createTelegramSessionToken } from "../../../../lib/telegram-session";
 import { readBoundedJson } from "../../../../lib/bounded-json";
+import { isSameOriginRequest } from "../../../../lib/request-origin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,15 +18,8 @@ function errorResponse(message: string, status: number) {
   });
 }
 
-function isSameOrigin(request: NextRequest): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin || origin !== request.nextUrl.origin) return false;
-  const fetchSite = request.headers.get("sec-fetch-site");
-  return fetchSite === null || fetchSite === "same-origin" || fetchSite === "none";
-}
-
 export async function POST(request: NextRequest) {
-  if (!isSameOrigin(request)) return errorResponse("Cross-origin request rejected.", 403);
+  if (!isSameOriginRequest(request)) return errorResponse("Cross-origin request rejected.", 403);
   const contentType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
   if (contentType !== "application/json") {
     return errorResponse("Expected application/json.", 415);
