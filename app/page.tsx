@@ -7,8 +7,8 @@ declare global {
   interface Window {
     Telegram?: {
       WebApp?: {
-        ready?: () => void;
-        expand?: () => void;
+        ready: () => void;
+        expand: () => void;
       };
     };
   }
