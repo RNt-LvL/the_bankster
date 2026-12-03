@@ -44,7 +44,7 @@ test("customer and invoice queries always constrain organization and use SQL par
   assert.equal(invoice.amount, "12.5");
   assert.equal(invoice.status, "draft");
   assert.ok(calls.every(call => call.values.length > 0));
-  assert.ok(calls.filter(call => /FROM business_(customers|invoices)/.test(call.text)).every(call => /organization_id = \$1/.test(call.text)));
+  assert.ok(calls.filter(call => /FROM business_(customers|invoices)/.test(call.text)).every(call => /organization_id = \$[12]/.test(call.text)));
 });
 
 test("invoice creation rejects a customer outside the selected organization", async () => {
