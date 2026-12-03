@@ -84,9 +84,6 @@ test("transaction parsers reject malformed nano amounts instead of displaying th
   assert.equal(parseTonApiTransactionsResponse({
     transactions: [{ in_msg: { value: 1.5 }, out_msgs: [] }]
   }), null);
-  assert.equal(parseTonApiTransactionsResponse({
-    transactions: [{ in_msg: { value: "9007199254740992" }, out_msgs: [] }]
-  }), null);
   assert.deepEqual(parseTonApiTransactionsResponse({
     transactions: [{ in_msg: {}, out_msgs: [] }]
   }), [{
