@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyTelegramWebAppInitData } from "../../../../lib/telegram-auth";
 import { createTelegramSessionCookie, createTelegramSessionToken } from "../../../../lib/telegram-session";
+import { readBoundedJson } from "../../../../lib/bounded-json";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,7 +26,8 @@ function isSameOrigin(request: NextRequest): boolean {
 
 export async function POST(request: NextRequest) {
   if (!isSameOrigin(request)) return errorResponse("Cross-origin request rejected.", 403);
-  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+  const contentType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+  if (contentType !== "application/json") {
     return errorResponse("Expected application/json.", 415);
   }
 
@@ -34,14 +36,12 @@ export async function POST(request: NextRequest) {
     return errorResponse("Request body is too large.", 413);
   }
 
-  let body: unknown;
-  try {
-    const raw = await request.text();
-    if (Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) return errorResponse("Request body is too large.", 413);
-    body = JSON.parse(raw);
-  } catch {
+  const parsedBody = await readBoundedJson(request, MAX_BODY_BYTES);
+  if (!parsedBody.ok) {
+    if (parsedBody.reason === "too_large") return errorResponse("Request body is too large.", 413);
     return errorResponse("Invalid JSON body.", 400);
   }
+  const body = parsedBody.value;
 
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return errorResponse("Invalid request body.", 400);
