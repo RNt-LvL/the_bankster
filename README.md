@@ -118,6 +118,6 @@ Browser / Telegram Mini App
 
 ## Current development status
 
-Current B2B access-control and invoice-lifecycle changes are developed on `feat/b2b-viewer-access-tests` and proposed in [pull request #4](https://github.com/RNt-LvL/the_bankster/pull/4), which targets the feature branch `feat/b2b-c2c-dashboard`. The earlier [pull request #1](https://github.com/RNt-LvL/the_bankster/pull/1) remains separate. Do not commit directly to `main`.
+Current B2B access-control and invoice-lifecycle changes are developed on `feat/b2b-viewer-access-tests` and proposed in [pull request #4](https://github.com/RNt-LvL/the_bankster/pull/4), which targets the feature branch `feat/b2b-b2c-dashboard`. The earlier [pull request #1](https://github.com/RNt-LvL/the_bankster/pull/1) remains separate. Do not commit directly to `main`.
 
 A successful build/CI run does not replace live wallet testing, security review, or production readiness checks.
