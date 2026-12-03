@@ -117,7 +117,7 @@ function normalizeInvoice(input: unknown): NewBusinessInvoice | null {
 async function authorize(
   session: TelegramSession | null,
   organizationId: string,
-  action: "read" | "manage_customers" | "manage_invoices",
+  action: "read" | "manage_customers" | "manage_invoices" | "manage_members",
   repository: OrganizationDataRepository
 ) {
   return authorizeOrganizationAction(session, organizationId, action, repository);
