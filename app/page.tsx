@@ -42,6 +42,7 @@ export default function Home() {
   const [language, setLanguage] = useState<Language>("en");
   const [languageLoaded, setLanguageLoaded] = useState(false);
   const [telegramUserId, setTelegramUserId] = useState<number | null>(null);
+  const [telegramAuthWarning, setTelegramAuthWarning] = useState("");
   const t = (value: string) => TRANSLATIONS[language][value] ?? value;
   const locale = ({ en: "en-US", zh: "zh-CN", hi: "hi-IN", es: "es-ES", ar: "ar", ru: "ru-RU", tt: "tt-RU" } as Record<Language, string>)[language];
   useEffect(() => {
@@ -88,7 +89,7 @@ export default function Home() {
         setOrganizationId(null);
         setDemoCustomers([]);
         setDemoInvoices([]);
-        setStorageWarning("Для доступа к общей базе войдите через Telegram.");
+        setStorageWarning(telegramAuthWarning || "Для доступа к общей базе откройте приложение через кнопку меню в Telegram.");
         return;
       }
       try {
@@ -141,7 +142,7 @@ export default function Home() {
     }
     void loadBusinessWorkspace();
     return () => controller.abort();
-  }, [telegramUserId]);
+  }, [telegramUserId, telegramAuthWarning]);
 
   function downloadCsv(filename: string, rows: Array<Array<string | number>>) {
     const blob = new Blob([buildCsv(rows)], { type: "text/csv;charset=utf-8" });
@@ -258,7 +259,19 @@ export default function Home() {
           body: JSON.stringify({ initData }),
           signal: controller.signal
         });
-        if (!loginResponse.ok) return;
+        if (!loginResponse.ok) {
+          const loginError = await loginResponse.json().catch(() => ({})) as { error?: string };
+          setTelegramAuthWarning(
+            loginResponse.status === 503
+              ? "На Render не настроен вход Telegram: нужны TELEGRAM_BOT_TOKEN и AUTH_SESSION_SECRET."
+              : loginResponse.status === 401
+                ? "Telegram не подтвердил данные входа. Закройте приложение и откройте его заново из чата бота."
+                : loginError.error || "Не удалось подтвердить вход Telegram."
+          );
+          return;
+        }
+      } else {
+        setTelegramAuthWarning("Telegram не передал данные Mini App. Откройте приложение кнопкой меню прямо в чате бота.");
       }
 
       const sessionResponse = await fetch("/api/auth/session", {
@@ -266,7 +279,10 @@ export default function Home() {
         cache: "no-store",
         signal: controller.signal
       });
-      if (!sessionResponse.ok) return;
+      if (!sessionResponse.ok) {
+        setTelegramAuthWarning("Сервер не смог проверить Telegram-сессию. Попробуйте открыть Mini App ещё раз.");
+        return;
+      }
       const sessionData: unknown = await sessionResponse.json();
       if (
         typeof sessionData === "object" &&
@@ -278,7 +294,10 @@ export default function Home() {
         Number.isSafeInteger(sessionData.telegramUserId) &&
         sessionData.telegramUserId > 0
       ) {
+        setTelegramAuthWarning("");
         setTelegramUserId(sessionData.telegramUserId);
+      } else {
+        setTelegramAuthWarning((current) => current || "Вход Telegram не подтверждён. Откройте Mini App через кнопку меню в чате бота.");
       }
     };
 
