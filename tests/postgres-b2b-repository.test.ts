@@ -281,3 +281,38 @@ test("customer and invoice mutations re-check the actor role under a row lock", 
   assert.equal(calls.some((text) => /INSERT INTO business_(customers|invoices)|UPDATE business_invoices|INSERT INTO organization_audit_events/.test(text)), false);
   assert.equal(calls.filter((text) => text.includes("FOR UPDATE")).length, 3);
 });
+
+
+test("serializes invitation creation on the organization row before enforcing the active limit", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      assert.equal(inTransaction, true);
+      calls.push({ text, values });
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
+      if (text.includes("SELECT id FROM organizations")) return { rows: [{ id: "org_a" } as unknown as Row] };
+      if (text.includes("SELECT count(*)::text AS count")) return { rows: [{ count: "19" } as unknown as Row] };
+      if (text.includes("INSERT INTO organization_invitations")) {
+        return { rows: [{ id: "invite_1", role: "viewer", expires_at: "2026-12-10T00:00:00Z" } as unknown as Row] };
+      }
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const created = await repo.createOrganizationInvitation(
+    "org_a", "owner_1", "owner", "viewer", "a".repeat(64), new Date("2026-12-10T00:00:00Z")
+  );
+  assert.equal(created.id, "invite_1");
+  const orgLockIndex = calls.findIndex(call => call.text.includes("SELECT id FROM organizations"));
+  const countIndex = calls.findIndex(call => call.text.includes("SELECT count(*)::text AS count"));
+  const insertIndex = calls.findIndex(call => call.text.includes("INSERT INTO organization_invitations"));
+  assert.ok(orgLockIndex >= 0);
+  assert.ok(countIndex > orgLockIndex);
+  assert.ok(insertIndex > countIndex);
+  assert.deepEqual(calls[orgLockIndex].values, ["org_a"]);
+});
