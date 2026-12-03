@@ -138,7 +138,6 @@ export default function Home() {
       setInvitationBusy(false);
       setAcceptBusy(false);
       setInvitationToken("");
-      setInvitationMessage("");
       setAcceptToken("");
       if (!telegramUserId) {
         setOrganizationId(null);
