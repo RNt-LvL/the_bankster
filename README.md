@@ -22,8 +22,7 @@ Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides re
 
 - Fiat withdrawals, fiat deposits, and fiat on/off ramps.
 - Sending assets other than TON (including USDT jetton transfers).
-- Payment processing, fiat rails, card payments, or exchange functionality.
-- Payment processing, settlement, payment-volume reporting, and company treasury.
+- Payment processing, settlement, payment-volume reporting, fiat rails, card payments, exchange functionality, or company treasury.
 - Member removal, organization switching, customer deletion, ownership transfer, and audit-log filtering/export.
 - For a fresh deployment, authenticated B2B routes require a server-only `DATABASE_URL` and both SQL migrations applied to a persistent database. The current preview has completed this setup.
 - KYC/AML workflows, compliance review, production monitoring, and independent security audit.
