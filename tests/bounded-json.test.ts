@@ -47,6 +47,20 @@ test("rejects malformed JSON and invalid UTF-8", async () => {
   });
 });
 
+test("rejects a declared oversized body before reading its stream", async () => {
+  let read = false;
+  const request = {
+    headers: { get(name: string) { return name.toLowerCase() === "content-length" ? "5000" : null; } },
+    body: new ReadableStream<Uint8Array>({
+      pull() { read = true; }
+    })
+  };
+  assert.deepEqual(await readBoundedJson(request, 4096), {
+    ok: false, reason: "too_large"
+  });
+  assert.equal(read, false);
+});
+
 test("rejects requests without a body and invalid limits", async () => {
   const request = { body: null };
   assert.deepEqual(await readBoundedJson(request, 10), { ok: false, reason: "missing_body" });
