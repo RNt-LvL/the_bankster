@@ -57,3 +57,25 @@ test("provider limiter bounds queued and active requests", async () => {
   await Promise.all([first, ...queued]);
   assert.equal(await withProviderRateLimit(host, 0, async () => "recovered"), "recovered");
 });
+
+test("an aborted queued request is rejected promptly and never reaches the provider", async () => {
+  const host = `test-provider-abort-${Date.now()}-${Math.random()}`;
+  let releaseFirst: (() => void) | undefined;
+  let secondCalls = 0;
+  const first = withProviderRateLimit(host, 0, () => new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  }));
+
+  const controller = new AbortController();
+  const second = withProviderRateLimit(host, 0, async () => {
+    secondCalls += 1;
+  }, controller.signal);
+  controller.abort(new Error("request deadline exceeded"));
+
+  await assert.rejects(second, /request deadline exceeded/);
+  releaseFirst?.();
+  await first;
+  assert.equal(secondCalls, 0);
+  assert.equal(await withProviderRateLimit(host, 0, async () => "recovered"), "recovered");
+});
+
