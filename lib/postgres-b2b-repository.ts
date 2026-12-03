@@ -7,13 +7,17 @@ import type {
   OrganizationDataRepository
 } from "./b2b-data.ts";
 
-/** Minimal adapter contract compatible with node-postgres Pool/Client; inject a real driver at the server boundary. */
 export interface SqlExecutor {
   query<Row extends Record<string, unknown> = Record<string, unknown>>(
     text: string,
     values?: readonly unknown[]
   ): Promise<{ rows: Row[] }>;
+  transaction?<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T>;
 }
+
+export type PostgresB2BRepository = OrganizationDataRepository & {
+  ensureTelegramWorkspace(telegramUserId: number): Promise<{ userId: string; organizationId: string }>;
+};
 
 type CustomerRow = {
   id: string; name: string; email: string; created_at: Date | string;
@@ -33,12 +37,44 @@ function invoice(row: InvoiceRow): BusinessInvoice {
   };
 }
 
-/**
- * Parameterized, tenant-scoped PostgreSQL implementation of the B2B repository.
- * The executor must be created server-side from a trusted DATABASE_URL; never pass it to a browser.
- */
-export function createPostgresB2BRepository(sql: SqlExecutor): OrganizationDataRepository {
+/** Parameterized, tenant-scoped PostgreSQL implementation. */
+export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BRepository {
   return {
+    async ensureTelegramWorkspace(telegramUserId) {
+      if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error("INVALID_TELEGRAM_USER_ID");
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      const authSubject = `telegram:${telegramUserId}`;
+      const proposedUserId = `tg_${telegramUserId}`;
+      return sql.transaction(async (tx) => {
+        const userResult = await tx.query<{ id: string }>(
+          "INSERT INTO app_users (id, auth_subject) VALUES ($1, $2) ON CONFLICT (auth_subject) DO UPDATE SET updated_at = now() RETURNING id",
+          [proposedUserId, authSubject]
+        );
+        const userId = userResult.rows[0]?.id;
+        if (!userId) throw new Error("APP_USER_UPSERT_FAILED");
+        const organizationId = `org_${userId}`;
+        await tx.query(
+          "INSERT INTO organizations (id, name, owner_user_id) VALUES ($1, 'My organization', $2) ON CONFLICT (id) DO NOTHING",
+          [organizationId, userId]
+        );
+        await tx.query(
+          "INSERT INTO organization_memberships (organization_id, user_id, role, joined_at) VALUES ($1, $2, 'owner', now()) ON CONFLICT (organization_id, user_id) DO NOTHING",
+          [organizationId, userId]
+        );
+        const owner = await tx.query<{ owner_user_id: string }>(
+          "SELECT owner_user_id FROM organizations WHERE id = $1 LIMIT 1", [organizationId]
+        );
+        const membership = await tx.query<{ role: string }>(
+          "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 LIMIT 1",
+          [organizationId, userId]
+        );
+        if (owner.rows[0]?.owner_user_id !== userId || membership.rows[0]?.role !== "owner") {
+          throw new Error("DEFAULT_ORGANIZATION_OWNERSHIP_CONFLICT");
+        }
+        return { userId, organizationId };
+      });
+    },
+
     async findAppUserIdByAuthSubject(subject) {
       const result = await sql.query<{ id: string }>(
         "SELECT id FROM app_users WHERE auth_subject = $1 LIMIT 1", [subject]
