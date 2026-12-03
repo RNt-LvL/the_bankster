@@ -9,6 +9,8 @@ function repository(): OrganizationDataRepository {
   return {
     async findAppUserIdByAuthSubject(subject) { return subject === "telegram:77" ? "user_77" : null; },
     async findMembershipRole(org, user) { return org === "org_a" && user === "user_77" ? "owner" : null; },
+    async listAuditEvents() { return []; },
+    async listMembers() { return [{ userId: "user_77", displayName: null, email: null, role: "owner", joinedAt: null }]; },
     async listCustomers(org) { return [{ id: org + "_c", name: "Acme", email: "a@b.co", createdAt: "2026-01-01T00:00:00.000Z" }]; },
     async createCustomer(org, user, input) { return { id: org + "_new", ...input, createdAt: "2026-01-01T00:00:00.000Z" }; },
     async listInvoices(org) { return [{ id: org + "_i", customerId: "c1", amount: "1.25", currency: "USDT", status: "draft", description: null, createdAt: "2026-01-01T00:00:00.000Z" }]; },
