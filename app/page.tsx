@@ -155,12 +155,13 @@ export default function Home() {
 
   useEffect(() => {
     if (mode !== "business" || active !== "Audit log" || !storageReady || !organizationId) return;
+    const currentOrganizationId = organizationId;
     const controller = new AbortController();
     async function loadAuditEvents() {
       setAuditLoading(true);
       setAuditError("");
       try {
-        const response = await fetch(`/api/b2b/audit?organizationId=${encodeURIComponent(organizationId)}`, {
+        const response = await fetch(`/api/b2b/audit?organizationId=${encodeURIComponent(currentOrganizationId)}`, {
           credentials: "same-origin", cache: "no-store", signal: controller.signal
         });
         const payload = await response.json();
@@ -178,12 +179,13 @@ export default function Home() {
 
   useEffect(() => {
     if (mode !== "business" || active !== "Team" || !storageReady || !organizationId) return;
+    const currentOrganizationId = organizationId;
     const controller = new AbortController();
     async function loadOrganizationMembers() {
       setMembersLoading(true);
       setMembersError("");
       try {
-        const response = await fetch(`/api/b2b/members?organizationId=${encodeURIComponent(organizationId)}`, {
+        const response = await fetch(`/api/b2b/members?organizationId=${encodeURIComponent(currentOrganizationId)}`, {
           credentials: "same-origin", cache: "no-store", signal: controller.signal
         });
         const payload = await response.json();
