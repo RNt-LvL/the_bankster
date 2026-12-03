@@ -154,13 +154,20 @@ export default function Home() {
         const workspaceUrl = selectedOrganizationId
           ? `/api/b2b/workspace?organizationId=${encodeURIComponent(selectedOrganizationId)}`
           : "/api/b2b/workspace";
-        const [workspaceResponse, organizationsResponse] = await Promise.all([
-          fetch(workspaceUrl, { method: selectedOrganizationId ? "GET" : "POST", credentials: "same-origin", cache: "no-store", signal: controller.signal }),
-          fetch("/api/b2b/organizations", { credentials: "same-origin", cache: "no-store", signal: controller.signal })
-        ]);
-        const [workspaceData, organizationsPayload] = await Promise.all([
-          workspaceResponse.json(), organizationsResponse.json()
-        ]);
+        const workspaceResponse = await fetch(workspaceUrl, {
+          method: selectedOrganizationId ? "GET" : "POST",
+          credentials: "same-origin",
+          cache: "no-store",
+          signal: controller.signal
+        });
+        const workspaceData = await workspaceResponse.json();
+        if (!workspaceResponse.ok) throw new Error("Could not load B2B workspace.");
+        const organizationsResponse = await fetch("/api/b2b/organizations", {
+          credentials: "same-origin",
+          cache: "no-store",
+          signal: controller.signal
+        });
+        const organizationsPayload = await organizationsResponse.json();
         if (controller.signal.aborted || workspaceEpochRef.current !== workspaceEpoch) return;
         if (!organizationsResponse.ok || !Array.isArray(organizationsPayload.data)) {
           throw new Error("Could not load organization memberships.");
