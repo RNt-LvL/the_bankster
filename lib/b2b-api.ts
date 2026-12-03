@@ -1,6 +1,7 @@
 import {
   createOrganizationCustomer,
   createOrganizationInvoice,
+  listOrganizationAuditEvents,
   listOrganizationCustomers,
   listOrganizationInvoices,
   type OrganizationDataRepository
@@ -70,8 +71,8 @@ function resultResponse(result: { ok: true; value: unknown } | { ok: false; stat
 export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptions) {
   if (Buffer.byteLength(sessionSecret, "utf8") < 32) throw new Error("AUTH_SESSION_SECRET_TOO_WEAK");
 
-  async function handle(request: Request, kind: "customers" | "invoices"): Promise<Response> {
-    if (request.method !== "GET" && request.method !== "POST") {
+  async function handle(request: Request, kind: "customers" | "invoices" | "audit"): Promise<Response> {
+    if ((kind === "audit" && request.method !== "GET") || (request.method !== "GET" && request.method !== "POST")) {
       return json({ error: "method_not_allowed" }, 405);
     }
     if (request.method === "POST" && !isSameOriginRequest(request)) return json({ error: "invalid_origin" }, 403);
@@ -83,7 +84,9 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
       try {
         const result = kind === "customers"
           ? await listOrganizationCustomers(session, organizationId, repository)
-          : await listOrganizationInvoices(session, organizationId, repository);
+          : kind === "invoices"
+            ? await listOrganizationInvoices(session, organizationId, repository)
+            : await listOrganizationAuditEvents(session, organizationId, repository);
         return resultResponse(result);
       } catch {
         return json({ error: "service_unavailable" }, 503);
@@ -110,6 +113,7 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
 
   return {
     customers(request: Request) { return handle(request, "customers"); },
-    invoices(request: Request) { return handle(request, "invoices"); }
+    invoices(request: Request) { return handle(request, "invoices"); },
+    audit(request: Request) { return handle(request, "audit"); }
   };
 }
