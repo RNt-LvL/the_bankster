@@ -15,7 +15,8 @@ function repository(): OrganizationDataRepository {
     async listCustomers(org) { return [{ id: org + "_c", name: "Acme", email: "a@b.co", createdAt: "2026-01-01T00:00:00.000Z" }]; },
     async createCustomer(org, user, input) { return { id: org + "_new", ...input, createdAt: "2026-01-01T00:00:00.000Z" }; },
     async listInvoices(org) { return [{ id: org + "_i", customerId: "c1", amount: "1.25", currency: "USDT", status: "draft", description: null, createdAt: "2026-01-01T00:00:00.000Z" }]; },
-    async createInvoice(org, user, input) { return { id: org + "_new_i", ...input, status: "draft", description: input.description ?? null, createdAt: "2026-01-01T00:00:00.000Z" }; }
+    async createInvoice(org, user, input) { return { id: org + "_new_i", ...input, status: "draft", description: input.description ?? null, createdAt: "2026-01-01T00:00:00.000Z" }; },
+    async voidInvoice(org, user, invoiceId) { return { id: invoiceId, customerId: "c1", amount: "1.25", currency: "USDT", status: "void", description: null, createdAt: "2026-01-01T00:00:00.000Z" }; }
   };
 }
 async function authCookie() {
@@ -161,4 +162,25 @@ test("a member cannot read or write another organization by changing organizatio
   }));
   assert.equal(writeOtherOrg.status, 404);
   assert.deepEqual(await writeOtherOrg.json(), { error: "organization_not_found" });
+});
+
+
+test("only invoice managers can void a draft invoice", async () => {
+  const ownerHandlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret });
+  const ownerResponse = await ownerHandlers.invoices(new Request("https://bankster.test/api/b2b/invoices?organizationId=org_a", {
+    method: "PATCH", headers: { cookie: await authCookie(), origin: "https://bankster.test", "content-type": "application/json" },
+    body: JSON.stringify({ invoiceId: "invoice_1" })
+  }));
+  assert.equal(ownerResponse.status, 200);
+  assert.equal((await ownerResponse.json() as { data: { status: string } }).data.status, "void");
+
+  const viewerRepository = repository();
+  viewerRepository.findMembershipRole = async () => "viewer";
+  const viewerHandlers = createB2BRouteHandlers({ repository: viewerRepository, sessionSecret: secret });
+  const viewerResponse = await viewerHandlers.invoices(new Request("https://bankster.test/api/b2b/invoices?organizationId=org_a", {
+    method: "PATCH", headers: { cookie: await authCookie(), origin: "https://bankster.test", "content-type": "application/json" },
+    body: JSON.stringify({ invoiceId: "invoice_1" })
+  }));
+  assert.equal(viewerResponse.status, 403);
+  assert.deepEqual(await viewerResponse.json(), { error: "insufficient_role" });
 });
