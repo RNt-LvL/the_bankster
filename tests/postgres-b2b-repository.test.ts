@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createPostgresB2BRepository, type SqlExecutor } from "../lib/postgres-b2b-repository.ts";
+
+test("identity and membership lookups are parameterized and tenant-scoped", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  const sql: SqlExecutor = {
+    async query(text, values = []) {
+      calls.push({ text, values });
+      if (text.includes("FROM app_users")) return { rows: [{ id: "u1" }] };
+      if (text.includes("FROM organization_memberships")) return { rows: [{ role: "accountant" }] };
+      return { rows: [] };
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.equal(await repo.findAppUserIdByAuthSubject("telegram:42"), "u1");
+  assert.equal(await repo.findMembershipRole("org_a", "u1"), "accountant");
+  assert.deepEqual(calls[0].values, ["telegram:42"]);
+  assert.deepEqual(calls[1].values, ["org_a", "u1"]);
+  assert.match(calls[1].text, /organization_id = \$1 AND user_id = \$2/);
+});
+
+test("customer and invoice queries always constrain organization and use SQL parameters", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  const sql: SqlExecutor = {
+    async query(text, values = []) {
+      calls.push({ text, values });
+      if (text.includes("INSERT INTO business_customers")) {
+        return { rows: [{ id: "c1", name: "Acme", email: "a@b.co", created_at: "2026-01-01T00:00:00Z" }] };
+      }
+      if (text.includes("FROM business_customers")) return { rows: [{ id: "c1" }] };
+      if (text.includes("INSERT INTO business_invoices")) {
+        return { rows: [{ id: "i1", customer_id: "c1", amount: "12.5", currency: "USDT", status: "draft", description: null, created_at: "2026-01-01T00:00:00Z" }] };
+      }
+      return { rows: [] };
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  await repo.listCustomers("org_a");
+  await repo.listInvoices("org_a");
+  const created = await repo.createCustomer("org_a", "u1", { name: "Acme", email: "a@b.co" });
+  assert.equal(created.id, "c1");
+  const invoice = await repo.createInvoice("org_a", "u1", { customerId: "c1", amount: "12.5", currency: "USDT" });
+  assert.equal(invoice.amount, "12.5");
+  assert.equal(invoice.status, "draft");
+  assert.ok(calls.every(call => call.values.length > 0));
+  assert.ok(calls.filter(call => /FROM business_(customers|invoices)/.test(call.text)).every(call => /organization_id = \$1/.test(call.text)));
+});
+
+test("invoice creation rejects a customer outside the selected organization", async () => {
+  const sql: SqlExecutor = { async query() { return { rows: [] }; } };
+  const repo = createPostgresB2BRepository(sql);
+  await assert.rejects(
+    repo.createInvoice("org_a", "u1", { customerId: "c_from_org_b", amount: "1", currency: "TON" }),
+    /CUSTOMER_NOT_IN_ORGANIZATION/
+  );
+});
