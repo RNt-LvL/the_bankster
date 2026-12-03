@@ -8,6 +8,7 @@ test("TON address validation accepts raw and friendly address shapes", () => {
   assert.equal(isTonAddress("UQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJKZ"), true);
   assert.equal(isTonAddress("not-a-wallet"), false);
   assert.equal(isTonAddress("0:" + "a".repeat(63)), false);
+  assert.equal(isTonAddress("1:" + "a".repeat(64)), false);
 });
 
 test("TON amounts convert exactly to nanoTON", () => {
