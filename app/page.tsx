@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTonAddress, useTonWallet, useTonConnectUI } from "@tonconnect/ui-react";
 
 declare global {
@@ -98,10 +98,12 @@ export default function Home() {
   const [invitationMessage, setInvitationMessage] = useState("");
   const [acceptToken, setAcceptToken] = useState("");
   const [acceptBusy, setAcceptBusy] = useState(false);
+  const workspaceEpochRef = useRef(0);
 
 
   useEffect(() => {
     const controller = new AbortController();
+    const workspaceEpoch = ++workspaceEpochRef.current;
     async function loadBusinessWorkspace() {
       setStorageReady(false);
       setStorageWarning("");
@@ -135,6 +137,7 @@ export default function Home() {
           credentials: "same-origin", cache: "no-store", signal: controller.signal
         });
         const workspaceData = await workspaceResponse.json();
+        if (controller.signal.aborted || workspaceEpochRef.current !== workspaceEpoch) return;
         if (!workspaceResponse.ok || typeof workspaceData.organizationId !== "string") {
           throw new Error(workspaceData.error === "unauthenticated"
             ? "Сессия Telegram не подтверждена. Перезагрузите приложение внутри Telegram."
@@ -153,6 +156,7 @@ export default function Home() {
         const [customersData, invoicesData] = await Promise.all([
           customersResponse.json(), invoicesResponse.json()
         ]);
+        if (controller.signal.aborted || workspaceEpochRef.current !== workspaceEpoch) return;
         if (!customersResponse.ok || !invoicesResponse.ok ||
             !Array.isArray(customersData.data) || !Array.isArray(invoicesData.data)) {
           throw new Error("Не удалось загрузить клиентов и счета из серверной базы.");
@@ -179,7 +183,10 @@ export default function Home() {
       }
     }
     void loadBusinessWorkspace();
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (workspaceEpochRef.current === workspaceEpoch) workspaceEpochRef.current += 1;
+    };
   }, [telegramUserId, telegramAuthWarning]);
 
   useEffect(() => {
@@ -234,6 +241,8 @@ export default function Home() {
 
   async function saveMemberRole(userId: string) {
     if (!organizationId || !memberRoleDrafts[userId]) return;
+    const requestEpoch = workspaceEpochRef.current;
+    const requestOrganizationId = organizationId;
     setMemberSavingId(userId);
     setMemberMessage("");
     try {
@@ -244,18 +253,21 @@ export default function Home() {
         body: JSON.stringify({ userId, role: memberRoleDrafts[userId] })
       });
       const payload = await response.json();
+      if (workspaceEpochRef.current !== requestEpoch || organizationId !== requestOrganizationId) return;
       if (!response.ok || !payload.data) throw new Error("ROLE_UPDATE_FAILED");
       setOrganizationMembers((current) => current.map((member) => member.userId === userId ? payload.data as OrganizationMember : member));
       setMemberMessage(t("Role updated"));
     } catch {
-      setMemberMessage(t("Could not update member role."));
+      if (workspaceEpochRef.current === requestEpoch && organizationId === requestOrganizationId) setMemberMessage(t("Could not update member role."));
     } finally {
-      setMemberSavingId(null);
+      if (workspaceEpochRef.current === requestEpoch && organizationId === requestOrganizationId) setMemberSavingId(null);
     }
   }
 
   async function createTeamInvitation() {
     if (!organizationId) return;
+    const requestEpoch = workspaceEpochRef.current;
+    const requestOrganizationId = organizationId;
     setInvitationBusy(true);
     setInvitationMessage("");
     setInvitationToken("");
@@ -266,17 +278,21 @@ export default function Home() {
         body: JSON.stringify({ organizationId, role: invitationRole })
       });
       const payload = await response.json();
+      if (workspaceEpochRef.current !== requestEpoch || organizationId !== requestOrganizationId) return;
       if (!response.ok || typeof payload.data?.token !== "string") throw new Error("INVITATION_CREATE_FAILED");
       setInvitationToken(payload.data.token);
       setInvitationMessage(t("Invitation created. Copy the code and send it to the teammate. It expires in 7 days."));
     } catch {
-      setInvitationMessage(t("Could not create invitation."));
-    } finally { setInvitationBusy(false); }
+      if (workspaceEpochRef.current === requestEpoch && organizationId === requestOrganizationId) setInvitationMessage(t("Could not create invitation."));
+    } finally {
+      if (workspaceEpochRef.current === requestEpoch && organizationId === requestOrganizationId) setInvitationBusy(false);
+    }
   }
 
   async function acceptTeamInvitation() {
     const token = acceptToken.trim();
     if (!token) return;
+    const requestEpoch = workspaceEpochRef.current;
     setAcceptBusy(true);
     setInvitationMessage("");
     try {
@@ -286,12 +302,15 @@ export default function Home() {
         body: JSON.stringify({ token })
       });
       const payload = await response.json();
+      if (workspaceEpochRef.current !== requestEpoch) return;
       if (!response.ok || !payload.data?.organizationId) throw new Error("INVITATION_ACCEPT_FAILED");
       setAcceptToken("");
       setInvitationMessage(t("Invitation accepted. Reopen the business workspace to access the organization."));
     } catch {
-      setInvitationMessage(t("Invitation is invalid, expired, or already used."));
-    } finally { setAcceptBusy(false); }
+      if (workspaceEpochRef.current === requestEpoch) setInvitationMessage(t("Invitation is invalid, expired, or already used."));
+    } finally {
+      if (workspaceEpochRef.current === requestEpoch) setAcceptBusy(false);
+    }
   }
 
   function downloadCsv(filename: string, rows: Array<Array<string | number>>) {
@@ -339,6 +358,8 @@ export default function Home() {
   async function addDemoCustomer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = customerName.trim(), email = customerEmail.trim();
+    const requestEpoch = workspaceEpochRef.current;
+    const requestOrganizationId = organizationId;
     if (!organizationId || !storageReady || b2bSaving || !name || !email ||
         name.length > 200 || email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
     setB2bSaving(true);
@@ -350,6 +371,7 @@ export default function Home() {
         body: JSON.stringify({ name, email })
       });
       const result = await response.json();
+      if (workspaceEpochRef.current !== requestEpoch || organizationId !== requestOrganizationId) return;
       if (!response.ok || !result.data) {
         throw new Error(result.error === "customer_email_conflict"
           ? "Клиент с таким email уже существует."
@@ -359,15 +381,17 @@ export default function Home() {
       setCustomerName("");
       setCustomerEmail("");
     } catch (error) {
-      setBackupMessage(error instanceof Error ? error.message : "Ошибка сохранения клиента.");
+      if (workspaceEpochRef.current === requestEpoch && organizationId === requestOrganizationId) setBackupMessage(error instanceof Error ? error.message : "Ошибка сохранения клиента.");
     } finally {
-      setB2bSaving(false);
+      if (workspaceEpochRef.current === requestEpoch && organizationId === requestOrganizationId) setB2bSaving(false);
     }
   }
 
   async function addDemoInvoice(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const customer = demoCustomers.find((item) => item.name === invoiceCustomer);
+    const requestEpoch = workspaceEpochRef.current;
+    const requestOrganizationId = organizationId;
     const amount = Number(invoiceAmount);
     if (!organizationId || !storageReady || b2bSaving || !customer ||
         !Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000_000) return;
@@ -380,6 +404,7 @@ export default function Home() {
         body: JSON.stringify({ customerId: customer.id, amount: invoiceAmount, currency: "USDT" })
       });
       const result = await response.json();
+      if (workspaceEpochRef.current !== requestEpoch || organizationId !== requestOrganizationId) return;
       if (!response.ok || !result.data) throw new Error("Не удалось сохранить черновик счёта в базе.");
       setDemoInvoices((items) => [...items, {
         id: result.data.id, customer: customer.name, amount: Number(result.data.amount),
@@ -388,14 +413,16 @@ export default function Home() {
       }]);
       setInvoiceAmount("");
     } catch (error) {
-      setBackupMessage(error instanceof Error ? error.message : "Ошибка сохранения счёта.");
+      if (workspaceEpochRef.current === requestEpoch && organizationId === requestOrganizationId) setBackupMessage(error instanceof Error ? error.message : "Ошибка сохранения счёта.");
     } finally {
-      setB2bSaving(false);
+      if (workspaceEpochRef.current === requestEpoch && organizationId === requestOrganizationId) setB2bSaving(false);
     }
   }
 
   async function voidDraftInvoice(invoiceId: string) {
     if (!organizationId || !storageReady || b2bSaving || invoiceVoidingId) return;
+    const requestEpoch = workspaceEpochRef.current;
+    const requestOrganizationId = organizationId;
     setInvoiceVoidingId(invoiceId);
     setBackupMessage("");
     try {
@@ -405,6 +432,7 @@ export default function Home() {
         body: JSON.stringify({ invoiceId })
       });
       const result = await response.json();
+      if (workspaceEpochRef.current !== requestEpoch || organizationId !== requestOrganizationId) return;
       if (!response.ok || result.data?.status !== "void") {
         throw new Error(result.error === "invoice_not_found_or_not_draft"
           ? "Этот счёт уже закрыт или не найден."
@@ -413,9 +441,9 @@ export default function Home() {
       setDemoInvoices((items) => items.map((item) => item.id === invoiceId ? { ...item, status: "Void" } : item));
       setBackupMessage("Черновик счёта аннулирован. Платёж не выполнялся.");
     } catch (error) {
-      setBackupMessage(error instanceof Error ? error.message : "Ошибка аннулирования счёта.");
+      if (workspaceEpochRef.current === requestEpoch && organizationId === requestOrganizationId) setBackupMessage(error instanceof Error ? error.message : "Ошибка аннулирования счёта.");
     } finally {
-      setInvoiceVoidingId(null);
+      if (workspaceEpochRef.current === requestEpoch && organizationId === requestOrganizationId) setInvoiceVoidingId(null);
     }
   }
 
