@@ -342,7 +342,7 @@ export default function Home() {
       return;
     }
     const rawBalanceNano = tonAccount?.balanceNano ?? "";
-    if (!/^(?:0|[1-9]\\d*)$/.test(rawBalanceNano)) {
+    if (!/^(?:0|[1-9]\d*)$/.test(rawBalanceNano)) {
       setTransferMessage(t("Unable to verify the current wallet balance. Refresh wallet data and try again."));
       return;
     }
