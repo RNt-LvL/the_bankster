@@ -41,7 +41,7 @@ export function isTonAddress(value: string): boolean {
 
 export function parseTonAmountToNano(value: string): bigint | null {
   const input = value.trim();
-  if (!/^(?:0|[1-9]\\d*)(?:\\.\\d{1,9})?$/.test(input)) return null;
+  if (!/^(?:0|[1-9]\d*)(?:\.\d{1,9})?$/.test(input)) return null;
   const [whole, fraction = ""] = input.split(".");
   const nano = BigInt(whole) * 1_000_000_000n + BigInt((fraction + "000000000").slice(0, 9));
   // TON Connect serializes message amounts as uint64 nanoTON.
