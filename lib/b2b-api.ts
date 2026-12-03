@@ -112,7 +112,7 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
         : kind === "customers"
           ? await createOrganizationCustomer(session, organizationId, body, repository)
           : await createOrganizationInvoice(session, organizationId, body, repository);
-      return resultResponse(result, result.ok);
+      return resultResponse(result, request.method === "POST" && result.ok);
     } catch {
       return json({ error: "service_unavailable" }, 503);
     }
