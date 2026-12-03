@@ -31,19 +31,23 @@ async function fetchMarketPrices(): Promise<{ ton: number | null; usdt: number |
   let ton: number | null = null;
   let usdt: number | null = null;
 
-  const coingecko = await fetchJson("coingecko-prices", "https://api.coingecko.com/api/v3/simple/price?ids=the-open-network,tether&vs_currencies=usd", {
-    headers: { accept: "application/json", ...(process.env.COINGECKO_DEMO_API_KEY ? { "x-cg-demo-api-key": process.env.COINGECKO_DEMO_API_KEY } : {}) }
+  // Coinbase is a lightweight public spot-price endpoint; try it before
+  // CoinGecko so shared-host rate limits do not delay the normal path.
+  const coinbase = await fetchJson("coinbase-ton-price", "https://api.coinbase.com/v2/prices/TON-USD/spot", {
+    headers: { accept: "application/json" }
   }, 5000);
-  const cgTon = (coingecko as any)?.["the-open-network"]?.usd;
-  const cgUsdt = (coingecko as any)?.tether?.usd;
-  ton = typeof cgTon === "number" && Number.isFinite(cgTon) ? cgTon : null;
-  usdt = typeof cgUsdt === "number" && Number.isFinite(cgUsdt) ? cgUsdt : null;
+  const coinbaseAmount = (coinbase as any)?.data?.amount;
+  const coinbasePrice = typeof coinbaseAmount === "string" || typeof coinbaseAmount === "number" ? Number(coinbaseAmount) : NaN;
+  if (Number.isFinite(coinbasePrice) && coinbasePrice > 0) ton = coinbasePrice;
 
-  if (ton === null) {
-    const coinbase = await fetchJson("coinbase-ton-price", "https://api.coinbase.com/v2/prices/TON-USD/spot", { headers: { accept: "application/json" } }, 5000);
-    const amount = (coinbase as any)?.data?.amount;
-    const parsed = typeof amount === "string" || typeof amount === "number" ? Number(amount) : NaN;
-    if (Number.isFinite(parsed) && parsed > 0) ton = parsed;
+  if (ton === null || usdt === null) {
+    const coingecko = await fetchJson("coingecko-prices", "https://api.coingecko.com/api/v3/simple/price?ids=the-open-network,tether&vs_currencies=usd", {
+      headers: { accept: "application/json", ...(process.env.COINGECKO_DEMO_API_KEY ? { "x-cg-demo-api-key": process.env.COINGECKO_DEMO_API_KEY } : {}) }
+    }, 5000);
+    const cgTon = (coingecko as any)?.["the-open-network"]?.usd;
+    const cgUsdt = (coingecko as any)?.tether?.usd;
+    if (ton === null && typeof cgTon === "number" && Number.isFinite(cgTon) && cgTon > 0) ton = cgTon;
+    if (typeof cgUsdt === "number" && Number.isFinite(cgUsdt) && cgUsdt > 0) usdt = cgUsdt;
   }
 
   if (ton === null) {
@@ -58,7 +62,6 @@ async function fetchMarketPrices(): Promise<{ ton: number | null; usdt: number |
   marketPriceCache = { prices, expiresAt: Date.now() + 60_000 };
   return prices;
 }
-
 function apiError(message: string, status: number) {
   return NextResponse.json(
     { error: message },
@@ -111,43 +114,59 @@ export async function GET(request: NextRequest) {
   try {
     // Use TonCenter for the normal request path. Cache token results separately
     // so provider rate limits do not trigger another pair of requests per page view.
+    const preferTonCenter = Boolean(process.env.TONCENTER_API_KEY);
+    const tonApiHeaders = { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) };
+    const tonCenterHeaders = { accept: "application/json", ...(process.env.TONCENTER_API_KEY ? { "X-API-Key": process.env.TONCENTER_API_KEY } : {}) };
+
     const [balanceData, transactionsData, jettonData, pricesResponse] = await Promise.all([
-      fetchJson("toncenter-balance", `${TONCENTER}/getAddressBalance?address=${encodeURIComponent(address)}`, {
-        headers: { accept: "application/json" }
-      }, 10000),
-      fetchJson("toncenter-transactions", `${TONCENTER}/getTransactions?address=${encodeURIComponent(address)}&limit=10`, {
-        headers: { accept: "application/json" }
-      }, 10000),
-      hasCachedJetton ? Promise.resolve(null) : fetchJson("toncenter-usdt", `https://toncenter.com/api/v3/jetton/wallets?owner_address=${encodeURIComponent(address)}&jetton_address=${USDT_MASTER}&limit=1`, {
-        headers: { accept: "application/json", ...(process.env.TONCENTER_API_KEY ? { "X-API-Key": process.env.TONCENTER_API_KEY } : {}) }
-      }, 7000),
+      preferTonCenter
+        ? fetchJson("toncenter-balance", `${TONCENTER}/getAddressBalance?address=${encodeURIComponent(address)}`, { headers: tonCenterHeaders }, 10000)
+        : fetchJson("tonapi-balance", `${TONAPI}/accounts/${encodeURIComponent(address)}`, { headers: tonApiHeaders }, 10000),
+      preferTonCenter
+        ? fetchJson("toncenter-transactions", `${TONCENTER}/getTransactions?address=${encodeURIComponent(address)}&limit=10`, { headers: tonCenterHeaders }, 10000)
+        : fetchJson("tonapi-transactions", `${TONAPI}/blockchain/accounts/${encodeURIComponent(address)}/transactions?limit=10`, { headers: tonApiHeaders }, 10000),
+      hasCachedJetton ? Promise.resolve(null) : preferTonCenter
+        ? fetchJson("toncenter-usdt", `https://toncenter.com/api/v3/jetton/wallets?owner_address=${encodeURIComponent(address)}&jetton_address=${USDT_MASTER}&limit=1`, { headers: tonCenterHeaders }, 7000)
+        : fetchJson("tonapi-usdt", `${TONAPI}/accounts/${encodeURIComponent(address)}/jettons`, { headers: tonApiHeaders }, 7000),
       fetchMarketPrices()
     ]);
 
-    let balanceNano = parseTonBalanceResponse(balanceData);
+    let balanceNano = preferTonCenter
+      ? parseTonBalanceResponse(balanceData)
+      : parseTonApiBalanceResponse(balanceData);
     if (balanceNano === null) {
-      const tonApiAccountData = await fetchJson("tonapi-balance", `${TONAPI}/accounts/${encodeURIComponent(address)}`, {
-        headers: { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) }
-      }, 10000);
-      balanceNano = parseTonApiBalanceResponse(tonApiAccountData);
+      const fallbackBalanceData = preferTonCenter
+        ? await fetchJson("tonapi-balance", `${TONAPI}/accounts/${encodeURIComponent(address)}`, { headers: tonApiHeaders }, 10000)
+        : await fetchJson("toncenter-balance", `${TONCENTER}/getAddressBalance?address=${encodeURIComponent(address)}`, { headers: tonCenterHeaders }, 10000);
+      balanceNano = preferTonCenter
+        ? parseTonApiBalanceResponse(fallbackBalanceData)
+        : parseTonBalanceResponse(fallbackBalanceData);
     }
 
-    let transactions = parseTonTransactionsResponse(transactionsData);
+    let transactions = preferTonCenter
+      ? parseTonTransactionsResponse(transactionsData)
+      : parseTonApiTransactionsResponse(transactionsData);
     if (transactions === null) {
-      const tonApiTransactionsData = await fetchJson("tonapi-transactions", `${TONAPI}/blockchain/accounts/${encodeURIComponent(address)}/transactions?limit=10`, {
-        headers: { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) }
-      }, 10000);
-      transactions = parseTonApiTransactionsResponse(tonApiTransactionsData);
+      const fallbackTransactionsData = preferTonCenter
+        ? await fetchJson("tonapi-transactions", `${TONAPI}/blockchain/accounts/${encodeURIComponent(address)}/transactions?limit=10`, { headers: tonApiHeaders }, 10000)
+        : await fetchJson("toncenter-transactions", `${TONCENTER}/getTransactions?address=${encodeURIComponent(address)}&limit=10`, { headers: tonCenterHeaders }, 10000);
+      transactions = preferTonCenter
+        ? parseTonApiTransactionsResponse(fallbackTransactionsData)
+        : parseTonTransactionsResponse(fallbackTransactionsData);
     }
 
     let usdtBalance: string | null = hasCachedJetton
       ? cachedJetton!.balance
-      : parseJettonBalanceResponse(jettonData, USDT_MASTER);
+      : preferTonCenter
+        ? parseJettonBalanceResponse(jettonData, USDT_MASTER)
+        : parseTonApiJettonBalanceResponse(jettonData, USDT_MASTER);
     if (!hasCachedJetton && usdtBalance === null) {
-      const tonApiJettonData = await fetchJson("tonapi-usdt", `${TONAPI}/accounts/${encodeURIComponent(address)}/jettons`, {
-        headers: { accept: "application/json", ...(process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {}) }
-      }, 7000);
-      usdtBalance = parseTonApiJettonBalanceResponse(tonApiJettonData, USDT_MASTER);
+      const fallbackJettonData = preferTonCenter
+        ? await fetchJson("tonapi-usdt", `${TONAPI}/accounts/${encodeURIComponent(address)}/jettons`, { headers: tonApiHeaders }, 7000)
+        : await fetchJson("toncenter-usdt", `https://toncenter.com/api/v3/jetton/wallets?owner_address=${encodeURIComponent(address)}&jetton_address=${USDT_MASTER}&limit=1`, { headers: tonCenterHeaders }, 7000);
+      usdtBalance = preferTonCenter
+        ? parseTonApiJettonBalanceResponse(fallbackJettonData, USDT_MASTER)
+        : parseJettonBalanceResponse(fallbackJettonData, USDT_MASTER);
     }
     if (!hasCachedJetton) {
       jettonCache.set(address, {
