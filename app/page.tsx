@@ -167,7 +167,7 @@ export default function Home() {
         if (!response.ok || !Array.isArray(payload.data)) throw new Error("AUDIT_LOAD_FAILED");
         setAuditEvents(payload.data as OrganizationAuditEvent[]);
       } catch {
-        if (!controller.signal.aborted) setAuditError(t("Could not load the organization audit log."));
+        if (!controller.signal.aborted) setAuditError("Could not load the organization audit log.");
       } finally {
         if (!controller.signal.aborted) setAuditLoading(false);
       }
@@ -190,7 +190,7 @@ export default function Home() {
         if (!response.ok || !Array.isArray(payload.data)) throw new Error("MEMBERS_LOAD_FAILED");
         setOrganizationMembers(payload.data as OrganizationMember[]);
       } catch {
-        if (!controller.signal.aborted) setMembersError(t("Could not load organization members."));
+        if (!controller.signal.aborted) setMembersError("Could not load organization members.");
       } finally {
         if (!controller.signal.aborted) setMembersLoading(false);
       }
