@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readTelegramSessionCookie, verifyTelegramSessionToken } from "../../../../lib/telegram-session";
+import { clearTelegramSessionCookie, readTelegramSessionCookie, verifyTelegramSessionToken } from "../../../../lib/telegram-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     { headers: { "Cache-Control": "no-store, max-age=0", Pragma: "no-cache", Vary: "Cookie" } }
   );
   if (!session && token) {
-    response.headers.append("Set-Cookie", " __Host-bankster_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0".trim());
+    response.headers.append("Set-Cookie", clearTelegramSessionCookie());
   }
   return response;
 }
