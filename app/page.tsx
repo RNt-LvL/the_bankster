@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useTonAddress, useTonWallet, useTonConnectUI } from "@tonconnect/ui-react";
 
 declare global {
