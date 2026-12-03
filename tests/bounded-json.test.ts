@@ -2,19 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readBoundedJson } from "../lib/bounded-json.ts";
 
-function requestWithChunks(chunks: string[]): Request {
+function requestWithChunks(chunks: string[]): Pick<Request, "body"> {
   const encoder = new TextEncoder();
-  return new Request("https://example.test/api", {
-    method: "POST",
+  return {
     body: new ReadableStream<Uint8Array>({
       start(controller) {
         for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
         controller.close();
       }
-    }),
-    headers: { "content-type": "application/json" },
-    duplex: "half"
-  });
+    })
+  };
 }
 
 test("parses valid JSON across stream chunk boundaries", async () => {
@@ -37,23 +34,21 @@ test("rejects malformed JSON and invalid UTF-8", async () => {
     ok: false, reason: "invalid_json"
   });
 
-  const invalidRequest = new Request("https://example.test/api", {
-    method: "POST",
+  const invalidRequest = {
     body: new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(new Uint8Array([0xc3, 0x28]));
         controller.close();
       }
-    }),
-    duplex: "half"
-  });
+    })
+  };
   assert.deepEqual(await readBoundedJson(invalidRequest, 20), {
     ok: false, reason: "invalid_utf8"
   });
 });
 
 test("rejects requests without a body and invalid limits", async () => {
-  const request = new Request("https://example.test/api", { method: "POST" });
+  const request = { body: null };
   assert.deepEqual(await readBoundedJson(request, 10), { ok: false, reason: "missing_body" });
   await assert.rejects(() => readBoundedJson(request, 0), RangeError);
 });
