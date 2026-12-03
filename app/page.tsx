@@ -250,7 +250,14 @@ export default function Home() {
 
     const controller = new AbortController();
     const loadSession = async () => {
-      const initData = window.Telegram?.WebApp?.initData;
+      // Telegram's WebApp bridge can become available just after the page hydrates.
+      // Wait briefly for the signed initData instead of permanently disabling B2B.
+      let initData = window.Telegram?.WebApp?.initData ?? "";
+      for (let attempt = 0; !initData && attempt < 20 && !controller.signal.aborted; attempt += 1) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 150));
+        initData = window.Telegram?.WebApp?.initData ?? "";
+      }
+      if (controller.signal.aborted) return;
       if (initData) {
         const loginResponse = await fetch("/api/auth/telegram", {
           method: "POST",
@@ -304,6 +311,7 @@ export default function Home() {
     loadSession().catch((error: unknown) => {
       if (!controller.signal.aborted) {
         console.warn("[telegram-auth] session initialization failed", error instanceof Error ? error.name : "unknown");
+        setTelegramAuthWarning("Не удалось связаться с сервером авторизации. Проверьте интернет и заново откройте Mini App через меню бота.");
       }
     });
     return () => controller.abort();
