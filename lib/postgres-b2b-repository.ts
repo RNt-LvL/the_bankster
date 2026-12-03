@@ -19,7 +19,7 @@ export interface SqlExecutor {
 
 export type PostgresB2BRepository = OrganizationDataRepository & {
   ensureTelegramWorkspace(telegramUserId: number): Promise<{ userId: string; organizationId: string }>;
-  createOrganizationInvitation(organizationId: string, actorUserId: string, role: "admin" | "accountant" | "viewer", tokenHash: string, expiresAt: Date): Promise<{ id: string; role: "admin" | "accountant" | "viewer"; expiresAt: string }>;
+  createOrganizationInvitation(organizationId: string, actorUserId: string, actorRole: "owner" | "admin", role: "admin" | "accountant" | "viewer", tokenHash: string, expiresAt: Date): Promise<{ id: string; role: "admin" | "accountant" | "viewer"; expiresAt: string }>;
   acceptOrganizationInvitation(telegramUserId: number, tokenHash: string): Promise<{ organizationId: string; role: "admin" | "accountant" | "viewer" } | null>;
 };
 
@@ -143,19 +143,35 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
       });
     },
 
-    async createOrganizationInvitation(organizationId, actorUserId, role, tokenHash, expiresAt) {
-      const id = randomUUID();
-      const result = await sql.query<{ id: string; role: "admin" | "accountant" | "viewer"; expires_at: Date | string }>(
-        "INSERT INTO organization_invitations (id, organization_id, token_hash, role, created_by_user_id, expires_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, role, expires_at",
-        [id, organizationId, tokenHash, role, actorUserId, expiresAt]
-      );
-      const row = result.rows[0];
-      if (!row) throw new Error("INVITATION_INSERT_FAILED");
-      await sql.query(
-        "INSERT INTO organization_audit_events (id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata) VALUES ($1, $2, $3, 'member.invitation_created', 'invitation', $4, jsonb_build_object('role', $5::text, 'expires_at', $6::text))",
-        [randomUUID(), organizationId, actorUserId, id, role, new Date(row.expires_at).toISOString()]
-      );
-      return { id: row.id, role: row.role, expiresAt: new Date(row.expires_at).toISOString() };
+    async createOrganizationInvitation(organizationId, actorUserId, actorRole, role, tokenHash, expiresAt) {
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      return sql.transaction(async (tx) => {
+        const actor = await tx.query<{ role: "owner" | "admin" | "accountant" | "viewer" }>(
+          "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 FOR UPDATE",
+          [organizationId, actorUserId]
+        );
+        if (actor.rows[0]?.role !== actorRole || (actorRole !== "owner" && actorRole !== "admin")) {
+          throw new Error("INVITATION_PERMISSION_CHANGED");
+        }
+        if (actorRole === "admin" && role === "admin") throw new Error("INVITATION_ROLE_NOT_ALLOWED");
+        const active = await tx.query<{ count: string }>(
+          "SELECT count(*)::text AS count FROM organization_invitations WHERE organization_id = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()",
+          [organizationId]
+        );
+        if (Number(active.rows[0]?.count ?? "0") >= 20) throw new Error("INVITATION_LIMIT_REACHED");
+        const id = randomUUID();
+        const result = await tx.query<{ id: string; role: "admin" | "accountant" | "viewer"; expires_at: Date | string }>(
+          "INSERT INTO organization_invitations (id, organization_id, token_hash, role, created_by_user_id, expires_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, role, expires_at",
+          [id, organizationId, tokenHash, role, actorUserId, expiresAt]
+        );
+        const row = result.rows[0];
+        if (!row) throw new Error("INVITATION_INSERT_FAILED");
+        await tx.query(
+          "INSERT INTO organization_audit_events (id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata) VALUES ($1, $2, $3, 'member.invitation_created', 'invitation', $4, jsonb_build_object('role', $5::text, 'expires_at', $6::text))",
+          [randomUUID(), organizationId, actorUserId, id, role, new Date(row.expires_at).toISOString()]
+        );
+        return { id: row.id, role: row.role, expiresAt: new Date(row.expires_at).toISOString() };
+      });
     },
 
     async acceptOrganizationInvitation(telegramUserId, tokenHash) {
