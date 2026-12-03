@@ -406,3 +406,19 @@ test("existing organization members roll back invitation acceptance without chan
   assert.equal(calls.some(text => text.includes("UPDATE organization_invitations SET accepted_at")), false);
   assert.equal(calls.some(text => text.includes("'member.invitation_accepted'")), false);
 });
+
+test("lists only organizations joined by the authenticated Telegram identity", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      return { rows: [{ organization_id: "org_a", name: "Acme", role: "viewer", joined_at: "2026-02-01T00:00:00Z" } as unknown as Row] };
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.deepEqual(await repo.listUserOrganizations(77), [{ organizationId: "org_a", name: "Acme", role: "viewer", joinedAt: "2026-02-01T00:00:00.000Z" }]);
+  assert.deepEqual(calls[0].values, ["telegram:77"]);
+  assert.match(calls[0].text, /JOIN organization_memberships m ON m.user_id = u.id/);
+  assert.match(calls[0].text, /JOIN organizations o ON o.id = m.organization_id/);
+  await assert.rejects(repo.listUserOrganizations(0), /INVALID_TELEGRAM_USER_ID/);
+});
