@@ -201,6 +201,7 @@ export default function Home() {
           credentials: "same-origin", cache: "no-store", signal: controller.signal
         });
         const payload = await response.json();
+        if (controller.signal.aborted) return;
         if (!response.ok || !Array.isArray(payload.data)) throw new Error("AUDIT_LOAD_FAILED");
         setAuditEvents(payload.data as OrganizationAuditEvent[]);
       } catch {
@@ -225,6 +226,7 @@ export default function Home() {
           credentials: "same-origin", cache: "no-store", signal: controller.signal
         });
         const payload = await response.json();
+        if (controller.signal.aborted) return;
         if (!response.ok || !Array.isArray(payload.data)) throw new Error("MEMBERS_LOAD_FAILED");
         const members = payload.data as OrganizationMember[];
         setOrganizationMembers(members);
