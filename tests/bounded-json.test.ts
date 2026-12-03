@@ -12,7 +12,8 @@ function requestWithChunks(chunks: string[]): Request {
         controller.close();
       }
     }),
-    headers: { "content-type": "application/json" }
+    headers: { "content-type": "application/json" },
+    duplex: "half"
   });
 }
 
@@ -43,7 +44,8 @@ test("rejects malformed JSON and invalid UTF-8", async () => {
         controller.enqueue(new Uint8Array([0xc3, 0x28]));
         controller.close();
       }
-    })
+    }),
+    duplex: "half"
   });
   assert.deepEqual(await readBoundedJson(invalidRequest, 20), {
     ok: false, reason: "invalid_utf8"
