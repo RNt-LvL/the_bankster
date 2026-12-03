@@ -37,3 +37,23 @@ test("provider limiter rejects invalid intervals", async () => {
     /non-negative interval/
   );
 });
+
+test("provider limiter bounds queued and active requests", async () => {
+  const host = `test-provider-capacity-${Date.now()}-${Math.random()}`;
+  let releaseFirst: (() => void) | undefined;
+  const first = withProviderRateLimit(host, 0, () => new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  }));
+
+  const queued = Array.from({ length: 63 }, () =>
+    withProviderRateLimit(host, 0, async () => undefined)
+  );
+  await assert.rejects(
+    withProviderRateLimit(host, 0, async () => undefined),
+    /queue is full/
+  );
+
+  releaseFirst?.();
+  await Promise.all([first, ...queued]);
+  assert.equal(await withProviderRateLimit(host, 0, async () => "recovered"), "recovered");
+});
