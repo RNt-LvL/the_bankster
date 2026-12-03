@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { withProviderRateLimit } from "../lib/ton-provider-rate-limit.ts";
+
+test("provider limiter serializes concurrent calls and spaces their start times", async () => {
+  const starts: number[] = [];
+  const host = `test-provider-${Date.now()}-${Math.random()}`;
+
+  const requests = Array.from({ length: 3 }, (_, index) =>
+    withProviderRateLimit(host, 20, async () => {
+      starts.push(Date.now());
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      return index;
+    })
+  );
+
+  assert.deepEqual(await Promise.all(requests), [0, 1, 2]);
+  assert.equal(starts.length, 3);
+  assert.ok(starts[1] - starts[0] >= 15, "second request started too soon");
+  assert.ok(starts[2] - starts[1] >= 15, "third request started too soon");
+});
+
+test("a rejected provider request does not block later requests", async () => {
+  const host = `test-provider-rejection-${Date.now()}-${Math.random()}`;
+  const first = withProviderRateLimit(host, 0, async () => {
+    throw new Error("upstream failure");
+  });
+  const second = withProviderRateLimit(host, 0, async () => "recovered");
+
+  await assert.rejects(first, /upstream failure/);
+  assert.equal(await second, "recovered");
+});
+
+test("provider limiter rejects invalid intervals", async () => {
+  await assert.rejects(
+    withProviderRateLimit("invalid-interval-test", -1, async () => true),
+    /non-negative interval/
+  );
+});
