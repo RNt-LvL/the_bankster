@@ -111,11 +111,20 @@ export default function Home() {
   const [acceptBusy, setAcceptBusy] = useState(false);
   const [workspaceReloadKey, setWorkspaceReloadKey] = useState(0);
   const workspaceEpochRef = useRef(0);
+  const workspaceTelegramUserRef = useRef<number | null>(null);
   const revokedWorkspaceUserRef = useRef<number | null>(null);
 
 
   useEffect(() => {
     const controller = new AbortController();
+    const previousTelegramUserId = workspaceTelegramUserRef.current;
+    const accountChanged = previousTelegramUserId !== telegramUserId;
+    workspaceTelegramUserRef.current = telegramUserId;
+    const requestedOrganizationId = accountChanged ? null : selectedOrganizationId;
+    if (accountChanged) {
+      revokedWorkspaceUserRef.current = null;
+      setSelectedOrganizationId(null);
+    }
     const workspaceEpoch = ++workspaceEpochRef.current;
     async function loadBusinessWorkspace() {
       setStorageReady(false);
@@ -157,11 +166,11 @@ export default function Home() {
         return;
       }
       try {
-        const workspaceUrl = selectedOrganizationId
-          ? `/api/b2b/workspace?organizationId=${encodeURIComponent(selectedOrganizationId)}`
+        const workspaceUrl = requestedOrganizationId
+          ? `/api/b2b/workspace?organizationId=${encodeURIComponent(requestedOrganizationId)}`
           : "/api/b2b/workspace";
         const workspaceResponse = await fetch(workspaceUrl, {
-          method: selectedOrganizationId ? "GET" : "POST",
+          method: requestedOrganizationId ? "GET" : "POST",
           credentials: "same-origin",
           cache: "no-store",
           signal: controller.signal
@@ -179,7 +188,7 @@ export default function Home() {
         }
         const availableOrganizations = organizationsPayload.data as UserOrganization[];
         setOrganizations(availableOrganizations);
-        if (selectedOrganizationId && !availableOrganizations.some((item) => item.organizationId === selectedOrganizationId)) {
+        if (requestedOrganizationId && !availableOrganizations.some((item) => item.organizationId === requestedOrganizationId)) {
           if (availableOrganizations.length > 0) {
             setSelectedOrganizationId(availableOrganizations[0].organizationId);
           } else {
@@ -196,7 +205,7 @@ export default function Home() {
               : "Не удалось открыть рабочее пространство. Проверьте подключение базы данных.");
         }
         setOrganizationId(workspaceData.organizationId);
-        if (!selectedOrganizationId) setSelectedOrganizationId(workspaceData.organizationId);
+        if (!requestedOrganizationId) setSelectedOrganizationId(workspaceData.organizationId);
         const encodedOrganizationId = encodeURIComponent(workspaceData.organizationId);
         const [customersResponse, invoicesResponse] = await Promise.all([
           fetch(`/api/b2b/customers?organizationId=${encodedOrganizationId}`, {
