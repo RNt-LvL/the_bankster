@@ -105,6 +105,20 @@ export default function Home() {
     async function loadBusinessWorkspace() {
       setStorageReady(false);
       setStorageWarning("");
+      setOrganizationId(null);
+      setDemoCustomers([]);
+      setDemoInvoices([]);
+      setAuditEvents([]);
+      setAuditError("");
+      setAuditLoading(false);
+      setOrganizationMembers([]);
+      setMemberRoleDrafts({});
+      setMembersError("");
+      setMembersLoading(false);
+      setMemberMessage("");
+      setInvitationToken("");
+      setInvitationMessage("");
+      setAcceptToken("");
       if (!telegramUserId) {
         setOrganizationId(null);
         setDemoCustomers([]);
