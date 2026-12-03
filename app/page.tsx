@@ -14,6 +14,7 @@ declare global {
   }
 }
 import { buildCsv } from "../lib/csv.ts";
+import { isTonAddress, parseTonAmountToNano } from "../lib/ton-transfer.ts";
 import BrandMark from "../components/BrandMark";
 
 type Mode = "personal" | "business";
@@ -55,6 +56,12 @@ export default function Home() {
   useEffect(() => { document.documentElement.lang = language; }, [language]);
   const [active, setActive] = useState("Accounts");
   const [copied, setCopied] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [receiveOpen, setReceiveOpen] = useState(false);
+  const [transferAddress, setTransferAddress] = useState("");
+  const [transferAmount, setTransferAmount] = useState("");
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [transferMessage, setTransferMessage] = useState("");
   const [tonAccount, setTonAccount] = useState<TonAccount | null>(null);
   const [tonError, setTonError] = useState("");
   const [tonLoading, setTonLoading] = useState(false);
@@ -313,6 +320,48 @@ export default function Home() {
     }
   }
 
+  async function sendTon(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setTransferMessage("");
+    if (!address || !wallet) {
+      setTransferMessage(t("Connect a wallet before sending TON."));
+      return;
+    }
+    const recipient = transferAddress.trim();
+    const amountNano = parseTonAmountToNano(transferAmount);
+    if (!isTonAddress(recipient)) {
+      setTransferMessage(t("Enter a valid TON address."));
+      return;
+    }
+    if (amountNano === null) {
+      setTransferMessage(t("Enter an amount greater than zero with up to 9 decimal places."));
+      return;
+    }
+    const balanceNano = BigInt(tonAccount?.balanceNano ?? "0");
+    const feeReserveNano = 100_000_000n;
+    if (amountNano + feeReserveNano > balanceNano) {
+      setTransferMessage(t("Insufficient TON balance. Keep at least 0.1 TON for network fees."));
+      return;
+    }
+    if (!window.confirm(t("Review the recipient and amount in your wallet before approving. The transfer cannot be reversed."))) return;
+    setTransferBusy(true);
+    try {
+      await tonConnectUI.sendTransaction({
+        validUntil: Math.floor(Date.now() / 1000) + 300,
+        messages: [{ address: recipient, amount: amountNano.toString() }]
+      });
+      setTransferMessage(t("Wallet accepted the request. Check transaction history for on-chain confirmation."));
+      setTransferAddress("");
+      setTransferAmount("");
+      window.setTimeout(() => setRefreshKey((key) => key + 1), 5000);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      setTransferMessage(message.toLowerCase().includes("reject") ? t("Transaction was cancelled in the wallet.") : t("The wallet did not complete the transfer request. Check the wallet and try again."));
+    } finally {
+      setTransferBusy(false);
+    }
+  }
+
   const nav = mode === "personal"
     ? ["Home", "Analytics", "Accounts", "Cards", "Activity", "Settings"]
     : ["Overview", "Analytics", "Accounts", "Invoices", "Customers", "Team", "Settings"];
@@ -369,12 +418,29 @@ export default function Home() {
         <section className="total-card">
           <div><p className="overline">{t(mode === "personal" ? "TOTAL WALLET ASSETS" : "CONNECTED WALLET BALANCE · DEMO")}</p><div className="total-value">{tonBalance ?? "—"} <small>TON</small></div>{totalValueUsd !== null && <p className="usd-estimate">≈ {formatUsd(totalValueUsd)} {t("estimated portfolio value")}</p>}<p className="muted">{mode === "business" ? t("Demo only — this is the connected wallet, not a company treasury.") : tonLoading ? t("Loading verified on-chain balance…") : tonError || (address ? t("Read-only data from TON mainnet.") : t("Connect a wallet to load your on-chain balance."))}</p></div>
           <div className="quick-actions">
-            <button disabled title={t("Not available in demo")}>↗ <span>{t("Withdraw")}</span></button>
-            <button disabled title={t("Not available in demo")}>＋ <span>{t("Top up")}</span></button>
-            <button disabled title={t("Not available in demo")}>⇄ <span>{t("Transfer")}</span></button>
+            <button type="button" disabled title={t("Fiat withdrawals are not integrated")}>↗ <span>{t("Withdraw")}</span></button>
+            <button type="button" disabled={!address} onClick={() => { setReceiveOpen((value) => !value); setTransferOpen(false); }} title={t("Show your TON receive address")}>＋ <span>{t("Receive")}</span></button>
+            <button type="button" disabled={!address || mode === "business"} onClick={() => { setTransferOpen((value) => !value); setReceiveOpen(false); setTransferMessage(""); }} title={t("Send TON from your connected wallet")}>⇄ <span>{t("Send TON")}</span></button>
             {mode === "business" && <button className="primary-action" disabled title={t("Invoice creation is not connected")}>＋ <span>{t("Create invoice")}</span></button>}
           </div>
         </section>
+        {receiveOpen && address && <section className="data-card wallet-action-panel">
+          <div className="card-heading"><div><span className="card-icon">＋</span><h2>{t("Receive TON")}</h2></div><button type="button" className="export-button" onClick={() => setReceiveOpen(false)}>{t("Close")}</button></div>
+          <p>{t("Share this public TON address to receive TON on TON mainnet. Only send assets supported by this wallet.")}</p>
+          <code className="wallet-address-value">{address}</code>
+          <button type="button" className="export-button" onClick={copyAddress}>{copied ? t("Address copied") : t("Copy wallet address")}</button>
+          <p className="demo-disclaimer">{t("Always verify the network and address in the sending wallet. This app never needs your recovery phrase.")}</p>
+        </section>}
+        {transferOpen && address && mode === "personal" && <section className="data-card wallet-action-panel">
+          <div className="card-heading"><div><span className="card-icon">⇄</span><h2>{t("Send TON")}</h2></div><button type="button" className="export-button" onClick={() => setTransferOpen(false)}>{t("Close")}</button></div>
+          <form className="demo-form transfer-form" onSubmit={sendTon}>
+            <label>{t("Recipient TON address")}<input autoComplete="off" spellCheck={false} inputMode="text" value={transferAddress} onChange={(event) => setTransferAddress(event.target.value)} placeholder="UQ… / EQ… / 0:…" maxLength={128} required /></label>
+            <label>{t("Amount (TON)")}<input type="number" inputMode="decimal" min="0.000000001" step="0.000000001" max={tonBalance ?? undefined} value={transferAmount} onChange={(event) => setTransferAmount(event.target.value)} placeholder="0.5" required /></label>
+            <button type="submit" disabled={transferBusy || tonLoading || !tonAccount}>{transferBusy ? t("Waiting for wallet…") : t("Review in wallet")}</button>
+          </form>
+          <p className="demo-disclaimer">{t("A 0.1 TON fee reserve is kept in your wallet. The connected wallet will show the final transaction for your approval. Sending is irreversible.")}</p>
+          {transferMessage && <p className="demo-disclaimer" role="status">{transferMessage}</p>}
+        </section>}
 
         {mode === "business" && active === "Overview" && <section className="business-overview">
           <div className="business-overview-heading"><div><p className="overline">{t("BUSINESS WORKSPACE")}</p><h2>{t("Company operations")}</h2></div><div className="demo-heading-actions"><span className="setup-status">{t("LOCAL DEMO")}</span><button type="button" className="export-button" onClick={exportWorkspaceBackup}>{t("Backup ↓")}</button><button type="button" className="export-button" onClick={() => backupInputRef.current?.click()}>{t("Restore ↑")}</button><input ref={backupInputRef} type="file" accept="application/json,.json" onChange={importWorkspaceBackup} hidden /></div></div>
