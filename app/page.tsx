@@ -161,7 +161,6 @@ export default function Home() {
           signal: controller.signal
         });
         const workspaceData = await workspaceResponse.json();
-        if (!workspaceResponse.ok) throw new Error("Could not load B2B workspace.");
         const organizationsResponse = await fetch("/api/b2b/organizations", {
           credentials: "same-origin",
           cache: "no-store",
