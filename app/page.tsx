@@ -423,12 +423,12 @@ export default function Home() {
           <div><p className="overline">{t(mode === "personal" ? "TOTAL WALLET ASSETS" : "CONNECTED WALLET BALANCE · DEMO")}</p><div className="total-value">{tonBalance ?? "—"} <small>TON</small></div>{totalValueUsd !== null && <p className="usd-estimate">≈ {formatUsd(totalValueUsd)} {t("estimated portfolio value")}</p>}<p className="muted">{mode === "business" ? t("Demo only — this is the connected wallet, not a company treasury.") : tonLoading ? t("Loading verified on-chain balance…") : tonError || (address ? t("Read-only data from TON mainnet.") : t("Connect a wallet to load your on-chain balance."))}</p></div>
           <div className="quick-actions">
             <button type="button" disabled title={t("Fiat withdrawals are not integrated")}>↗ <span>{t("Withdraw")}</span></button>
-            <button type="button" disabled={!address} onClick={() => { setReceiveOpen((value) => !value); setTransferOpen(false); }} title={t("Show your TON receive address")}>＋ <span>{t("Receive")}</span></button>
+            <button type="button" disabled={!address || mode === "business"} onClick={() => { setReceiveOpen((value) => !value); setTransferOpen(false); }} title={t("Show your TON receive address")}>＋ <span>{t("Receive")}</span></button>
             <button type="button" disabled={!address || mode === "business"} onClick={() => { setTransferOpen((value) => !value); setReceiveOpen(false); setTransferMessage(""); }} title={t("Send TON from your connected wallet")}>⇄ <span>{t("Send TON")}</span></button>
             {mode === "business" && <button className="primary-action" disabled title={t("Invoice creation is not connected")}>＋ <span>{t("Create invoice")}</span></button>}
           </div>
         </section>
-        {receiveOpen && address && <section className="data-card wallet-action-panel">
+        {receiveOpen && address && mode === "personal" && <section className="data-card wallet-action-panel">
           <div className="card-heading"><div><span className="card-icon">＋</span><h2>{t("Receive TON")}</h2></div><button type="button" className="export-button" onClick={() => setReceiveOpen(false)}>{t("Close")}</button></div>
           <p>{t("Share this public TON address to receive TON on TON mainnet. Only send assets supported by this wallet.")}</p>
           <code className="wallet-address-value">{address}</code>
