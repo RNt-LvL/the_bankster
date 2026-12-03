@@ -122,10 +122,6 @@ async function fetchJson(provider: string, url: string, init: RequestInit, timeo
       return null;
     }
   });
-}or: error instanceof Error ? error.name : "unknown"
-    });
-    return null;
-  }
 }
 
 export async function GET(request: NextRequest) {
