@@ -43,6 +43,6 @@ test("B2B POST enforces same-origin, JSON and payload limit", async () => {
 test("B2B POST persists through the scoped service only after role authorization", async () => {
   const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret });
   const response = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a", { method: "POST", headers: { cookie: await authCookie(), origin: "https://bankster.test", "content-type": "application/json" }, body: JSON.stringify({ name: "Acme", email: "a@b.co" }) }));
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 201);
   assert.equal((await response.json() as { data: { id: string } }).data.id, "org_a_new");
 });
