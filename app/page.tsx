@@ -111,6 +111,7 @@ export default function Home() {
   const [acceptBusy, setAcceptBusy] = useState(false);
   const [workspaceReloadKey, setWorkspaceReloadKey] = useState(0);
   const workspaceEpochRef = useRef(0);
+  const revokedWorkspaceUserRef = useRef<number | null>(null);
 
 
   useEffect(() => {
@@ -143,11 +144,16 @@ export default function Home() {
       setInvitationToken("");
       setAcceptToken("");
       if (!telegramUserId) {
+        revokedWorkspaceUserRef.current = null;
         setOrganizationId(null);
         setOrganizations([]);
         setDemoCustomers([]);
         setDemoInvoices([]);
         setStorageWarning(telegramAuthWarning || "Для доступа к общей базе откройте приложение через кнопку меню в Telegram.");
+        return;
+      }
+      if (revokedWorkspaceUserRef.current === telegramUserId) {
+        setStorageWarning("Доступ к предыдущей организации отозван. Примите новое приглашение, чтобы продолжить.");
         return;
       }
       try {
@@ -174,7 +180,12 @@ export default function Home() {
         const availableOrganizations = organizationsPayload.data as UserOrganization[];
         setOrganizations(availableOrganizations);
         if (selectedOrganizationId && !availableOrganizations.some((item) => item.organizationId === selectedOrganizationId)) {
-          setSelectedOrganizationId(null);
+          if (availableOrganizations.length > 0) {
+            setSelectedOrganizationId(availableOrganizations[0].organizationId);
+          } else {
+            revokedWorkspaceUserRef.current = telegramUserId;
+            setStorageWarning("Доступ к предыдущей организации отозван. Примите новое приглашение, чтобы продолжить.");
+          }
           return;
         }
         if (!workspaceResponse.ok || typeof workspaceData.organizationId !== "string") {
@@ -348,6 +359,7 @@ export default function Home() {
       if (!response.ok || !payload.data?.organizationId) throw new Error("INVITATION_ACCEPT_FAILED");
       setAcceptToken("");
       setInvitationMessage(t("Invitation accepted. Loading the joined organization…"));
+      revokedWorkspaceUserRef.current = null;
       setSelectedOrganizationId(null);
       setWorkspaceReloadKey((key) => key + 1);
     } catch {
