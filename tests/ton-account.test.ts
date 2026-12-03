@@ -69,3 +69,32 @@ test("TonAPI transactions parser maps incoming and outgoing messages", () => {
   assert.equal(parseTonApiTransactionsResponse({ transactions: "invalid" }), null);
   assert.equal(parseTonApiTransactionsResponse(null), null);
 });
+
+
+test("transaction parsers reject malformed nano amounts instead of displaying them as zero", async () => {
+  const { parseTonTransactionsResponse } = await import("../lib/ton-account.ts");
+  assert.equal(parseTonTransactionsResponse({
+    ok: true,
+    result: [{ in_msg: { value: "not-a-number" }, out_msgs: [] }]
+  }), null);
+  assert.equal(parseTonTransactionsResponse({
+    ok: true,
+    result: [{ in_msg: { value: "100" }, out_msgs: [{ value: -1 }] }]
+  }), null);
+  assert.equal(parseTonApiTransactionsResponse({
+    transactions: [{ in_msg: { value: 1.5 }, out_msgs: [] }]
+  }), null);
+  assert.equal(parseTonApiTransactionsResponse({
+    transactions: [{ in_msg: { value: "9007199254740992" }, out_msgs: [] }]
+  }), null);
+  assert.deepEqual(parseTonApiTransactionsResponse({
+    transactions: [{ in_msg: {}, out_msgs: [] }]
+  }), [{
+    hash: null,
+    logicalTime: null,
+    timestamp: null,
+    incomingNano: "0",
+    incomingFrom: null,
+    outgoing: []
+  }]);
+});
