@@ -37,10 +37,13 @@ CREATE TABLE IF NOT EXISTS business_customers (
   organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 200),
   email TEXT NOT NULL CHECK (length(trim(email)) BETWEEN 3 AND 320),
-  created_by_user_id TEXT NOT NULL REFERENCES app_users(id) ON DELETE RESTRICT,
+  created_by_user_id TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  PRIMARY KEY (id, organization_id)
+  PRIMARY KEY (id, organization_id),
+  CONSTRAINT business_customers_creator_membership_fk
+    FOREIGN KEY (organization_id, created_by_user_id)
+    REFERENCES organization_memberships (organization_id, user_id) ON DELETE RESTRICT
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS business_customers_org_email_unique
@@ -52,7 +55,7 @@ CREATE TABLE IF NOT EXISTS business_invoices (
   id TEXT NOT NULL,
   organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   customer_id TEXT NOT NULL,
-  amount NUMERIC(20, 2) NOT NULL CHECK (amount > 0 AND amount <= 1000000000000),
+  amount NUMERIC(30, 9) NOT NULL CHECK (amount > 0 AND amount <= 1000000000000),
   currency TEXT NOT NULL CHECK (currency IN ('USDT', 'TON')),
   status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'void')),
   description TEXT CHECK (description IS NULL OR length(description) <= 2000),
@@ -62,7 +65,10 @@ CREATE TABLE IF NOT EXISTS business_invoices (
   PRIMARY KEY (id, organization_id),
   CONSTRAINT business_invoices_customer_same_org_fk
     FOREIGN KEY (customer_id, organization_id)
-    REFERENCES business_customers (id, organization_id) ON DELETE RESTRICT
+    REFERENCES business_customers (id, organization_id) ON DELETE RESTRICT,
+  CONSTRAINT business_invoices_creator_membership_fk
+    FOREIGN KEY (organization_id, created_by_user_id)
+    REFERENCES organization_memberships (organization_id, user_id) ON DELETE RESTRICT
 );
 
 CREATE INDEX IF NOT EXISTS business_invoices_org_created_idx
@@ -73,12 +79,15 @@ CREATE INDEX IF NOT EXISTS business_invoices_org_customer_idx
 CREATE TABLE IF NOT EXISTS organization_audit_events (
   id TEXT PRIMARY KEY,
   organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-  actor_user_id TEXT REFERENCES app_users(id) ON DELETE SET NULL,
+  actor_user_id TEXT,
   event_type TEXT NOT NULL CHECK (length(event_type) BETWEEN 1 AND 100),
   subject_type TEXT NOT NULL CHECK (length(subject_type) BETWEEN 1 AND 60),
   subject_id TEXT,
   metadata JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(metadata) = 'object'),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT organization_audit_actor_membership_fk
+    FOREIGN KEY (organization_id, actor_user_id)
+    REFERENCES organization_memberships (organization_id, user_id) ON DELETE RESTRICT
 );
 
 CREATE INDEX IF NOT EXISTS organization_audit_events_org_created_idx
