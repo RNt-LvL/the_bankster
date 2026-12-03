@@ -1,5 +1,25 @@
 type ProviderQueue = { nextAt: number; pending: number; tail: Promise<void> };
 
+function waitForProviderSlot(waitMs: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new Error("Provider request aborted."));
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, waitMs);
+    const onAbort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      reject(signal?.reason ?? new Error("Provider request aborted."));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 const providerQueues = new Map<string, ProviderQueue>();
 const MAX_PENDING_PROVIDER_REQUESTS = 64;
 
@@ -43,7 +63,7 @@ export async function withProviderRateLimit<T>(
     try {
       if (signal?.aborted) throw signal.reason ?? new Error("Provider request aborted.");
       const waitMs = Math.max(0, activeQueue.nextAt - Date.now());
-      if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+      if (waitMs > 0) await waitForProviderSlot(waitMs, signal);
       if (signal?.aborted) throw signal.reason ?? new Error("Provider request aborted.");
       activeQueue.nextAt = Date.now() + minimumIntervalMs;
       return await request();
