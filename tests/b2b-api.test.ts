@@ -76,3 +76,29 @@ test("B2B POST contains request stream failures as a client error", async () => 
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: "invalid_request_body" });
 });
+
+
+test("member role PATCH requires a verified session and same-origin request", async () => {
+  const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret });
+  const denied = await handlers.members(new Request("https://bankster.test/api/b2b/members?organizationId=org_a", {
+    method: "PATCH",
+    headers: { origin: "https://bankster.test", "content-type": "application/json" },
+    body: JSON.stringify({ userId: "member_2", role: "accountant" })
+  }));
+  assert.equal(denied.status, 401);
+
+  const crossOrigin = await handlers.members(new Request("https://bankster.test/api/b2b/members?organizationId=org_a", {
+    method: "PATCH",
+    headers: { cookie: await authCookie(), origin: "https://evil.test", "content-type": "application/json" },
+    body: JSON.stringify({ userId: "member_2", role: "accountant" })
+  }));
+  assert.equal(crossOrigin.status, 403);
+
+  const allowed = await handlers.members(new Request("https://bankster.test/api/b2b/members?organizationId=org_a", {
+    method: "PATCH",
+    headers: { cookie: await authCookie(), origin: "https://bankster.test", "content-type": "application/json" },
+    body: JSON.stringify({ userId: "member_2", role: "accountant" })
+  }));
+  assert.equal(allowed.status, 200);
+  assert.equal((await allowed.json() as { data: { role: string } }).data.role, "accountant");
+});
