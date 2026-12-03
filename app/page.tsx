@@ -845,17 +845,19 @@ export default function Home() {
         </section>}
         {mode === "business" && active === "Team" && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">♧</span><h2>{t("Members and access roles")}</h2></div><span className="count">{organizationMembers.length}</span></div>
-          <div className="demo-form">
-            <label>{t("Invite with role")}
-              <select value={invitationRole} onChange={(event) => setInvitationRole(event.target.value as "admin" | "accountant" | "viewer")}>
-                {organizationMembers.find((member) => member.userId === `tg_${telegramUserId}`)?.role === "owner" && <option value="admin">{t("Administrator")}</option>}
-                <option value="accountant">{t("Accountant")}</option><option value="viewer">{t("Viewer")}</option>
-              </select>
-            </label>
-            <button type="button" disabled={!storageReady || invitationBusy} onClick={() => void createTeamInvitation()}>{t(invitationBusy ? "Creating invitation…" : "Create invitation")}</button>
-          </div>
-          {invitationToken && <div className="demo-record"><span><b>{t("One-time invitation code")}</b><small>{invitationToken}</small></span><button type="button" className="export-button" onClick={() => void navigator.clipboard.writeText(invitationToken)}>{t("Copy code")}</button></div>}
-          <p className="demo-disclaimer">{t("Share this one-time code with the teammate. They must open the Mini App in their own Telegram account and accept it below. The code expires after 7 days.")}</p>
+          {organizations.some((organization) => organization.organizationId === organizationId && (organization.role === "owner" || organization.role === "admin")) && <>
+            <div className="demo-form">
+              <label>{t("Invite with role")}
+                <select value={invitationRole} onChange={(event) => setInvitationRole(event.target.value as "admin" | "accountant" | "viewer")}>
+                  {organizations.find((organization) => organization.organizationId === organizationId)?.role === "owner" && <option value="admin">{t("Administrator")}</option>}
+                  <option value="accountant">{t("Accountant")}</option><option value="viewer">{t("Viewer")}</option>
+                </select>
+              </label>
+              <button type="button" disabled={!storageReady || invitationBusy} onClick={() => void createTeamInvitation()}>{t(invitationBusy ? "Creating invitation…" : "Create invitation")}</button>
+            </div>
+            {invitationToken && <div className="demo-record"><span><b>{t("One-time invitation code")}</b><small>{invitationToken}</small></span><button type="button" className="export-button" onClick={() => void navigator.clipboard.writeText(invitationToken)}>{t("Copy code")}</button></div>}
+            <p className="demo-disclaimer">{t("Share this one-time code with the teammate. They must open the Mini App in their own Telegram account and accept it below. The code expires in 7 days.")}</p>
+          </>}
           <div className="demo-form">
             <label>{t("Accept an invitation")}<input value={acceptToken} onChange={(event) => setAcceptToken(event.target.value)} placeholder={t("Paste invitation code")} maxLength={64} /></label>
             <button type="button" disabled={!acceptToken.trim() || acceptBusy} onClick={() => void acceptTeamInvitation()}>{t(acceptBusy ? "Joining…" : "Accept invitation")}</button>
