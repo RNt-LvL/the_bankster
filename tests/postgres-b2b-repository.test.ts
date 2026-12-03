@@ -210,3 +210,23 @@ test("voiding a draft invoice locks it and writes an audit event atomically", as
   assert.ok(audit?.inTransaction);
   assert.deepEqual(audit?.values.slice(1), ["org_a", "u1", "i1"]);
 });
+
+
+test("voiding an already-void invoice is a no-op and does not add another audit event", async () => {
+  const calls: string[] = [];
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
+      calls.push(text);
+      if (text.includes("SELECT status FROM business_invoices")) return { rows: [{ status: "void" } as unknown as Row] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const result = await repo.voidInvoice("org_a", "u1", "i1");
+  assert.equal(result, null);
+  assert.equal(calls.filter((text) => text.includes("UPDATE business_invoices")).length, 0);
+  assert.equal(calls.filter((text) => text.includes("INSERT INTO organization_audit_events")).length, 0);
+});
