@@ -89,6 +89,9 @@ test("creates a default Telegram organization and owner membership atomically", 
       if (text.includes("INSERT INTO app_users")) return { rows: [{ id: "tg_42" } as unknown as Row] };
       if (text.includes("SELECT owner_user_id")) return { rows: [{ owner_user_id: "tg_42" } as unknown as Row] };
       if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
+      if (text.includes("SELECT organization_id FROM organization_memberships")) {
+        return { rows: [{ organization_id: "org_tg_42" } as unknown as Row] };
+      }
       return { rows: [] as Row[] };
     },
     async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
@@ -100,10 +103,13 @@ test("creates a default Telegram organization and owner membership atomically", 
     userId: "tg_42",
     organizationId: "org_tg_42"
   });
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 6);
   assert.deepEqual(calls[0].values, ["tg_42", "telegram:42"]);
   assert.ok(calls.some((call) => call.text.includes("INSERT INTO organizations")));
   assert.ok(calls.some((call) => call.text.includes("INSERT INTO organization_memberships")));
+  const activeMembership = calls.find((call) => call.text.includes("SELECT organization_id FROM organization_memberships"));
+  assert.deepEqual(activeMembership?.values, ["tg_42"]);
+  assert.match(activeMembership?.text ?? "", /ORDER BY joined_at DESC NULLS LAST, created_at DESC/);
 });
 
 test("rejects invalid Telegram IDs before attempting database work", async () => {
