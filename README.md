@@ -21,12 +21,18 @@ Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides re
 - Sending assets other than TON (including USDT jetton transfers).
 - Payment processing, fiat rails, card payments, or exchange functionality.
 - B2B invoices, customer records, company accounts, or payment-volume backend.
-- Persistent application database, authenticated business backend, and admin panel.
+- Persistent application database, authenticated business backend, and admin panel. The first tenant-scoped PostgreSQL schema is in `db/migrations/0001_b2b_foundation.sql`; it is not yet provisioned or connected.
 - KYC/AML workflows, compliance review, production monitoring, and independent security audit.
 
 TON receive and wallet-approved TON sends are implemented, but they have not yet completed end-to-end testing with multiple real wallets. The wallet performs final validation and requires the user to approve every transfer; blockchain fees apply and confirmed transfers are irreversible. B2B demo metrics are not live financial data. External API prices and indexed account data may be delayed, rate-limited, or unavailable. The account route uses public TonAPI by default and can use TON Center when `TONCENTER_API_KEY` is configured. TON price lookup tries Coinbase, then CoinGecko and Kraken; USDT price lookup tries CoinGecko, then Coinbase and Kraken. Only TON and the recognized TON USDT jetton are currently supported by the account endpoint.
 
 **Never enter or share a seed phrase or private key with this application or anyone assisting with it.**
+
+## B2B data foundation
+
+The initial PostgreSQL migration defines users linked to an external auth subject, organizations, organization memberships (owner/admin/accountant/viewer), tenant-scoped customers and draft invoices, and an organization audit log. Composite keys prevent an invoice from referencing a customer in another organization. Customer email uniqueness is scoped to each organization.
+
+This is a schema foundation only. It does not create accounts, authenticate users, send invitations, enforce runtime authorization, or connect a database. The application must verify the signed-in identity and organization membership on the server for every read and write before real business data is stored. The database must not be exposed directly to the browser. Invoice records remain drafts; no payment or settlement state is implemented.
 
 ## Zero-budget operating model
 
