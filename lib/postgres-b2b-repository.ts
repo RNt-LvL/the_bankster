@@ -5,6 +5,7 @@ import type {
   NewBusinessCustomer,
   NewBusinessInvoice,
   OrganizationAuditEvent,
+  OrganizationMember,
   OrganizationDataRepository
 } from "./b2b-data.ts";
 
@@ -103,6 +104,23 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         [organizationId, userId]
       );
       return result.rows[0]?.role ?? null;
+    },
+
+    async listMembers(organizationId) {
+      const result = await sql.query<{
+        user_id: string; display_name: string | null; email: string | null;
+        role: "owner" | "admin" | "accountant" | "viewer"; joined_at: Date | string | null;
+      }>(
+        "SELECT m.user_id, u.display_name, u.email, m.role, m.joined_at FROM organization_memberships m INNER JOIN app_users u ON u.id = m.user_id WHERE m.organization_id = $1 ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'accountant' THEN 2 ELSE 3 END, m.joined_at ASC NULLS LAST LIMIT 200",
+        [organizationId]
+      );
+      return result.rows.map((row): OrganizationMember => ({
+        userId: row.user_id,
+        displayName: row.display_name,
+        email: row.email,
+        role: row.role,
+        joinedAt: row.joined_at === null ? null : new Date(row.joined_at).toISOString()
+      }));
     },
 
     async listAuditEvents(organizationId, limit = 100) {
