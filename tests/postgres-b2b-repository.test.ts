@@ -116,3 +116,36 @@ test("rejects invalid Telegram IDs before attempting database work", async () =>
   const repo = createPostgresB2BRepository(sql);
   await assert.rejects(repo.ensureTelegramWorkspace(0), /INVALID_TELEGRAM_USER_ID/);
 });
+
+
+test("audit log and team member queries are scoped to one organization", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      if (text.includes("FROM organization_audit_events")) {
+        return { rows: [{
+          id: "evt1", actor_user_id: "u1", event_type: "customer.created",
+          subject_type: "customer", subject_id: "c1", created_at: "2026-01-02T03:04:05Z"
+        } as unknown as Row] };
+      }
+      if (text.includes("FROM organization_memberships m")) {
+        return { rows: [{
+          user_id: "u1", display_name: "Test User", email: null,
+          role: "owner", joined_at: "2026-01-01T00:00:00Z"
+        } as unknown as Row] };
+      }
+      return { rows: [] as Row[] };
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const events = await repo.listAuditEvents("org_a", 100);
+  const members = await repo.listMembers("org_a");
+  assert.equal(events[0].eventType, "customer.created");
+  assert.equal(events[0].actorUserId, "u1");
+  assert.equal(members[0].role, "owner");
+  assert.equal(members[0].userId, "u1");
+  assert.deepEqual(calls[0].values, ["org_a", 100]);
+  assert.deepEqual(calls[1].values, ["org_a"]);
+  assert.ok(calls.every((call) => call.text.includes("organization_id = $1")));
+});
