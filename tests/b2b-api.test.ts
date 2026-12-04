@@ -9,6 +9,9 @@ function repository(): OrganizationDataRepository {
   return {
     async findAppUserIdByAuthSubject(subject) { return subject === "telegram:77" ? "user_77" : null; },
     async findMembershipRole(org, user) { return org === "org_a" && user === "user_77" ? "owner" : null; },
+    async listAuditEvents() { return []; },
+    async listMembers() { return [{ userId: "user_77", displayName: null, email: null, role: "owner", joinedAt: null }]; },
+    async updateMemberRole(_org, targetUserId, _actorUserId, _actorRole, role) { return { userId: targetUserId, displayName: null, email: null, role, joinedAt: null }; },
     async listCustomers(org) { return [{ id: org + "_c", name: "Acme", email: "a@b.co", createdAt: "2026-01-01T00:00:00.000Z" }]; },
     async createCustomer(org, user, input) { return { id: org + "_new", ...input, createdAt: "2026-01-01T00:00:00.000Z" }; },
     async listInvoices(org) { return [{ id: org + "_i", customerId: "c1", amount: "1.25", currency: "USDT", status: "draft", description: null, createdAt: "2026-01-01T00:00:00.000Z" }]; },
@@ -16,7 +19,7 @@ function repository(): OrganizationDataRepository {
   };
 }
 async function authCookie() {
-  const token = createTelegramSessionToken({ telegramUserId: 77, issuedAt: Math.floor(Date.now()/1000), expiresAt: Math.floor(Date.now()/1000)+3600 }, secret);
+  const token = createTelegramSessionToken(77, secret);
   return "__Host-bankster_session=" + token;
 }
 
@@ -43,6 +46,59 @@ test("B2B POST enforces same-origin, JSON and payload limit", async () => {
 test("B2B POST persists through the scoped service only after role authorization", async () => {
   const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret });
   const response = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a", { method: "POST", headers: { cookie: await authCookie(), origin: "https://bankster.test", "content-type": "application/json" }, body: JSON.stringify({ name: "Acme", email: "a@b.co" }) }));
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 201);
   assert.equal((await response.json() as { data: { id: string } }).data.id, "org_a_new");
+});
+
+test("B2B handlers return a generic 503 when the repository is unavailable", async () => {
+  const broken = repository();
+  broken.listCustomers = async () => { throw new Error("database credentials must not leak"); };
+  const handlers = createB2BRouteHandlers({ repository: broken, sessionSecret: secret });
+  const response = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a", {
+    headers: { cookie: await authCookie() }
+  }));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "service_unavailable" });
+});
+
+test("B2B POST contains request stream failures as a client error", async () => {
+  const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret });
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) { controller.error(new Error("stream failed")); }
+  });
+  const response = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a", {
+    method: "POST",
+    headers: { cookie: await authCookie(), origin: "https://bankster.test", "content-type": "application/json" },
+    body,
+    // Required by Node's Request implementation for streaming request bodies.
+    duplex: "half"
+  } as RequestInit));
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "invalid_request_body" });
+});
+
+
+test("member role PATCH requires a verified session and same-origin request", async () => {
+  const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret });
+  const denied = await handlers.members(new Request("https://bankster.test/api/b2b/members?organizationId=org_a", {
+    method: "PATCH",
+    headers: { origin: "https://bankster.test", "content-type": "application/json" },
+    body: JSON.stringify({ userId: "member_2", role: "accountant" })
+  }));
+  assert.equal(denied.status, 401);
+
+  const crossOrigin = await handlers.members(new Request("https://bankster.test/api/b2b/members?organizationId=org_a", {
+    method: "PATCH",
+    headers: { cookie: await authCookie(), origin: "https://evil.test", "content-type": "application/json" },
+    body: JSON.stringify({ userId: "member_2", role: "accountant" })
+  }));
+  assert.equal(crossOrigin.status, 403);
+
+  const allowed = await handlers.members(new Request("https://bankster.test/api/b2b/members?organizationId=org_a", {
+    method: "PATCH",
+    headers: { cookie: await authCookie(), origin: "https://bankster.test", "content-type": "application/json" },
+    body: JSON.stringify({ userId: "member_2", role: "accountant" })
+  }));
+  assert.equal(allowed.status, 200);
+  assert.equal((await allowed.json() as { data: { role: string } }).data.role, "accountant");
 });

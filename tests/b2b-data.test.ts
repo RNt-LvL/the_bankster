@@ -1,0 +1,155 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  createOrganizationCustomer,
+  createOrganizationInvoice,
+  updateOrganizationMemberRole,
+  listOrganizationCustomers,
+  listOrganizationInvoices,
+  type BusinessCustomer,
+  type BusinessInvoice,
+  type OrganizationDataRepository
+} from "../lib/b2b-data.ts";
+import type { TelegramSession } from "../lib/telegram-session.ts";
+
+const NOW = Math.floor(Date.now() / 1000);
+const session: TelegramSession = { telegramUserId: 42, issuedAt: NOW - 10, expiresAt: NOW + 3600 };
+
+function fixture(role: "owner" | "admin" | "accountant" | "viewer" | null = "owner") {
+  const calls: string[] = [];
+  const customers: BusinessCustomer[] = [];
+  const invoices: BusinessInvoice[] = [];
+  const repository: OrganizationDataRepository = {
+    async findAppUserIdByAuthSubject(subject) { calls.push("identity:" + subject); return "internal-user"; },
+    async findMembershipRole(org, user) { calls.push("membership:" + org + ":" + user); return role; },
+    async listAuditEvents(org) { calls.push("list-audit:" + org); return []; },
+    async listMembers(org) { calls.push("list-members:" + org); return []; },
+    async updateMemberRole(org, targetUserId, actorUserId, actorRole, nextRole) {
+      calls.push("update-member:" + org + ":" + targetUserId + ":" + actorUserId + ":" + actorRole + ":" + nextRole);
+      return { userId: targetUserId, displayName: null, email: null, role: nextRole, joinedAt: null };
+    },
+    async listCustomers(org) { calls.push("list-customers:" + org); return customers; },
+    async createCustomer(org, user, input) {
+      calls.push("create-customer:" + org + ":" + user);
+      const record = { id: "customer_1", ...input, createdAt: new Date().toISOString() };
+      customers.push(record);
+      return record;
+    },
+    async listInvoices(org) { calls.push("list-invoices:" + org); return invoices; },
+    async createInvoice(org, user, input) {
+      calls.push("create-invoice:" + org + ":" + user);
+      const record = { id: "invoice_1", ...input, status: "draft" as const, description: input.description ?? null, createdAt: new Date().toISOString() };
+      invoices.push(record);
+      return record;
+    }
+  };
+  return { repository, calls, customers, invoices };
+}
+
+test("customer reads require a real membership and pass only the authorized tenant", async () => {
+  const { repository, calls } = fixture("viewer");
+  const result = await listOrganizationCustomers(session, "org_a", repository);
+  assert.deepEqual(result, { ok: true, value: [] });
+  assert.equal(calls.at(-1), "list-customers:org_a");
+  const denied = await listOrganizationCustomers(session, "org_b", {
+    ...repository,
+    async findMembershipRole() { return null; }
+  });
+  assert.deepEqual(denied, { ok: false, status: 404, reason: "organization_not_found" });
+});
+
+test("customer writes allow owner/admin only and use the session-derived user id", async () => {
+  const admin = fixture("admin");
+  const result = await createOrganizationCustomer(session, "org_a", { name: " Acme ", email: "BILLING@ACME.COM" }, admin.repository);
+  assert.equal(result.ok, true);
+  assert.deepEqual(admin.customers[0] && { name: admin.customers[0].name, email: admin.customers[0].email }, {
+    name: "Acme", email: "billing@acme.com"
+  });
+  assert.ok(admin.calls.includes("create-customer:org_a:internal-user"));
+
+  const accountant = fixture("accountant");
+  assert.deepEqual(await createOrganizationCustomer(session, "org_a", { name: "Acme", email: "a@b.co" }, accountant.repository), {
+    ok: false, status: 403, reason: "insufficient_role"
+  });
+});
+
+test("invoice writes are available to accountant/admin/owner but not viewer", async () => {
+  for (const role of ["owner", "admin", "accountant"] as const) {
+    const f = fixture(role);
+    const result = await createOrganizationInvoice(session, "org_a", {
+      customerId: "customer_1", amount: "12.340000001", currency: "USDT", description: "Consulting"
+    }, f.repository);
+    assert.equal(result.ok, true, role);
+    assert.ok(f.calls.includes("create-invoice:org_a:internal-user"));
+  }
+  const viewer = fixture("viewer");
+  assert.deepEqual(await createOrganizationInvoice(session, "org_a", {
+    customerId: "customer_1", amount: "1", currency: "TON"
+  }, viewer.repository), { ok: false, status: 403, reason: "insufficient_role" });
+});
+
+test("invoice reads are tenant-scoped and permitted to every member", async () => {
+  const f = fixture("viewer");
+  const result = await listOrganizationInvoices(session, "org_a", f.repository);
+  assert.deepEqual(result, { ok: true, value: [] });
+  assert.ok(f.calls.includes("list-invoices:org_a"));
+});
+
+test("rejects malformed customers and invoices before any write", async () => {
+  const f = fixture();
+  for (const input of [
+    null, {}, { name: " ", email: "a@b.co" }, { name: "A", email: "invalid" },
+    { name: "A", email: "a@b.co", organizationId: "org_b" }
+  ]) {
+    const result = await createOrganizationCustomer(session, "org_a", input, f.repository);
+    assert.deepEqual(result, { ok: false, status: 400, reason: "invalid_customer" });
+  }
+  for (const input of [
+    null, {}, { customerId: "../other", amount: "1", currency: "USDT" },
+    { customerId: "c1", amount: "1e3", currency: "USDT" },
+    { customerId: "c1", amount: "0", currency: "USDT" },
+    { customerId: "c1", amount: "1000000000001", currency: "USDT" },
+    { customerId: "c1", amount: "1.1234567890", currency: "USDT" },
+    { customerId: "c1", amount: "1", currency: "BTC" },
+    { customerId: "c1", amount: "1", currency: "TON", organizationId: "org_b" }
+  ]) {
+    const result = await createOrganizationInvoice(session, "org_a", input, f.repository);
+    assert.deepEqual(result, { ok: false, status: 400, reason: "invalid_invoice" });
+  }
+  assert.equal(f.calls.filter((call) => call.startsWith("create-")).length, 0);
+});
+
+test("maps missing customer and duplicate email repository conflicts to safe errors", async () => {
+  const missing = fixture();
+  missing.repository.createInvoice = async () => { throw new Error("CUSTOMER_NOT_IN_ORGANIZATION"); };
+  assert.deepEqual(await createOrganizationInvoice(session, "org_a", {
+    customerId: "customer_1", amount: "2", currency: "TON"
+  }, missing.repository), { ok: false, status: 404, reason: "customer_not_found" });
+
+  const conflict = fixture();
+  conflict.repository.createCustomer = async () => { throw new Error("CUSTOMER_EMAIL_CONFLICT"); };
+  assert.deepEqual(await createOrganizationCustomer(session, "org_a", {
+    name: "Acme", email: "a@b.co"
+  }, conflict.repository), { ok: false, status: 400, reason: "customer_email_conflict" });
+});
+
+test("only owner/admin can update another member role; self and owner role changes are rejected", async () => {
+  const owner = fixture("owner");
+  const changed = await updateOrganizationMemberRole(session, "org_a", { userId: "member_2", role: "accountant" }, owner.repository);
+  assert.equal(changed.ok, true);
+  assert.ok(owner.calls.includes("update-member:org_a:member_2:internal-user:owner:accountant"));
+
+  const admin = fixture("admin");
+  assert.equal((await updateOrganizationMemberRole(session, "org_a", { userId: "member_2", role: "viewer" }, admin.repository)).ok, true);
+
+  const viewer = fixture("viewer");
+  assert.deepEqual(await updateOrganizationMemberRole(session, "org_a", { userId: "member_2", role: "viewer" }, viewer.repository), {
+    ok: false, status: 403, reason: "insufficient_role"
+  });
+  assert.deepEqual(await updateOrganizationMemberRole(session, "org_a", { userId: "internal-user", role: "viewer" }, owner.repository), {
+    ok: false, status: 400, reason: "cannot_change_own_role"
+  });
+  assert.deepEqual(await updateOrganizationMemberRole(session, "org_a", { userId: "member_2", role: "owner" }, owner.repository), {
+    ok: false, status: 400, reason: "invalid_member_role"
+  });
+});
