@@ -1,11 +1,16 @@
 import {
   createOrganizationCustomer,
   createOrganizationInvoice,
+  voidOrganizationInvoice,
+  listOrganizationAuditEvents,
+  listOrganizationMembers,
+  updateOrganizationMemberRole,
   listOrganizationCustomers,
   listOrganizationInvoices,
   type OrganizationDataRepository
 } from "./b2b-data.ts";
 import { readTelegramSessionCookie, verifyTelegramSessionToken } from "./telegram-session.ts";
+import { isSameOriginRequest } from "./request-origin.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
 
@@ -19,18 +24,6 @@ function json(body: unknown, status = 200): Response {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store, max-age=0", Pragma: "no-cache", Vary: "Cookie" }
   });
-}
-
-function sameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-  try {
-    if (new URL(origin).origin !== new URL(request.url).origin) return false;
-  } catch {
-    return false;
-  }
-  const fetchSite = request.headers.get("sec-fetch-site");
-  return fetchSite === null || fetchSite === "same-origin" || fetchSite === "none";
 }
 
 async function readJson(request: Request): Promise<unknown | null> {
@@ -73,28 +66,37 @@ function sessionFor(request: Request, secret: string) {
   return token ? verifyTelegramSessionToken(token, secret) : null;
 }
 
-function resultResponse(result: { ok: true; value: unknown } | { ok: false; status: number; reason: string }): Response {
-  return result.ok ? json({ data: result.value }) : json({ error: result.reason }, result.status);
+function resultResponse(result: { ok: true; value: unknown } | { ok: false; status: number; reason: string }, created = false): Response {
+  return result.ok ? json({ data: result.value }, created ? 201 : 200) : json({ error: result.reason }, result.status);
 }
 
 /** Creates same-origin, no-store B2B route handlers. Repository must be constructed server-side. */
 export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptions) {
   if (Buffer.byteLength(sessionSecret, "utf8") < 32) throw new Error("AUTH_SESSION_SECRET_TOO_WEAK");
 
-  async function handle(request: Request, kind: "customers" | "invoices"): Promise<Response> {
-    if (request.method !== "GET" && request.method !== "POST") {
-      return json({ error: "method_not_allowed" }, 405);
-    }
-    if (request.method === "POST" && !sameOrigin(request)) return json({ error: "invalid_origin" }, 403);
+  async function handle(request: Request, kind: "customers" | "invoices" | "audit" | "members"): Promise<Response> {
+    const allowedMethod = kind === "members" || kind === "invoices"
+      ? request.method === "GET" || request.method === "PATCH" || (kind === "invoices" && request.method === "POST")
+      : request.method === "GET" || (kind !== "audit" && request.method === "POST");
+    if (!allowedMethod) return json({ error: "method_not_allowed" }, 405);
+    if (request.method !== "GET" && !isSameOriginRequest(request)) return json({ error: "invalid_origin" }, 403);
 
     const url = new URL(request.url);
     const organizationId = url.searchParams.get("organizationId") ?? "";
     const session = sessionFor(request, sessionSecret);
     if (request.method === "GET") {
-      const result = kind === "customers"
-        ? await listOrganizationCustomers(session, organizationId, repository)
-        : await listOrganizationInvoices(session, organizationId, repository);
-      return resultResponse(result);
+      try {
+        const result = kind === "customers"
+          ? await listOrganizationCustomers(session, organizationId, repository)
+          : kind === "invoices"
+            ? await listOrganizationInvoices(session, organizationId, repository)
+            : kind === "audit"
+              ? await listOrganizationAuditEvents(session, organizationId, repository)
+              : await listOrganizationMembers(session, organizationId, repository);
+        return resultResponse(result);
+      } catch {
+        return json({ error: "service_unavailable" }, 503);
+      }
     }
 
     let body: unknown;
@@ -102,17 +104,27 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
       body = await readJson(request);
     } catch (error) {
       if (error instanceof RangeError && error.message === "BODY_TOO_LARGE") return json({ error: "payload_too_large" }, 413);
-      throw error;
+      return json({ error: "invalid_request_body" }, 400);
     }
     if (body === null) return json({ error: "invalid_json" }, 400);
-    const result = kind === "customers"
-      ? await createOrganizationCustomer(session, organizationId, body, repository)
-      : await createOrganizationInvoice(session, organizationId, body, repository);
-    return resultResponse(result);
+    try {
+      const result = kind === "members"
+        ? await updateOrganizationMemberRole(session, organizationId, body, repository)
+        : kind === "invoices" && request.method === "PATCH"
+          ? await voidOrganizationInvoice(session, organizationId, (body as Record<string, unknown>).invoiceId, repository)
+          : kind === "customers"
+            ? await createOrganizationCustomer(session, organizationId, body, repository)
+            : await createOrganizationInvoice(session, organizationId, body, repository);
+      return resultResponse(result, request.method === "POST" && result.ok);
+    } catch {
+      return json({ error: "service_unavailable" }, 503);
+    }
   }
 
   return {
     customers(request: Request) { return handle(request, "customers"); },
-    invoices(request: Request) { return handle(request, "invoices"); }
+    invoices(request: Request) { return handle(request, "invoices"); },
+    audit(request: Request) { return handle(request, "audit"); },
+    members(request: Request) { return handle(request, "members"); }
   };
 }
