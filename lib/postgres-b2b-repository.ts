@@ -23,6 +23,8 @@ export type PostgresB2BRepository = OrganizationDataRepository & {
   listUserOrganizations(telegramUserId: number): Promise<UserOrganization[]>;
   ensureTelegramWorkspace(telegramUserId: number): Promise<{ userId: string; organizationId: string }>;
   createOrganizationInvitation(organizationId: string, actorUserId: string, actorRole: "owner" | "admin", role: "admin" | "accountant" | "viewer", tokenHash: string, expiresAt: Date): Promise<{ id: string; role: "admin" | "accountant" | "viewer"; expiresAt: string }>;
+  listOrganizationInvitations(organizationId: string): Promise<Array<{ id: string; role: "admin" | "accountant" | "viewer"; createdAt: string; expiresAt: string; status: "active" | "accepted" | "revoked" | "expired" }>>;
+  revokeOrganizationInvitation(organizationId: string, invitationId: string, actorUserId: string, actorRole: "owner" | "admin"): Promise<boolean>;
   acceptOrganizationInvitation(telegramUserId: number, tokenHash: string): Promise<{ organizationId: string; role: "admin" | "accountant" | "viewer" } | null>;
 };
 
@@ -234,6 +236,57 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
           [randomUUID(), organizationId, actorUserId, id, role, new Date(row.expires_at).toISOString()]
         );
         return { id: row.id, role: row.role, expiresAt: new Date(row.expires_at).toISOString() };
+      });
+    },
+
+    async listOrganizationInvitations(organizationId) {
+      const result = await sql.query<{
+        id: string; role: "admin" | "accountant" | "viewer";
+        created_at: Date | string; expires_at: Date | string;
+        accepted_at: Date | string | null; revoked_at: Date | string | null;
+      }>(
+        "SELECT id, role, created_at, expires_at, accepted_at, revoked_at FROM organization_invitations WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 100",
+        [organizationId]
+      );
+      return result.rows.map((row) => ({
+        id: row.id,
+        role: row.role,
+        createdAt: new Date(row.created_at).toISOString(),
+        expiresAt: new Date(row.expires_at).toISOString(),
+        status: row.accepted_at !== null ? "accepted" as const
+          : row.revoked_at !== null ? "revoked" as const
+          : new Date(row.expires_at).getTime() <= Date.now() ? "expired" as const
+          : "active" as const
+      }));
+    },
+
+    async revokeOrganizationInvitation(organizationId, invitationId, actorUserId, actorRole) {
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      return sql.transaction(async (tx) => {
+        const actor = await tx.query<{ role: "owner" | "admin" | "accountant" | "viewer" }>(
+          "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 FOR UPDATE",
+          [organizationId, actorUserId]
+        );
+        if (actor.rows[0]?.role !== actorRole || (actorRole !== "owner" && actorRole !== "admin")) {
+          throw new Error("INVITATION_PERMISSION_CHANGED");
+        }
+        const current = await tx.query<{ accepted_at: Date | string | null; revoked_at: Date | string | null; expires_at: Date | string }>(
+          "SELECT accepted_at, revoked_at, expires_at FROM organization_invitations WHERE organization_id = $1 AND id = $2 FOR UPDATE",
+          [organizationId, invitationId]
+        );
+        const invitation = current.rows[0];
+        if (!invitation || invitation.accepted_at !== null || invitation.revoked_at !== null ||
+            new Date(invitation.expires_at).getTime() <= Date.now()) return false;
+        const updated = await tx.query<{ id: string }>(
+          "UPDATE organization_invitations SET revoked_at = now() WHERE organization_id = $1 AND id = $2 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now() RETURNING id",
+          [organizationId, invitationId]
+        );
+        if (!updated.rows[0]) return false;
+        await tx.query(
+          "INSERT INTO organization_audit_events (id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata) VALUES ($1, $2, $3, 'member.invitation_revoked', 'invitation', $4, '{}'::jsonb)",
+          [randomUUID(), organizationId, actorUserId, invitationId]
+        );
+        return true;
       });
     },
 
