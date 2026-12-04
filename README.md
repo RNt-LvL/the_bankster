@@ -13,7 +13,9 @@ Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides re
 - USD market-price lookup for TON and USDT when the external price provider is available.
 - Wallet data is cleared when the connected address changes or disconnects.
 - B2B customers and draft invoices load from a tenant-scoped PostgreSQL API; Telegram identity is linked to a server-created organization and owner membership.
-- Organization audit log displays the latest 100 customer, invoice, and member-role events without exposing customer PII.
+- Organization audit log displays the latest 100 customer, invoice, member-role, invitation, and invoice-lifecycle events without exposing customer PII.
+- Organization members can list and switch only to organizations where their verified Telegram identity has a server-side membership.
+- Authorized invoice managers can void draft invoices; the status change and audit event are committed atomically. Voiding does not trigger a payment or blockchain action.
 - Team screen lists organization members and roles; owners/admins can change roles of existing non-owner members under server-side permission checks.
 - Dynamic TON Connect manifest served by the application.
 
@@ -23,7 +25,7 @@ Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides re
 - Sending assets other than TON (including USDT jetton transfers).
 - Payment processing, fiat rails, card payments, or exchange functionality.
 - Payment processing, settlement, payment-volume reporting, and company treasury.
-- Team invitations, member removal, organization switching, customer/invoice deletion, ownership transfer, and audit-log filtering/export.
+- Member removal, customer/invoice deletion, ownership transfer, and audit-log filtering/export. Invitation creation and acceptance are implemented, but invitation delivery is manual: the inviter must share the one-time code.
 - For a fresh deployment, authenticated B2B routes require a server-only `DATABASE_URL` and both SQL migrations applied to a persistent database. The current preview has completed this setup.
 - KYC/AML workflows, compliance review, production monitoring, and independent security audit.
 
