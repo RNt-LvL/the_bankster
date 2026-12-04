@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   createOrganizationCustomer,
   createOrganizationInvoice,
+  voidOrganizationInvoice,
   updateOrganizationMemberRole,
   listOrganizationCustomers,
   listOrganizationInvoices,
@@ -40,6 +41,13 @@ function fixture(role: "owner" | "admin" | "accountant" | "viewer" | null = "own
       calls.push("create-invoice:" + org + ":" + user);
       const record = { id: "invoice_1", ...input, status: "draft" as const, description: input.description ?? null, createdAt: new Date().toISOString() };
       invoices.push(record);
+      return record;
+    },
+    async voidInvoice(org, user, invoiceId) {
+      calls.push("void-invoice:" + org + ":" + user + ":" + invoiceId);
+      const record = invoices.find((item) => item.id === invoiceId && item.status === "draft");
+      if (!record) return null;
+      record.status = "void";
       return record;
     }
   };
@@ -86,6 +94,24 @@ test("invoice writes are available to accountant/admin/owner but not viewer", as
   assert.deepEqual(await createOrganizationInvoice(session, "org_a", {
     customerId: "customer_1", amount: "1", currency: "TON"
   }, viewer.repository), { ok: false, status: 403, reason: "insufficient_role" });
+});
+
+test("only invoice managers can void an existing draft", async () => {
+  const owner = fixture("owner");
+  owner.invoices.push({ id: "invoice_1", customerId: "customer_1", amount: "5", currency: "USDT", status: "draft", description: null, createdAt: new Date().toISOString() });
+  const result = await voidOrganizationInvoice(session, "org_a", "invoice_1", owner.repository);
+  assert.equal(result.ok, true);
+  assert.equal(owner.invoices[0].status, "void");
+  assert.ok(owner.calls.includes("void-invoice:org_a:internal-user:invoice_1"));
+
+  const viewer = fixture("viewer");
+  assert.deepEqual(await voidOrganizationInvoice(session, "org_a", "invoice_1", viewer.repository), {
+    ok: false, status: 403, reason: "insufficient_role"
+  });
+
+  assert.deepEqual(await voidOrganizationInvoice(session, "org_a", "../invoice", owner.repository), {
+    ok: false, status: 400, reason: "invalid_invoice_id"
+  });
 });
 
 test("invoice reads are tenant-scoped and permitted to every member", async () => {

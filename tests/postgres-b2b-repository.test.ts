@@ -27,6 +27,7 @@ test("customer and invoice writes are tenant-scoped and audit logged atomically"
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values, inTransaction });
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
       if (text.includes("INSERT INTO business_customers") || text.includes("SELECT id, name, email, created_at FROM business_customers")) {
         return { rows: [{ id: "c1", name: "Acme", email: "a@b.co", created_at: "2026-01-01T00:00:00Z" } as unknown as Row] };
       }
@@ -64,7 +65,8 @@ test("customer and invoice writes are tenant-scoped and audit logged atomically"
 
 test("invoice creation rejects a customer outside the selected organization", async () => {
   const sql: SqlExecutor = {
-    async query<Row extends Record<string, unknown> = Record<string, unknown>>(): Promise<{ rows: Row[] }> {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "accountant" } as unknown as Row] };
       return { rows: [] as Row[] };
     },
     async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
@@ -78,15 +80,16 @@ test("invoice creation rejects a customer outside the selected organization", as
   );
 });
 
-test("creates a default Telegram organization and owner membership atomically", async () => {
+test("preserves an invited user's existing organization instead of creating a default workspace", async () => {
   const calls: Array<{ text: string; values: readonly unknown[] }> = [];
   let sql: SqlExecutor;
   sql = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values });
       if (text.includes("INSERT INTO app_users")) return { rows: [{ id: "tg_42" } as unknown as Row] };
-      if (text.includes("SELECT owner_user_id")) return { rows: [{ owner_user_id: "tg_42" } as unknown as Row] };
-      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
+      if (text.includes("SELECT organization_id FROM organization_memberships")) {
+        return { rows: [{ organization_id: "org_invited" } as unknown as Row] };
+      }
       return { rows: [] as Row[] };
     },
     async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
@@ -96,12 +99,44 @@ test("creates a default Telegram organization and owner membership atomically", 
   const repo = createPostgresB2BRepository(sql);
   assert.deepEqual(await repo.ensureTelegramWorkspace(42), {
     userId: "tg_42",
-    organizationId: "org_tg_42"
+    organizationId: "org_invited"
   });
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 2);
   assert.deepEqual(calls[0].values, ["tg_42", "telegram:42"]);
-  assert.ok(calls.some((call) => call.text.includes("INSERT INTO organizations")));
-  assert.ok(calls.some((call) => call.text.includes("INSERT INTO organization_memberships")));
+  assert.deepEqual(calls[1].values, ["tg_42"]);
+  assert.match(calls[1].text, /ORDER BY joined_at DESC NULLS LAST, created_at DESC/);
+  assert.equal(calls.some((call) => call.text.includes("INSERT INTO organizations")), false);
+  assert.equal(calls.some((call) => call.text.includes("INSERT INTO organization_memberships")), false);
+});
+
+test("creates a default organization only when the Telegram user has no memberships", async () => {
+  const calls: string[] = [];
+  let membershipLookupCount = 0;
+  let sql: SqlExecutor;
+  sql = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
+      calls.push(text);
+      if (text.includes("INSERT INTO app_users")) return { rows: [{ id: "tg_43" } as unknown as Row] };
+      if (text.includes("SELECT organization_id FROM organization_memberships")) {
+        membershipLookupCount += 1;
+        return { rows: membershipLookupCount === 1 ? [] : [{ organization_id: "org_tg_43" } as unknown as Row] };
+      }
+      if (text.includes("SELECT owner_user_id")) return { rows: [{ owner_user_id: "tg_43" } as unknown as Row] };
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.deepEqual(await repo.ensureTelegramWorkspace(43), {
+    userId: "tg_43",
+    organizationId: "org_tg_43"
+  });
+  assert.ok(calls.some((text) => text.includes("INSERT INTO organizations")));
+  assert.ok(calls.some((text) => text.includes("INSERT INTO organization_memberships")));
+  assert.equal(membershipLookupCount, 2);
 });
 
 test("rejects invalid Telegram IDs before attempting database work", async () => {
@@ -157,7 +192,9 @@ test("member role update locks the target, prevents owner changes, and writes au
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values, inTransaction });
-      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "accountant" } as unknown as Row] };
+      if (text.includes("SELECT role FROM organization_memberships")) {
+        return { rows: [{ role: values[1] === "owner_1" ? "owner" : "accountant" } as unknown as Row] };
+      }
       if (text.includes("UPDATE organization_memberships")) return { rows: [{ user_id: "member_2", role: "viewer", joined_at: "2026-01-01T00:00:00Z" } as unknown as Row] };
       if (text.includes("FROM app_users")) return { rows: [{ display_name: "Member", email: null } as unknown as Row] };
       return { rows: [] as Row[] };
@@ -170,11 +207,270 @@ test("member role update locks the target, prevents owner changes, and writes au
   const repo = createPostgresB2BRepository(sql);
   const updated = await repo.updateMemberRole("org_a", "member_2", "owner_1", "owner", "viewer");
   assert.equal(updated?.role, "viewer");
-  const lock = calls.find((call) => call.text.includes("FOR UPDATE"));
-  assert.ok(lock);
-  assert.deepEqual(lock.values, ["org_a", "member_2"]);
+  const locks = calls.filter((call) => call.text.includes("FOR UPDATE"));
+  assert.equal(locks.length, 2);
+  assert.deepEqual(locks.map((call) => call.values), [["org_a", "owner_1"], ["org_a", "member_2"]]);
   const audit = calls.find((call) => call.text.includes("member.role_updated"));
   assert.ok(audit);
   assert.deepEqual(audit.values.slice(1), ["org_a", "owner_1", "member_2", "accountant", "viewer"]);
   assert.ok(audit.inTransaction);
+});
+
+
+test("voiding a draft invoice locks it and writes an audit event atomically", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[]; inTransaction: boolean }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values, inTransaction });
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "accountant" } as unknown as Row] };
+      if (text.includes("SELECT status FROM business_invoices")) return { rows: [{ status: "draft" } as unknown as Row] };
+      if (text.includes("UPDATE business_invoices")) return { rows: [{
+        id: "i1", customer_id: "c1", amount: "9.50", currency: "USDT", status: "void", description: null, created_at: "2026-01-01T00:00:00Z"
+      } as unknown as Row] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const result = await repo.voidInvoice("org_a", "u1", "i1");
+  assert.equal(result?.status, "void");
+  const lock = calls.find((call) => call.text.includes("SELECT status FROM business_invoices"));
+  assert.ok(lock?.text.includes("FOR UPDATE"));
+  assert.deepEqual(lock?.values, ["org_a", "i1"]);
+  const update = calls.find((call) => call.text.includes("UPDATE business_invoices"));
+  assert.ok(update?.text.includes("status = 'draft'"));
+  assert.deepEqual(update?.values, ["org_a", "i1"]);
+  const audit = calls.find((call) => call.text.includes("'invoice.voided'"));
+  assert.ok(audit?.inTransaction);
+  assert.deepEqual(audit?.values.slice(1), ["org_a", "u1", "i1"]);
+});
+
+
+test("voiding an already-void invoice is a no-op and does not add another audit event", async () => {
+  const calls: string[] = [];
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
+      calls.push(text);
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
+      if (text.includes("SELECT status FROM business_invoices")) return { rows: [{ status: "void" } as unknown as Row] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const result = await repo.voidInvoice("org_a", "u1", "i1");
+  assert.equal(result, null);
+  assert.equal(calls.filter((text) => text.includes("UPDATE business_invoices")).length, 0);
+  assert.equal(calls.filter((text) => text.includes("INSERT INTO organization_audit_events")).length, 0);
+});
+
+
+test("member role update rejects an actor whose role changed before the transaction", async () => {
+  const calls: string[] = [];
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
+      calls.push(text);
+      if (text.includes("SELECT role FROM organization_memberships")) {
+        return { rows: [{ role: "viewer" } as unknown as Row] };
+      }
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  await assert.rejects(
+    repo.updateMemberRole("org_a", "member_2", "owner_1", "owner", "viewer"),
+    /INSUFFICIENT_MEMBER_ROLE/
+  );
+  assert.equal(calls.filter((text) => text.includes("UPDATE organization_memberships")).length, 0);
+  assert.equal(calls.filter((text) => text.includes("INSERT INTO organization_audit_events")).length, 0);
+});
+
+
+test("customer and invoice mutations re-check the actor role under a row lock", async () => {
+  const calls: string[] = [];
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
+      calls.push(text);
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "viewer" } as unknown as Row] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  await assert.rejects(repo.createCustomer("org_a", "u1", { name: "Acme", email: "a@b.co" }), /INSUFFICIENT_CUSTOMER_ROLE/);
+  await assert.rejects(repo.createInvoice("org_a", "u1", { customerId: "c1", amount: "1", currency: "USDT" }), /INSUFFICIENT_INVOICE_ROLE/);
+  await assert.rejects(repo.voidInvoice("org_a", "u1", "i1"), /INSUFFICIENT_INVOICE_ROLE/);
+  assert.equal(calls.some((text) => /INSERT INTO business_(customers|invoices)|UPDATE business_invoices|INSERT INTO organization_audit_events/.test(text)), false);
+  assert.equal(calls.filter((text) => text.includes("FOR UPDATE")).length, 3);
+});
+
+
+test("serializes invitation creation on the organization row before enforcing the active limit", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      assert.equal(inTransaction, true);
+      calls.push({ text, values });
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
+      if (text.includes("SELECT id FROM organizations")) return { rows: [{ id: "org_a" } as unknown as Row] };
+      if (text.includes("SELECT count(*)::text AS count")) return { rows: [{ count: "19" } as unknown as Row] };
+      if (text.includes("INSERT INTO organization_invitations")) {
+        return { rows: [{ id: "invite_1", role: "viewer", expires_at: "2026-12-10T00:00:00Z" } as unknown as Row] };
+      }
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const created = await repo.createOrganizationInvitation(
+    "org_a", "owner_1", "owner", "viewer", "a".repeat(64), new Date("2026-12-10T00:00:00Z")
+  );
+  assert.equal(created.id, "invite_1");
+  const orgLockIndex = calls.findIndex(call => call.text.includes("SELECT id FROM organizations"));
+  const countIndex = calls.findIndex(call => call.text.includes("SELECT count(*)::text AS count"));
+  const insertIndex = calls.findIndex(call => call.text.includes("INSERT INTO organization_invitations"));
+  assert.ok(orgLockIndex >= 0);
+  assert.ok(countIndex > orgLockIndex);
+  assert.ok(insertIndex > countIndex);
+  assert.deepEqual(calls[orgLockIndex].values, ["org_a"]);
+});
+
+
+test("accepts a valid invitation once and audits the new organization membership atomically", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[]; inTransaction: boolean }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values, inTransaction });
+      if (text.includes("FROM organization_invitations WHERE token_hash")) {
+        return { rows: [{ id: "invite_1", organization_id: "org_a", role: "accountant", expires_at: "2026-12-10T00:00:00Z" } as unknown as Row] };
+      }
+      if (text.includes("INSERT INTO app_users")) return { rows: [{ id: "tg_77" } as unknown as Row] };
+      if (text.includes("INSERT INTO organization_memberships")) return { rows: [{ role: "accountant" } as unknown as Row] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.deepEqual(await repo.acceptOrganizationInvitation(77, "b".repeat(64)), {
+    organizationId: "org_a", role: "accountant"
+  });
+  const invitationLock = calls.find(call => call.text.includes("FROM organization_invitations WHERE token_hash"));
+  assert.ok(invitationLock?.text.includes("FOR UPDATE"));
+  assert.deepEqual(invitationLock?.values, ["b".repeat(64)]);
+  const membershipInsert = calls.find(call => call.text.includes("INSERT INTO organization_memberships"));
+  assert.deepEqual(membershipInsert?.values, ["org_a", "tg_77", "accountant", "invite_1"]);
+  const consume = calls.find(call => call.text.includes("UPDATE organization_invitations SET accepted_at"));
+  assert.deepEqual(consume?.values, ["invite_1", "tg_77"]);
+  const audit = calls.find(call => call.text.includes("'member.invitation_accepted'"));
+  assert.ok(audit?.inTransaction);
+  assert.deepEqual(audit?.values.slice(1), ["org_a", "tg_77", "tg_77", "accountant"]);
+  assert.ok(calls.every(call => call.inTransaction));
+});
+
+test("expired or unknown invitation does not create an app user or membership", async () => {
+  const calls: string[] = [];
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
+      calls.push(text);
+      if (text.includes("FROM organization_invitations WHERE token_hash")) return { rows: [] as Row[] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.equal(await repo.acceptOrganizationInvitation(77, "c".repeat(64)), null);
+  assert.equal(calls.some(text => text.includes("INSERT INTO app_users")), false);
+  assert.equal(calls.some(text => text.includes("INSERT INTO organization_memberships")), false);
+});
+
+test("existing organization members roll back invitation acceptance without changing app-user state", async () => {
+  const calls: string[] = [];
+  let transactionRolledBack = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
+      calls.push(text);
+      if (text.includes("FROM organization_invitations WHERE token_hash")) {
+        return { rows: [{ id: "invite_1", organization_id: "org_a", role: "viewer", expires_at: "2026-12-10T00:00:00Z" } as unknown as Row] };
+      }
+      if (text.includes("INSERT INTO app_users")) return { rows: [{ id: "tg_77" } as unknown as Row] };
+      if (text.includes("INSERT INTO organization_memberships")) return { rows: [] as Row[] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      try {
+        return await callback(sql);
+      } catch (error) {
+        transactionRolledBack = error instanceof Error && error.message === "INVITATION_ALREADY_MEMBER";
+        throw error;
+      }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.equal(await repo.acceptOrganizationInvitation(77, "d".repeat(64)), null);
+  assert.equal(transactionRolledBack, true);
+  assert.equal(calls.some(text => text.includes("INSERT INTO app_users")), true);
+  assert.equal(calls.some(text => text.includes("UPDATE organization_invitations SET accepted_at")), false);
+  assert.equal(calls.some(text => text.includes("'member.invitation_accepted'")), false);
+});
+
+test("lists only organizations joined by the authenticated Telegram identity", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      return { rows: [{ organization_id: "org_a", name: "Acme", role: "viewer", joined_at: "2026-02-01T00:00:00Z" } as unknown as Row] };
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.deepEqual(await repo.listUserOrganizations(77), [{ organizationId: "org_a", name: "Acme", role: "viewer", joinedAt: "2026-02-01T00:00:00.000Z" }]);
+  assert.deepEqual(calls[0].values, ["telegram:77"]);
+  assert.match(calls[0].text, /JOIN organization_memberships m ON m.user_id = u.id/);
+  assert.match(calls[0].text, /JOIN organizations o ON o.id = m.organization_id/);
+  await assert.rejects(repo.listUserOrganizations(0), /INVALID_TELEGRAM_USER_ID/);
+});
+
+test("admins cannot promote members to admin or change an existing admin role", async () => {
+  for (const targetRole of ["viewer", "admin"] as const) {
+    const calls: string[] = [];
+    const sql: SqlExecutor = {
+      async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
+        calls.push(text);
+        if (text.includes("SELECT role FROM organization_memberships")) {
+          return { rows: [{ role: calls.length === 1 ? "admin" : targetRole } as unknown as Row] };
+        }
+        return { rows: [] as Row[] };
+      },
+      async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+        return callback(sql);
+      }
+    };
+    const repo = createPostgresB2BRepository(sql);
+    await assert.rejects(
+      repo.updateMemberRole("org_a", "member_2", "admin_1", "admin", targetRole === "viewer" ? "admin" : "viewer"),
+      /INSUFFICIENT_MEMBER_ROLE/
+    );
+    assert.equal(calls.some((text) => text.includes("UPDATE organization_memberships")), false);
+    assert.equal(calls.some((text) => text.includes("INSERT INTO organization_audit_events")), false);
+  }
 });

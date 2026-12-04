@@ -1,5 +1,8 @@
 import { normalizeTonAddress } from "./ton-address.ts";
 
+const MAX_TRANSACTIONS = 10;
+const MAX_OUTGOING_MESSAGES_PER_TRANSACTION = 10;
+
 type TonTransaction = {
   hash: string | null;
   logicalTime: string | null;
@@ -52,11 +55,11 @@ export function parseTonApiBalanceResponse(value: unknown): string | null {
 export function parseTonTransactionsResponse(value: unknown): TonTransaction[] | null {
   if (!isRecord(value) || value.ok !== true || !Array.isArray(value.result)) return null;
 
-  const transactions = value.result.map((item): TonTransaction | null => {
+  const transactions = value.result.slice(0, MAX_TRANSACTIONS).map((item): TonTransaction | null => {
     const tx = isRecord(item) ? item : {};
     const transactionId = isRecord(tx.transaction_id) ? tx.transaction_id : {};
     const inMessage = isRecord(tx.in_msg) ? tx.in_msg : {};
-    const outMessages = Array.isArray(tx.out_msgs) ? tx.out_msgs : [];
+    const outMessages = Array.isArray(tx.out_msgs) ? tx.out_msgs.slice(0, MAX_OUTGOING_MESSAGES_PER_TRANSACTION) : [];
     if (!isValidNano(inMessage.value) || outMessages.some((message) =>
       isRecord(message) && !isValidNano(message.value)
     )) return null;
@@ -85,10 +88,10 @@ export function parseTonTransactionsResponse(value: unknown): TonTransaction[] |
 export function parseTonApiTransactionsResponse(value: unknown): TonTransaction[] | null {
   if (!isRecord(value) || !Array.isArray(value.transactions)) return null;
 
-  const transactions = value.transactions.map((item): TonTransaction | null => {
+  const transactions = value.transactions.slice(0, MAX_TRANSACTIONS).map((item): TonTransaction | null => {
     const tx = isRecord(item) ? item : {};
     const inMessage = isRecord(tx.in_msg) ? tx.in_msg : {};
-    const outMessages = Array.isArray(tx.out_msgs) ? tx.out_msgs : [];
+    const outMessages = Array.isArray(tx.out_msgs) ? tx.out_msgs.slice(0, MAX_OUTGOING_MESSAGES_PER_TRANSACTION) : [];
     const lt = tx.lt;
     if (!isValidNano(inMessage.value) || outMessages.some((message) =>
       isRecord(message) && !isValidNano(message.value)

@@ -12,24 +12,23 @@ Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides re
 - Read-only USDT jetton balance lookup using the configured official TON USDT master contract.
 - USD market-price lookup for TON and USDT when the external price provider is available.
 - Wallet data is cleared when the connected address changes or disconnects.
-- B2B customers and draft invoices load from a tenant-scoped PostgreSQL API; Telegram identity is linked to a server-created organization and owner membership.
-- Organization audit log displays the latest 100 customer, invoice, member-role, invitation, and invoice-lifecycle events without exposing customer PII.
-- Organization members can list and switch only to organizations where their verified Telegram identity has a server-side membership.
-- Authorized invoice managers can void draft invoices; the status change and audit event are committed atomically. Voiding does not trigger a payment or blockchain action.
+- B2B customers and draft invoices load from a tenant-scoped PostgreSQL API; invoice managers can atomically void draft invoices, with an audit event recorded in the same transaction.
+- Organization audit log displays the latest 100 customer, invoice, and member-role events without exposing customer PII.
 - Team screen lists organization members and roles; owners/admins can change roles of existing non-owner members under server-side permission checks.
+- Owners/admins can create one-time Telegram team invitations for permitted roles; invitees accept from their own authenticated Mini App session. Invitation codes are shared manually.
+- Members can switch between organizations they belong to; the organization list and every selected workspace are resolved and validated against server-side Telegram membership.
 - Dynamic TON Connect manifest served by the application.
 
 ## Not connected / not production-ready
 
 - Fiat withdrawals, fiat deposits, and fiat on/off ramps.
 - Sending assets other than TON (including USDT jetton transfers).
-- Payment processing, fiat rails, card payments, or exchange functionality.
-- Payment processing, settlement, payment-volume reporting, and company treasury.
-- Member removal, customer/invoice deletion, ownership transfer, and audit-log filtering/export. Invitation creation and acceptance are implemented, but invitation delivery is manual: the inviter must share the one-time code.
-- For a fresh deployment, authenticated B2B routes require a server-only `DATABASE_URL` and both SQL migrations applied to a persistent database. The current preview has completed this setup.
+- Payment processing, settlement, payment-volume reporting, fiat rails, card payments, exchange functionality, or company treasury.
+- Member removal, customer deletion, ownership transfer, and audit-log filtering/export.
+- For a fresh deployment, authenticated B2B routes require a server-only `DATABASE_URL` and all three SQL migrations applied to a persistent database. The current preview has completed this setup.
 - KYC/AML workflows, compliance review, production monitoring, and independent security audit.
 
-TON receive and wallet-approved TON sends are implemented, but they have not yet completed end-to-end testing with multiple real wallets. The wallet performs final validation and requires the user to approve every transfer; blockchain fees apply and confirmed transfers are irreversible. B2B demo metrics are not live financial data. External API prices and indexed account data may be delayed, rate-limited, or unavailable. The account route uses public TonAPI by default and can use TON Center when `TONCENTER_API_KEY` is configured. TON price lookup tries Coinbase, then CoinGecko and Kraken; USDT price lookup tries CoinGecko, then Coinbase and Kraken. Only TON and the recognized TON USDT jetton are currently supported by the account endpoint.
+TON receive and wallet-approved TON sends are implemented, but they have not yet completed end-to-end testing with multiple real wallets. The wallet performs final validation and requires the user to approve every transfer; blockchain fees apply and confirmed transfers are irreversible. B2B demo metrics are not live financial data. External API prices and indexed account data may be delayed, rate-limited, or unavailable. The account route uses public TonAPI by default and can use TON Center when `TONCENTER_API_KEY` is configured. Outbound account-provider requests are serialized and rate-limited per provider host in each application process to reduce upstream HTTP 429 responses; this is an in-process safeguard, not a distributed limiter. TON price lookup tries Coinbase, then CoinGecko and Kraken; USDT price lookup tries CoinGecko, then Coinbase and Kraken. Only TON and the recognized TON USDT jetton are currently supported by the account endpoint.
 
 **Never enter or share a seed phrase or private key with this application or anyone assisting with it.**
 
@@ -120,6 +119,6 @@ Browser / Telegram Mini App
 
 ## Current development status
 
-The active development branch is `feat/b2b-b2c-dashboard`. Changes are proposed through pull request #1; do not commit directly to `main`.
+Current B2B access-control and invoice-lifecycle changes are developed on `feat/b2b-viewer-access-tests` and proposed in [pull request #4](https://github.com/RNt-LvL/the_bankster/pull/4), which targets the feature branch `feat/b2b-b2c-dashboard`. The earlier [pull request #1](https://github.com/RNt-LvL/the_bankster/pull/1) remains separate. Do not commit directly to `main`.
 
 A successful build/CI run does not replace live wallet testing, security review, or production readiness checks.

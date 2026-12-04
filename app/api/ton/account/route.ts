@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { normalizeTonAddress } from "../../../../lib/ton-address";
+import { withProviderRateLimit } from "../../../../lib/ton-provider-rate-limit";
+import { createAsyncRequestDeduper } from "../../../../lib/async-request-dedupe";
+import { readBoundedJson } from "../../../../lib/read-bounded-json";
 import {
   parseJettonBalanceResponse,
   parseTonApiBalanceResponse,
@@ -90,25 +93,43 @@ function apiError(message: string, status: number) {
   );
 }
 
+
+const dedupeProviderRequest = createAsyncRequestDeduper<string, unknown | null>();
+
 async function fetchJson(provider: string, url: string, init: RequestInit, timeoutMs: number): Promise<unknown | null> {
-  try {
-    const response = await fetch(url, {
-      ...init,
-      cache: "no-store",
-      signal: AbortSignal.timeout(timeoutMs)
-    });
-    if (!response.ok) {
-      console.warn("[ton-account] provider returned an error", { provider, status: response.status });
+  const key = `${provider}:${url}`;
+  return dedupeProviderRequest(key, async () => {
+    try {
+      const signal = AbortSignal.timeout(timeoutMs);
+      const execute = () => fetch(url, {
+        ...init,
+        cache: "no-store",
+        signal
+      });
+      const host = new URL(url).hostname;
+      // Anonymous TonAPI allows one request per four seconds; TonCenter allows
+      // one request per second. Keep keyed traffic conservative as well.
+      const minimumIntervalMs = host === "tonapi.io"
+        ? (process.env.TONAPI_KEY ? 1100 : 4100)
+        : host === "toncenter.com"
+          ? (process.env.TONCENTER_API_KEY ? 120 : 1100)
+          : 0;
+      const response = minimumIntervalMs > 0
+        ? await withProviderRateLimit(host, minimumIntervalMs, execute, signal)
+        : await execute();
+      if (!response.ok) {
+        console.warn("[ton-account] provider returned an error", { provider, status: response.status });
+        return null;
+      }
+      return await readBoundedJson(response, 1_048_576);
+    } catch (error) {
+      console.warn("[ton-account] provider request failed", {
+        provider,
+        error: error instanceof Error ? error.name : "unknown"
+      });
       return null;
     }
-    return await response.json();
-  } catch (error) {
-    console.warn("[ton-account] provider request failed", {
-      provider,
-      error: error instanceof Error ? error.name : "unknown"
-    });
-    return null;
-  }
+  });
 }
 
 export async function GET(request: NextRequest) {

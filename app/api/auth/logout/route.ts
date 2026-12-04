@@ -1,14 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { clearTelegramSessionCookie } from "../../../../lib/telegram-session";
+import { isSameOriginRequest } from "../../../../lib/request-origin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export async function POST(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  const fetchSite = request.headers.get("sec-fetch-site");
-  if (!origin || origin !== request.nextUrl.origin || (fetchSite !== null && fetchSite !== "same-origin" && fetchSite !== "none")) {
+  if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: "Cross-origin request rejected." }, {
       status: 403,
       headers: { "Cache-Control": "no-store, max-age=0" }

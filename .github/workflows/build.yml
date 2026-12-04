@@ -10,7 +10,7 @@ concurrency:
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main]
+    branches: [main, "feat/**"]
   push:
     branches: [main, "feat/**"]
 
@@ -39,6 +39,7 @@ jobs:
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0001_b2b_foundation.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0002_enforce_organization_owner.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0003_organization_invitations.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/b2b_invariants.sql
       - uses: actions/setup-node@v4
         with:

@@ -4,6 +4,7 @@ import {
   parseJettonBalanceResponse,
   parseTonApiBalanceResponse,
   parseTonApiJettonBalanceResponse,
+  parseTonTransactionsResponse,
   parseTonApiTransactionsResponse
 } from "../lib/ton-account.ts";
 
@@ -95,3 +96,30 @@ test("transaction parsers reject malformed nano amounts instead of displaying th
     outgoing: []
   }]);
 });
+
+test("transaction parsers cap transaction and outgoing-message counts", () => {
+  const outgoing = Array.from({ length: 25 }, (_, index) => ({ value: String(index + 1) }));
+  const tonCenter = parseTonTransactionsResponse({
+    ok: true,
+    result: Array.from({ length: 25 }, (_, index) => ({
+      transaction_id: { hash: String(index) },
+      in_msg: { value: "1" },
+      out_msgs: outgoing
+    }))
+  });
+  const tonApi = parseTonApiTransactionsResponse({
+    transactions: Array.from({ length: 25 }, (_, index) => ({
+      hash: String(index),
+      in_msg: { value: "1" },
+      out_msgs: outgoing
+    }))
+  });
+
+  assert.equal(tonCenter?.length, 10);
+  assert.equal(tonApi?.length, 10);
+  assert.equal(tonCenter?.[0].outgoing.length, 10);
+  assert.equal(tonApi?.[0].outgoing.length, 10);
+  assert.equal(tonCenter?.[9].hash, "9");
+  assert.equal(tonApi?.[9].hash, "9");
+});
+

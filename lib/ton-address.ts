@@ -3,7 +3,7 @@
  * Friendly addresses are accepted only when their tag and CRC16-CCITT checksum are valid.
  */
 export function normalizeTonAddress(value: unknown): string | null {
-  if (typeof value !== "string") return null;
+  if (typeof value !== "string" || value.length > 76) return null;
   const rawMatch = value.match(/^(-?\d+):([0-9a-fA-F]{64})$/);
   if (rawMatch) {
     const workchain = Number(rawMatch[1]);

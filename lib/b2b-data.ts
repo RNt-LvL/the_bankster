@@ -61,6 +61,7 @@ export interface OrganizationDataRepository extends OrganizationAuthorizationRep
   createCustomer(organizationId: string, createdByUserId: string, input: NewBusinessCustomer): Promise<BusinessCustomer>;
   listInvoices(organizationId: string): Promise<BusinessInvoice[]>;
   createInvoice(organizationId: string, createdByUserId: string, input: NewBusinessInvoice): Promise<BusinessInvoice>;
+  voidInvoice(organizationId: string, actorUserId: string, invoiceId: string): Promise<BusinessInvoice | null>;
 }
 
 export type B2BResult<T> =
@@ -201,6 +202,9 @@ export async function createOrganizationCustomer(
     if (error instanceof Error && error.message === "CUSTOMER_EMAIL_CONFLICT") {
       return { ok: false, status: 400, reason: "customer_email_conflict" };
     }
+    if (error instanceof Error && error.message === "INSUFFICIENT_CUSTOMER_ROLE") {
+      return { ok: false, status: 403, reason: "insufficient_role" };
+    }
     throw error;
   }
 }
@@ -213,6 +217,30 @@ export async function listOrganizationInvoices(
   const access = await authorize(session, organizationId, "read", repository);
   if (!access.allowed) return authFailure(access);
   return { ok: true, value: await repository.listInvoices(access.organizationId) };
+}
+
+export async function voidOrganizationInvoice(
+  session: TelegramSession | null,
+  organizationId: string,
+  invoiceId: unknown,
+  repository: OrganizationDataRepository
+): Promise<B2BResult<BusinessInvoice>> {
+  const access = await authorize(session, organizationId, "manage_invoices", repository);
+  if (!access.allowed) return authFailure(access);
+  if (typeof invoiceId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(invoiceId)) {
+    return invalid("invalid_invoice_id");
+  }
+  try {
+    const invoice = await repository.voidInvoice(access.organizationId, access.userId, invoiceId);
+    return invoice
+      ? { ok: true, value: invoice }
+      : { ok: false, status: 404, reason: "invoice_not_found_or_not_draft" };
+  } catch (error) {
+    if (error instanceof Error && error.message === "INSUFFICIENT_INVOICE_ROLE") {
+      return { ok: false, status: 403, reason: "insufficient_role" };
+    }
+    throw new Error("INVOICE_VOID_FAILED");
+  }
 }
 
 export async function createOrganizationInvoice(
@@ -230,6 +258,9 @@ export async function createOrganizationInvoice(
   } catch (error) {
     if (error instanceof Error && error.message === "CUSTOMER_NOT_IN_ORGANIZATION") {
       return { ok: false, status: 404, reason: "customer_not_found" };
+    }
+    if (error instanceof Error && error.message === "INSUFFICIENT_INVOICE_ROLE") {
+      return { ok: false, status: 403, reason: "insufficient_role" };
     }
     throw error;
   }

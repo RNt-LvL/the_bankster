@@ -42,6 +42,8 @@ test("rejects malformed values and out-of-range raw workchains", () => {
   assert.equal(normalizeTonAddress(null), null);
   assert.equal(normalizeTonAddress(123), null);
   assert.equal(normalizeTonAddress("not-an-address"), null);
+  assert.equal(normalizeTonAddress("0:" + "a".repeat(1_000_000)), null);
+  assert.equal(normalizeTonAddress("0".repeat(1_000_000) + ":" + "a".repeat(64)), null);
   assert.equal(normalizeTonAddress(`2147483648:${"a".repeat(64)}`), null);
   assert.equal(normalizeTonAddress(`-2147483649:${"a".repeat(64)}`), null);
 });
