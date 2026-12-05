@@ -73,6 +73,8 @@ The application supports a standard PostgreSQL connection. A current zero-cost o
    - `db/migrations/0001_b2b_foundation.sql`
    - `db/migrations/0002_enforce_organization_owner.sql`
    - `db/migrations/0003_organization_invitations.sql`
+   - `db/migrations/0004_revocable_telegram_sessions.sql`
+   - `db/migrations/0005_telegram_initdata_replay_protection.sql`
 4. Save the Render environment changes and wait for the existing Free service to redeploy. Open the app inside the configured Telegram Mini App. After a valid Telegram sign-in, `GET /api/b2b/workspace` provisions the first organization and owner membership automatically.
 5. Verify that `/api/b2b/workspace` returns an organization ID, add a test customer, reload the Mini App, and confirm the record remains.
 
@@ -97,7 +99,7 @@ Telegram Mini App identity is validated server-side. `lib/telegram-auth.ts` veri
 - Validate all upstream API responses, handle rate limits, and communicate stale/unavailable data clearly.
 - Verify token master addresses against authoritative sources; never trust a token ticker alone.
 - If outgoing TON transfers are added in a future, separately reviewed feature, test wallet approval, address validation, fees, rejection, expiry, and post-confirmation history before enabling them.
-- Add authenticated backend controls, rate limiting, secure headers, dependency scanning, and security monitoring.
+- Verify edge-level rate limiting, security headers, dependency scanning, and security monitoring in the deployment environment; the current TON API limiter is process-local defense-in-depth, not a distributed edge control.
 - Complete independent security, legal, and compliance reviews before offering real-money services.
 - Obtain jurisdiction-specific legal advice before offering exchange, custody, fiat on/off ramps, cards, or other regulated financial services.
 
@@ -118,6 +120,6 @@ Browser / Telegram Mini App
 
 ## Current development status
 
-Current B2B access-control and invoice-lifecycle changes are developed on `feat/b2b-viewer-access-tests` and proposed in [pull request #4](https://github.com/RNt-LvL/the_bankster/pull/4), which targets the feature branch `feat/b2b-b2c-dashboard`. The earlier [pull request #1](https://github.com/RNt-LvL/the_bankster/pull/1) remains separate. Do not commit directly to `main`.
+The B2B foundation and access-control work is split across reviewable branches: [PR #1](https://github.com/RNt-LvL/the_bankster/pull/1) proposes the main B2B dashboard foundation; [PR #4](https://github.com/RNt-LvL/the_bankster/pull/4) adds viewer/access-control tests on `feat/b2b-c2c-dashboard`; and [PR #7](https://github.com/RNt-LvL/the_bankster/pull/7), based on `feat/b2b-viewer-access-tests`, adds invitation management, revocable Telegram sessions, initData replay protection, and bounded TON account admission control. These pull requests are drafts and remain unmerged; integration-validation PRs #5 and #6 are also separate experiments. Do not commit directly to `main` or merge/deploy without explicit approval.
 
 A successful build/CI run does not replace live wallet testing, security review, or production readiness checks.
