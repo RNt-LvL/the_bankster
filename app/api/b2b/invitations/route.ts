@@ -1,7 +1,7 @@
 import { randomBytes, createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeOrganizationAction } from "../../../../lib/organization-authz.ts";
-import { getVerifiedTelegramSession } from "../../../../lib/server-auth-session.ts";
+import { inspectTelegramSession } from "../../../../lib/server-auth-session.ts";
 import { isSameOriginRequest } from "../../../../lib/request-origin.ts";
 import { readBoundedJson } from "../../../../lib/bounded-json.ts";
 import { getB2BRepository } from "../../../../lib/b2b-db.ts";
@@ -17,7 +17,9 @@ function json(body: unknown, status = 200) {
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) return json({ error: "invalid_origin" }, 403);
   if (!process.env.DATABASE_URL) return json({ error: "storage_not_configured" }, 503);
-  const session = await getVerifiedTelegramSession(request);
+  const inspection = await inspectTelegramSession(request);
+  if (inspection.state === "unavailable") return json({ error: "service_unavailable" }, 503);
+  const session = inspection.session;
   if (!session) return json({ error: "unauthenticated" }, 401);
   const parsedBody = await readBoundedJson(request, 4096);
   if (!parsedBody.ok) {
@@ -50,7 +52,9 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   if (!process.env.DATABASE_URL) return json({ error: "storage_not_configured" }, 503);
-  const session = await getVerifiedTelegramSession(request);
+  const inspection = await inspectTelegramSession(request);
+  if (inspection.state === "unavailable") return json({ error: "service_unavailable" }, 503);
+  const session = inspection.session;
   if (!session) return json({ error: "unauthenticated" }, 401);
   const organizationId = request.nextUrl.searchParams.get("organizationId") ?? "";
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(organizationId)) return json({ error: "invalid_organization" }, 400);
@@ -68,7 +72,9 @@ export async function GET(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   if (!isSameOriginRequest(request)) return json({ error: "invalid_origin" }, 403);
   if (!process.env.DATABASE_URL) return json({ error: "storage_not_configured" }, 503);
-  const session = await getVerifiedTelegramSession(request);
+  const inspection = await inspectTelegramSession(request);
+  if (inspection.state === "unavailable") return json({ error: "service_unavailable" }, 503);
+  const session = inspection.session;
   if (!session) return json({ error: "unauthenticated" }, 401);
   const parsedBody = await readBoundedJson(request, 4096);
   if (!parsedBody.ok) {
