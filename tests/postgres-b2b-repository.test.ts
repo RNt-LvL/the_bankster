@@ -590,12 +590,12 @@ test("consumes each Telegram initData signature only once", async () => {
 
 
 test("creates a Telegram session and consumes initData atomically", async () => {
-  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  const calls: Array<{ text: string; values: readonly unknown[]; inTransaction: boolean }> = [];
   let inTransaction = false;
   let replayUsed = false;
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
-      calls.push({ text, values });
+      calls.push({ text, values, inTransaction });
       if (text.includes("INSERT INTO telegram_initdata_replays")) {
         if (replayUsed) return { rows: [] as Row[] };
         replayUsed = true;
@@ -617,6 +617,6 @@ test("creates a Telegram session and consumes initData atomically", async () => 
   assert.equal(await repo.createAuthSessionFromInitData(hash, "00000000-0000-4000-8000-000000000002", 42, expiry, replayExpiry), false);
   assert.equal(calls.filter((call) => call.text.includes("DELETE FROM telegram_initdata_replays")).length, 2);
   assert.equal(calls.filter((call) => call.text.includes("INSERT INTO telegram_auth_sessions")).length, 1);
-  assert.ok(calls.every((call) => inTransaction === false));
+  assert.ok(calls.every((call) => call.inTransaction));
   assert.deepEqual(calls.find((call) => call.text.includes("INSERT INTO telegram_auth_sessions"))?.values, [sessionId, 42, expiry]);
 });
