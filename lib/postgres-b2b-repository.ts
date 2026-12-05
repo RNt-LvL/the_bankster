@@ -21,6 +21,7 @@ export type UserOrganization = { organizationId: string; name: string; role: "ow
 
 export type PostgresB2BRepository = OrganizationDataRepository & {
   consumeTelegramInitData(signatureHash: string, expiresAt: Date): Promise<boolean>;
+  createAuthSessionFromInitData(signatureHash: string, sessionId: string, telegramUserId: number, expiresAt: Date, replayExpiresAt: Date): Promise<boolean>;
   createAuthSession(sessionId: string, telegramUserId: number, expiresAt: Date): Promise<void>;
   isAuthSessionActive(sessionId: string, telegramUserId: number): Promise<boolean>;
   revokeAuthSession(sessionId: string): Promise<void>;
@@ -83,11 +84,31 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
   return {
     async consumeTelegramInitData(signatureHash, expiresAt) {
       if (!/^[a-f0-9]{64}$/i.test(signatureHash)) return false;
+      await sql.query("DELETE FROM telegram_initdata_replays WHERE expires_at <= now()");
       const result = await sql.query<{ signature_hash: string }>(
-        "WITH expired AS (DELETE FROM telegram_initdata_replays WHERE expires_at <= now() RETURNING signature_hash) INSERT INTO telegram_initdata_replays (signature_hash, expires_at) VALUES ($1, $2) ON CONFLICT (signature_hash) DO NOTHING RETURNING signature_hash",
+        "INSERT INTO telegram_initdata_replays (signature_hash, expires_at) VALUES ($1, $2) ON CONFLICT (signature_hash) DO NOTHING RETURNING signature_hash",
         [signatureHash.toLowerCase(), expiresAt]
       );
       return result.rows.length === 1;
+    },
+
+    async createAuthSessionFromInitData(signatureHash, sessionId, telegramUserId, expiresAt, replayExpiresAt) {
+      if (!/^[a-f0-9]{64}$/i.test(signatureHash)) return false;
+      if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error("INVALID_TELEGRAM_USER_ID");
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      return sql.transaction(async (tx) => {
+        await tx.query("DELETE FROM telegram_initdata_replays WHERE expires_at <= now()");
+        const consumed = await tx.query<{ signature_hash: string }>(
+          "INSERT INTO telegram_initdata_replays (signature_hash, expires_at) VALUES ($1, $2) ON CONFLICT (signature_hash) DO NOTHING RETURNING signature_hash",
+          [signatureHash.toLowerCase(), replayExpiresAt]
+        );
+        if (consumed.rows.length !== 1) return false;
+        await tx.query(
+          "INSERT INTO telegram_auth_sessions (session_id, telegram_user_id, expires_at) VALUES ($1, $2, $3)",
+          [sessionId, telegramUserId, expiresAt]
+        );
+        return true;
+      });
     },
 
     async createAuthSession(sessionId, telegramUserId, expiresAt) {
