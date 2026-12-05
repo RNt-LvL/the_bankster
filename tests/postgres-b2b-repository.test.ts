@@ -569,7 +569,7 @@ test("consumes each Telegram initData signature only once", async () => {
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values });
-      if (text.includes("telegram_initdata_replays")) {
+      if (text.includes("INSERT INTO telegram_initdata_replays")) {
         if (consumed) return { rows: [] as Row[] };
         consumed = true;
         return { rows: [{ signature_hash: values[0] } as unknown as Row] };
@@ -583,9 +583,11 @@ test("consumes each Telegram initData signature only once", async () => {
   assert.equal(await repo.consumeTelegramInitData(signature, expiry), true);
   assert.equal(await repo.consumeTelegramInitData(signature, expiry), false);
   assert.equal(await repo.consumeTelegramInitData("invalid", expiry), false);
-  assert.equal(calls.length, 2);
-  assert.match(calls[0].text, /ON CONFLICT \(signature_hash\) DO NOTHING RETURNING/);
-  assert.deepEqual(calls[0].values, ["a".repeat(64), expiry]);
+  assert.equal(calls.filter((call) => call.text.includes("DELETE FROM telegram_initdata_replays")).length, 2);
+  assert.equal(calls.filter((call) => call.text.includes("INSERT INTO telegram_initdata_replays")).length, 2);
+  const firstInsert = calls.find((call) => call.text.includes("INSERT INTO telegram_initdata_replays"));
+  assert.match(firstInsert?.text ?? "", /ON CONFLICT \\(signature_hash\\) DO NOTHING RETURNING/);
+  assert.deepEqual(firstInsert?.values, ["a".repeat(64), expiry]);
 });
 
 
