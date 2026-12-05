@@ -24,6 +24,6 @@ CREATE TABLE IF NOT EXISTS telegram_init_data_uses (
   auth_date BIGINT NOT NULL CHECK (auth_date > 0),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS telegram_init_data_uses_created_idx
-  ON telegram_init_data_uses (created_at);
+CREATE INDEX IF NOT EXISTS telegram_init_data_uses_auth_date_idx
+  ON telegram_init_data_uses (auth_date);
 COMMIT;
