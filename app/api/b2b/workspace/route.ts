@@ -34,7 +34,9 @@ export async function GET(request: NextRequest) {
 /** Workspace bootstrap is a write and therefore requires a same-origin POST. */
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) return response({ error: "invalid_origin" }, 403);
-  const session = authenticatedSession(request);
+  let session;
+  try { session = await readActiveTelegramSession(request); }
+  catch { return response({ error: "authentication_unavailable" }, 503); }
   if (!session) return response({ error: "unauthenticated" }, 401);
   if (!process.env.DATABASE_URL) return response({ error: "storage_not_configured" }, 503);
   try {
