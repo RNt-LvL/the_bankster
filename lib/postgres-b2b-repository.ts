@@ -20,6 +20,7 @@ export interface SqlExecutor {
 export type UserOrganization = { organizationId: string; name: string; role: "owner" | "admin" | "accountant" | "viewer"; joinedAt: string | null };
 
 export type PostgresB2BRepository = OrganizationDataRepository & {
+  consumeTelegramInitData(signatureHash: string, expiresAt: Date): Promise<boolean>;
   createAuthSession(sessionId: string, telegramUserId: number, expiresAt: Date): Promise<void>;
   isAuthSessionActive(sessionId: string, telegramUserId: number): Promise<boolean>;
   revokeAuthSession(sessionId: string): Promise<void>;
@@ -80,6 +81,15 @@ async function requireActorRole(
 /** Parameterized, tenant-scoped PostgreSQL implementation. */
 export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BRepository {
   return {
+    async consumeTelegramInitData(signatureHash, expiresAt) {
+      if (!/^[a-f0-9]{64}$/i.test(signatureHash)) return false;
+      const result = await sql.query<{ signature_hash: string }>(
+        "WITH expired AS (DELETE FROM telegram_initdata_replays WHERE expires_at <= now()) INSERT INTO telegram_initdata_replays (signature_hash, expires_at) VALUES ($1, $2) ON CONFLICT (signature_hash) DO NOTHING RETURNING signature_hash",
+        [signatureHash.toLowerCase(), expiresAt]
+      );
+      return result.rows.length === 1;
+    },
+
     async createAuthSession(sessionId, telegramUserId, expiresAt) {
       if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error("INVALID_TELEGRAM_USER_ID");
       await sql.query(
