@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { normalizeTonAddress } from "../../../../lib/ton-address";
+import { consumeTonAccountRequest } from "../../../../lib/ton-inbound-rate-limit";
 import { withProviderRateLimit } from "../../../../lib/ton-provider-rate-limit";
 import { createAsyncRequestDeduper } from "../../../../lib/async-request-dedupe";
 import { readBoundedJson } from "../../../../lib/read-bounded-json";
@@ -140,6 +141,22 @@ export async function GET(request: NextRequest) {
   const cached = accountCache.get(address);
   if (cached && cached.expiresAt > Date.now()) {
     return NextResponse.json(cached.payload, { headers: { "Cache-Control": "no-store, max-age=0" } });
+  }
+
+  // Bound uncached requests before they fan out to multiple public providers.
+  // This process-local guard is defense-in-depth, not a distributed edge limit.
+  const admission = consumeTonAccountRequest("ton-account-global");
+  if (!admission.allowed) {
+    return NextResponse.json(
+      { error: "Too many TON account requests. Please retry shortly." },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "no-store, max-age=0",
+          "Retry-After": String(admission.retryAfterSeconds)
+        }
+      }
+    );
   }
   if (cached) accountCache.delete(address);
 
