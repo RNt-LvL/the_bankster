@@ -536,3 +536,43 @@ test("refuses invitation revocation when the actor role changed before the trans
     /INVITATION_PERMISSION_CHANGED/
   );
 });
+
+
+test("persists only hashed Telegram session identifiers and supports server-side revocation", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let active = true;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      if (text.includes("SELECT EXISTS")) return { rows: [{ active } as unknown as Row] };
+      if (text.includes("UPDATE auth_sessions")) active = false;
+      return { rows: [] as Row[] };
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const digest = "a".repeat(64);
+  const expiry = new Date(Date.now() + 60_000);
+  await repo.createAuthSession(digest, 42, expiry);
+  assert.match(calls[0].text, /INSERT INTO auth_sessions/);
+  assert.deepEqual(calls[0].values, [digest, 42, expiry]);
+  assert.equal(await repo.isAuthSessionActive(digest, 42), true);
+  assert.equal(await repo.isAuthSessionActive("b".repeat(64), 42), true);
+  await repo.revokeAuthSession(digest);
+  assert.equal(await repo.isAuthSessionActive(digest, 42), false);
+  assert.match(calls.at(-1)?.text ?? "", /revoked_at = \$2/);
+  assert.deepEqual(calls.at(-1)?.values, [digest, calls.at(-1)?.values[1]]);
+});
+
+test("rejects malformed or already-expired auth session inserts", async () => {
+  let called = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(): Promise<{ rows: Row[] }> {
+      called = true;
+      return { rows: [] as Row[] };
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  await assert.rejects(repo.createAuthSession("not-a-digest", 42, new Date(Date.now() + 60_000)), /INVALID_AUTH_SESSION/);
+  await assert.rejects(repo.createAuthSession("a".repeat(64), 42, new Date(Date.now() - 1)), /INVALID_AUTH_SESSION/);
+  assert.equal(called, false);
+});
