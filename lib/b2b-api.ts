@@ -9,7 +9,7 @@ import {
   listOrganizationInvoices,
   type OrganizationDataRepository
 } from "./b2b-data.ts";
-import { readTelegramSessionCookie, verifyTelegramSessionToken } from "./telegram-session.ts";
+import { getVerifiedTelegramSession } from "./server-auth-session.ts";
 import { isSameOriginRequest } from "./request-origin.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -61,9 +61,8 @@ async function readJson(request: Request): Promise<unknown | null> {
   }
 }
 
-function sessionFor(request: Request, secret: string) {
-  const token = readTelegramSessionCookie(request.headers.get("cookie"));
-  return token ? verifyTelegramSessionToken(token, secret) : null;
+function sessionFor(request: Request) {
+  return getVerifiedTelegramSession(request);
 }
 
 function resultResponse(result: { ok: true; value: unknown } | { ok: false; status: number; reason: string }, created = false): Response {
@@ -83,7 +82,7 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
 
     const url = new URL(request.url);
     const organizationId = url.searchParams.get("organizationId") ?? "";
-    const session = sessionFor(request, sessionSecret);
+    const session = await sessionFor(request);
     if (request.method === "GET") {
       try {
         const result = kind === "customers"
