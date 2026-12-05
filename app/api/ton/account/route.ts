@@ -143,6 +143,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(cached.payload, { headers: { "Cache-Control": "no-store, max-age=0" } });
   }
 
+  const failedUntil = accountFailureCache.get(address);
+  if (failedUntil && failedUntil > Date.now()) {
+    return apiError("TON providers could not verify this balance. Please retry in about a minute.", 503);
+  }
+  if (failedUntil) accountFailureCache.delete(address);
+
   // Bound uncached requests before they fan out to multiple public providers.
   // This process-local guard is defense-in-depth, not a distributed edge limit.
   const admission = consumeTonAccountRequest("ton-account-global");
@@ -159,12 +165,6 @@ export async function GET(request: NextRequest) {
     );
   }
   if (cached) accountCache.delete(address);
-
-  const failedUntil = accountFailureCache.get(address);
-  if (failedUntil && failedUntil > Date.now()) {
-    return apiError("TON providers could not verify this balance. Please retry in about a minute.", 503);
-  }
-  if (failedUntil) accountFailureCache.delete(address);
 
   const cachedJetton = jettonCache.get(address);
   const hasCachedJetton = Boolean(cachedJetton && cachedJetton.expiresAt > Date.now());
