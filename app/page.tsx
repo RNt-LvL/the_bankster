@@ -605,6 +605,32 @@ export default function Home() {
         initData = window.Telegram?.WebApp?.initData ?? "";
       }
       if (controller.signal.aborted) return;
+      // Reuse a still-active server session; do not replay the same Telegram initData on every page reload.
+      const existingSessionResponse = await fetch("/api/auth/session", {
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: controller.signal
+      });
+      if (!existingSessionResponse.ok) {
+        setTelegramAuthWarning("Сервер не смог проверить Telegram-сессию. Попробуйте открыть Mini App ещё раз.");
+        return;
+      }
+      const existingSessionData: unknown = await existingSessionResponse.json();
+      if (
+        typeof existingSessionData === "object" &&
+        existingSessionData !== null &&
+        "authenticated" in existingSessionData &&
+        existingSessionData.authenticated === true &&
+        "telegramUserId" in existingSessionData &&
+        typeof existingSessionData.telegramUserId === "number" &&
+        Number.isSafeInteger(existingSessionData.telegramUserId) &&
+        existingSessionData.telegramUserId > 0
+      ) {
+        setTelegramAuthWarning("");
+        setTelegramDebug("Активная Telegram-сессия подтверждена. Загружаю бизнес-пространство…");
+        setTelegramUserId(existingSessionData.telegramUserId);
+        return;
+      }
       setTelegramDebug(initData ? "Данные Telegram получены. Проверяю подпись на сервере…" : (window.Telegram?.WebApp ? "Telegram SDK есть, но initData не пришёл за 3 секунды." : "Telegram SDK не загрузился. Откройте приложение через меню бота."));
       if (initData) {
         const loginResponse = await fetch("/api/auth/telegram", {
@@ -619,7 +645,7 @@ export default function Home() {
           setTelegramDebug(`Сервер авторизации ответил: HTTP ${loginResponse.status}.`);
           setTelegramAuthWarning(
             loginResponse.status === 503
-              ? "На Render не настроен вход Telegram: нужны TELEGRAM_BOT_TOKEN и AUTH_SESSION_SECRET."
+              ? "На сервере не настроен вход Telegram: нужны TELEGRAM_BOT_TOKEN, AUTH_SESSION_SECRET и DATABASE_URL с миграцией 0004."
               : loginResponse.status === 401
                 ? "Telegram не подтвердил данные входа. Закройте приложение и откройте его заново из чата бота."
                 : loginError.error || "Не удалось подтвердить вход Telegram."
