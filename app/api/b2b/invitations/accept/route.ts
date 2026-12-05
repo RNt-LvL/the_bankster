@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { readTelegramSessionCookie, verifyTelegramSessionToken } from "../../../../../lib/telegram-session.ts";
+import { getVerifiedTelegramSession } from "../../../../../lib/server-auth-session.ts";
 import { isSameOriginRequest } from "../../../../../lib/request-origin.ts";
 import { readBoundedJson } from "../../../../../lib/bounded-json.ts";
 import { getB2BRepository } from "../../../../../lib/b2b-db.ts";
@@ -15,10 +15,8 @@ function json(body: unknown, status = 200) {
 
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) return json({ error: "invalid_origin" }, 403);
-  const secret = process.env.AUTH_SESSION_SECRET;
-  if (!secret || !process.env.DATABASE_URL) return json({ error: "storage_not_configured" }, 503);
-  const cookie = readTelegramSessionCookie(request.headers.get("cookie"));
-  const session = cookie ? verifyTelegramSessionToken(cookie, secret) : null;
+  if (!process.env.DATABASE_URL) return json({ error: "storage_not_configured" }, 503);
+  const session = await getVerifiedTelegramSession(request);
   if (!session) return json({ error: "unauthenticated" }, 401);
   const parsedBody = await readBoundedJson(request, 2048);
   if (!parsedBody.ok) {
