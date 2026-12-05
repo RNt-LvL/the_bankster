@@ -11,7 +11,7 @@ export function createTtlSingleFlight<T>(
       if (inFlight) return inFlight;
 
       const pending = load().then((value) => {
-        if (shouldCache(value)) cached = { value, expiresAt: Date.now() + ttlMs };
+        if (shouldCache(value)) cached = { value, expiresAt: now + ttlMs };
         return value;
       });
       inFlight = pending;
