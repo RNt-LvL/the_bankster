@@ -538,31 +538,50 @@ test("refuses invitation revocation when the actor role changed before the trans
 });
 
 
-test("persists only hashed Telegram session identifiers and supports server-side revocation", async () => {
+test("persists sessions and atomically rejects reused Telegram initData hashes", async () => {
   const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  const usedHashes = new Set<string>();
   let activeHash = "";
   let active = true;
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values });
-      if (text.includes("INSERT INTO auth_sessions")) activeHash = String(values[0]);
+      if (text.includes("INSERT INTO telegram_init_data_uses")) {
+        const hash = String(values[0]);
+        if (usedHashes.has(hash)) return { rows: [] as Row[] };
+        usedHashes.add(hash);
+        return { rows: [{ telegram_hash: hash } as unknown as Row] };
+      }
+      if (text.includes("INSERT INTO auth_sessions")) {
+        activeHash = String(values[0]);
+        active = true;
+      }
       if (text.includes("SELECT EXISTS")) return { rows: [{ active: active && values[0] === activeHash && values[1] === 42 } as unknown as Row] };
       if (text.includes("UPDATE auth_sessions") && values[0] === activeHash) active = false;
       return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
     }
   };
   const repo = createPostgresB2BRepository(sql);
   const digest = "a".repeat(64);
+  const initHash = "b".repeat(64);
   const expiry = new Date(Date.now() + 60_000);
-  await repo.createAuthSession(digest, 42, expiry);
-  assert.match(calls[0].text, /INSERT INTO auth_sessions/);
-  assert.deepEqual(calls[0].values, [digest, 42, expiry]);
+  assert.equal(await repo.createAuthSession(digest, 42, expiry, initHash, 1_800_000_000), true);
+  assert.match(calls[0].text, /DELETE FROM telegram_init_data_uses/);
+  assert.match(calls[1].text, /ON CONFLICT \(telegram_hash\) DO NOTHING/);
+  assert.match(calls[2].text, /INSERT INTO auth_sessions/);
+  assert.deepEqual(calls[2].values, [digest, 42, expiry]);
+  assert.equal(await repo.createAuthSession("c".repeat(64), 42, expiry, initHash, 1_800_000_000), false);
+  assert.equal(calls.filter((call) => call.text.includes("INSERT INTO auth_sessions")).length, 1);
   assert.equal(await repo.isAuthSessionActive(digest, 42), true);
-  assert.equal(await repo.isAuthSessionActive("b".repeat(64), 42), true);
+  assert.equal(await repo.isAuthSessionActive("d".repeat(64), 42), false);
   await repo.revokeAuthSession(digest);
   assert.equal(await repo.isAuthSessionActive(digest, 42), false);
-  assert.match(calls.at(-1)?.text ?? "", /revoked_at = \$2/);
-  assert.deepEqual(calls.at(-1)?.values, [digest, calls.at(-1)?.values[1]]);
+  const revokeCall = calls[calls.length - 2];
+  assert.match(revokeCall.text, /revoked_at = now\(\)/);
+  assert.deepEqual(revokeCall.values, [digest]);
 });
 
 test("rejects malformed or already-expired auth session inserts", async () => {
@@ -571,10 +590,15 @@ test("rejects malformed or already-expired auth session inserts", async () => {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(): Promise<{ rows: Row[] }> {
       called = true;
       return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
     }
   };
   const repo = createPostgresB2BRepository(sql);
-  await assert.rejects(repo.createAuthSession("not-a-digest", 42, new Date(Date.now() + 60_000)), /INVALID_AUTH_SESSION/);
-  await assert.rejects(repo.createAuthSession("a".repeat(64), 42, new Date(Date.now() - 1)), /INVALID_AUTH_SESSION/);
+  const expiry = new Date(Date.now() + 60_000);
+  await assert.rejects(repo.createAuthSession("not-a-digest", 42, expiry, "b".repeat(64), 1_800_000_000), /INVALID_AUTH_SESSION/);
+  await assert.rejects(repo.createAuthSession("a".repeat(64), 42, new Date(Date.now() - 1), "b".repeat(64), 1_800_000_000), /INVALID_AUTH_SESSION/);
+  await assert.rejects(repo.createAuthSession("a".repeat(64), 42, expiry, "not-a-digest", 1_800_000_000), /INVALID_AUTH_SESSION/);
   assert.equal(called, false);
 });
