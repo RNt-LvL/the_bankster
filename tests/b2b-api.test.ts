@@ -39,7 +39,7 @@ test("B2B GET requires a verified session and organization membership", async ()
 });
 
 test("B2B POST enforces same-origin, JSON and payload limit", async () => {
-  const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret });
+  const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret, sessionResolver: testSessionResolver });
   const cookie = await authCookie();
   const crossOrigin = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a", { method: "POST", headers: { cookie, origin: "https://evil.test", "content-type": "application/json" }, body: JSON.stringify({ name: "Acme", email: "a@b.co" }) }));
   assert.equal(crossOrigin.status, 403);
@@ -50,7 +50,7 @@ test("B2B POST enforces same-origin, JSON and payload limit", async () => {
 });
 
 test("B2B POST persists through the scoped service only after role authorization", async () => {
-  const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret });
+  const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret, sessionResolver: testSessionResolver });
   const response = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a", { method: "POST", headers: { cookie: await authCookie(), origin: "https://bankster.test", "content-type": "application/json" }, body: JSON.stringify({ name: "Acme", email: "a@b.co" }) }));
   assert.equal(response.status, 201);
   assert.equal((await response.json() as { data: { id: string } }).data.id, "org_a_new");
@@ -59,7 +59,7 @@ test("B2B POST persists through the scoped service only after role authorization
 test("B2B handlers return a generic 503 when the repository is unavailable", async () => {
   const broken = repository();
   broken.listCustomers = async () => { throw new Error("database credentials must not leak"); };
-  const handlers = createB2BRouteHandlers({ repository: broken, sessionSecret: secret });
+  const handlers = createB2BRouteHandlers({ repository: broken, sessionSecret: secret, sessionResolver: testSessionResolver });
   const response = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a", {
     headers: { cookie: await authCookie() }
   }));
@@ -68,7 +68,7 @@ test("B2B handlers return a generic 503 when the repository is unavailable", asy
 });
 
 test("B2B POST contains request stream failures as a client error", async () => {
-  const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret });
+  const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret, sessionResolver: testSessionResolver });
   const body = new ReadableStream<Uint8Array>({
     pull(controller) { controller.error(new Error("stream failed")); }
   });
@@ -85,7 +85,7 @@ test("B2B POST contains request stream failures as a client error", async () => 
 
 
 test("member role PATCH requires a verified session and same-origin request", async () => {
-  const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret });
+  const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret, sessionResolver: testSessionResolver });
   const denied = await handlers.members(new Request("https://bankster.test/api/b2b/members?organizationId=org_a", {
     method: "PATCH",
     headers: { origin: "https://bankster.test", "content-type": "application/json" },
@@ -114,7 +114,7 @@ test("viewer can read B2B data but cannot create customers, invoices, or manage 
   const viewerRepository = repository();
   viewerRepository.findMembershipRole = async (organizationId, userId) =>
     organizationId === "org_a" && userId === "user_77" ? "viewer" : null;
-  const handlers = createB2BRouteHandlers({ repository: viewerRepository, sessionSecret: secret });
+  const handlers = createB2BRouteHandlers({ repository: viewerRepository, sessionSecret: secret, sessionResolver: testSessionResolver });
   const cookie = await authCookie();
 
   const customersRead = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a", {
@@ -151,7 +151,7 @@ test("a member cannot read or write another organization by changing organizatio
   const scopedRepository = repository();
   scopedRepository.findMembershipRole = async (organizationId, userId) =>
     organizationId === "org_a" && userId === "user_77" ? "owner" : null;
-  const handlers = createB2BRouteHandlers({ repository: scopedRepository, sessionSecret: secret });
+  const handlers = createB2BRouteHandlers({ repository: scopedRepository, sessionSecret: secret, sessionResolver: testSessionResolver });
   const cookie = await authCookie();
 
   const readOtherOrg = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_b", {
@@ -171,7 +171,7 @@ test("a member cannot read or write another organization by changing organizatio
 
 
 test("only invoice managers can void a draft invoice", async () => {
-  const ownerHandlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret });
+  const ownerHandlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret, sessionResolver: testSessionResolver });
   const ownerResponse = await ownerHandlers.invoices(new Request("https://bankster.test/api/b2b/invoices?organizationId=org_a", {
     method: "PATCH", headers: { cookie: await authCookie(), origin: "https://bankster.test", "content-type": "application/json" },
     body: JSON.stringify({ invoiceId: "invoice_1" })
@@ -181,7 +181,7 @@ test("only invoice managers can void a draft invoice", async () => {
 
   const viewerRepository = repository();
   viewerRepository.findMembershipRole = async () => "viewer";
-  const viewerHandlers = createB2BRouteHandlers({ repository: viewerRepository, sessionSecret: secret });
+  const viewerHandlers = createB2BRouteHandlers({ repository: viewerRepository, sessionSecret: secret, sessionResolver: testSessionResolver });
   const viewerResponse = await viewerHandlers.invoices(new Request("https://bankster.test/api/b2b/invoices?organizationId=org_a", {
     method: "PATCH", headers: { cookie: await authCookie(), origin: "https://bankster.test", "content-type": "application/json" },
     body: JSON.stringify({ invoiceId: "invoice_1" })
