@@ -67,10 +67,8 @@ export async function GET(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   if (!isSameOriginRequest(request)) return json({ error: "invalid_origin" }, 403);
-  const secret = process.env.AUTH_SESSION_SECRET;
-  if (!secret || !process.env.DATABASE_URL) return json({ error: "storage_not_configured" }, 503);
-  const cookie = readTelegramSessionCookie(request.headers.get("cookie"));
-  const session = cookie ? verifyTelegramSessionToken(cookie, secret) : null;
+  if (!process.env.DATABASE_URL) return json({ error: "storage_not_configured" }, 503);
+  const session = await getVerifiedTelegramSession(request);
   if (!session) return json({ error: "unauthenticated" }, 401);
   const parsedBody = await readBoundedJson(request, 4096);
   if (!parsedBody.ok) {
