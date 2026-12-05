@@ -185,3 +185,26 @@ test("only invoice managers can void a draft invoice", async () => {
   assert.equal(viewerResponse.status, 403);
   assert.deepEqual(await viewerResponse.json(), { error: "insufficient_role" });
 });
+
+
+test("B2B handlers return 503 instead of 401 when session storage is unavailable", async () => {
+  const broken = repository();
+  broken.isAuthSessionActive = async () => { throw new Error("database unavailable"); };
+  const handlers = createB2BRouteHandlers({ repository: broken, sessionSecret: secret });
+  const response = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a", {
+    headers: { cookie: await authCookie() }
+  }));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "service_unavailable" });
+});
+
+test("B2B handlers fail closed with 503 when session revocation checks are not configured", async () => {
+  const incomplete = repository();
+  delete incomplete.isAuthSessionActive;
+  const handlers = createB2BRouteHandlers({ repository: incomplete, sessionSecret: secret });
+  const response = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a", {
+    headers: { cookie: await authCookie() }
+  }));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "service_unavailable" });
+});
