@@ -587,3 +587,36 @@ test("consumes each Telegram initData signature only once", async () => {
   assert.match(calls[0].text, /ON CONFLICT \(signature_hash\) DO NOTHING RETURNING/);
   assert.deepEqual(calls[0].values, ["a".repeat(64), expiry]);
 });
+
+
+test("creates a Telegram session and consumes initData atomically", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let inTransaction = false;
+  let replayUsed = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      if (text.includes("INSERT INTO telegram_initdata_replays")) {
+        if (replayUsed) return { rows: [] as Row[] };
+        replayUsed = true;
+        return { rows: [{ signature_hash: values[0] } as unknown as Row] };
+      }
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const hash = "b".repeat(64);
+  const sessionId = "00000000-0000-4000-8000-000000000001";
+  const expiry = new Date("2026-12-06T01:00:00Z");
+  const replayExpiry = new Date("2026-12-05T00:05:00Z");
+  assert.equal(await repo.createAuthSessionFromInitData(hash, sessionId, 42, expiry, replayExpiry), true);
+  assert.equal(await repo.createAuthSessionFromInitData(hash, "00000000-0000-4000-8000-000000000002", 42, expiry, replayExpiry), false);
+  assert.equal(calls.filter((call) => call.text.includes("DELETE FROM telegram_initdata_replays")).length, 2);
+  assert.equal(calls.filter((call) => call.text.includes("INSERT INTO telegram_auth_sessions")).length, 1);
+  assert.ok(calls.every((call) => inTransaction === false));
+  assert.deepEqual(calls.find((call) => call.text.includes("INSERT INTO telegram_auth_sessions"))?.values, [sessionId, 42, expiry]);
+});
