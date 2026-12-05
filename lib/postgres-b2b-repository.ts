@@ -302,6 +302,8 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
       }
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
       return sql.transaction(async (tx) => {
+        // Keep the revocation and replay tables bounded without a paid scheduler.
+        await tx.query("DELETE FROM auth_sessions WHERE expires_at < now() - interval '30 days' OR revoked_at < now() - interval '30 days'");
         // Telegram initData is valid only for a short window; prune old replay digests on sign-in.
         await tx.query("DELETE FROM telegram_init_data_uses WHERE auth_date < extract(epoch FROM now())::bigint - 600");
         const replay = await tx.query<{ telegram_hash: string }>(
