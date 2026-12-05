@@ -9,7 +9,8 @@ import {
   listOrganizationInvoices,
   type OrganizationDataRepository
 } from "./b2b-data.ts";
-import { readTelegramSessionCookie, verifyTelegramSessionToken } from "./telegram-session.ts";
+import { readActiveTelegramSession } from "./active-telegram-session.ts";
+import type { TelegramSession } from "./telegram-session.ts";
 import { isSameOriginRequest } from "./request-origin.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -17,6 +18,7 @@ const MAX_BODY_BYTES = 16 * 1024;
 type RouteOptions = {
   repository: OrganizationDataRepository;
   sessionSecret: string;
+  sessionResolver?: (request: Request) => Promise<TelegramSession | null>;
 };
 
 function json(body: unknown, status = 200): Response {
@@ -61,17 +63,12 @@ async function readJson(request: Request): Promise<unknown | null> {
   }
 }
 
-function sessionFor(request: Request, secret: string) {
-  const token = readTelegramSessionCookie(request.headers.get("cookie"));
-  return token ? verifyTelegramSessionToken(token, secret) : null;
-}
-
 function resultResponse(result: { ok: true; value: unknown } | { ok: false; status: number; reason: string }, created = false): Response {
   return result.ok ? json({ data: result.value }, created ? 201 : 200) : json({ error: result.reason }, result.status);
 }
 
 /** Creates same-origin, no-store B2B route handlers. Repository must be constructed server-side. */
-export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptions) {
+export function createB2BRouteHandlers({ repository, sessionSecret, sessionResolver = readActiveTelegramSession }: RouteOptions) {
   if (Buffer.byteLength(sessionSecret, "utf8") < 32) throw new Error("AUTH_SESSION_SECRET_TOO_WEAK");
 
   async function handle(request: Request, kind: "customers" | "invoices" | "audit" | "members"): Promise<Response> {
@@ -83,7 +80,9 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
 
     const url = new URL(request.url);
     const organizationId = url.searchParams.get("organizationId") ?? "";
-    const session = sessionFor(request, sessionSecret);
+    let session;
+    try { session = await sessionResolver(request); }
+    catch { return json({ error: "authentication_unavailable" }, 503); }
     if (request.method === "GET") {
       try {
         const result = kind === "customers"

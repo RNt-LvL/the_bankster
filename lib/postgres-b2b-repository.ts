@@ -26,6 +26,9 @@ export type PostgresB2BRepository = OrganizationDataRepository & {
   listOrganizationInvitations(organizationId: string): Promise<Array<{ id: string; role: "admin" | "accountant" | "viewer"; createdAt: string; expiresAt: string; status: "active" | "accepted" | "revoked" | "expired" }>>;
   revokeOrganizationInvitation(organizationId: string, invitationId: string, actorUserId: string, actorRole: "owner" | "admin"): Promise<boolean>;
   acceptOrganizationInvitation(telegramUserId: number, tokenHash: string): Promise<{ organizationId: string; role: "admin" | "accountant" | "viewer" } | null>;
+  createAuthSession(tokenHash: string, telegramUserId: number, expiresAt: Date, telegramInitDataHash: string, authDate: number): Promise<boolean>;
+  isAuthSessionActive(tokenHash: string, telegramUserId: number): Promise<boolean>;
+  revokeAuthSession(tokenHash: string): Promise<void>;
 };
 
 type CustomerRow = {
@@ -288,6 +291,49 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         );
         return true;
       });
+    },
+
+    async createAuthSession(tokenHash, telegramUserId, expiresAt, telegramInitDataHash, authDate) {
+      if (!/^[a-f0-9]{64}$/.test(tokenHash) || !/^[a-f0-9]{64}$/.test(telegramInitDataHash) ||
+          !Number.isSafeInteger(telegramUserId) || telegramUserId <= 0 ||
+          !Number.isSafeInteger(authDate) || authDate <= 0 ||
+          !(expiresAt instanceof Date) || !Number.isFinite(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) {
+        throw new Error("INVALID_AUTH_SESSION");
+      }
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      return sql.transaction(async (tx) => {
+        // Keep the revocation and replay tables bounded without a paid scheduler.
+        await tx.query("DELETE FROM auth_sessions WHERE expires_at < now() - interval '30 days' OR revoked_at < now() - interval '30 days'");
+        // Telegram initData is valid only for a short window; prune old replay digests on sign-in.
+        await tx.query("DELETE FROM telegram_init_data_uses WHERE auth_date < extract(epoch FROM now())::bigint - 600");
+        const replay = await tx.query<{ telegram_hash: string }>(
+          "INSERT INTO telegram_init_data_uses (telegram_hash, telegram_user_id, auth_date) VALUES ($1, $2, $3) ON CONFLICT (telegram_hash) DO NOTHING RETURNING telegram_hash",
+          [telegramInitDataHash, telegramUserId, authDate]
+        );
+        if (!replay.rows[0]) return false;
+        await tx.query(
+          "INSERT INTO auth_sessions (token_hash, telegram_user_id, expires_at) VALUES ($1, $2, $3)",
+          [tokenHash, telegramUserId, expiresAt]
+        );
+        return true;
+      });
+    },
+
+    async isAuthSessionActive(tokenHash, telegramUserId) {
+      if (!/^[a-f0-9]{64}$/.test(tokenHash) || !Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) return false;
+      const result = await sql.query<{ active: boolean }>(
+        "SELECT EXISTS (SELECT 1 FROM auth_sessions WHERE token_hash = $1 AND telegram_user_id = $2 AND revoked_at IS NULL AND expires_at > now()) AS active",
+        [tokenHash, telegramUserId]
+      );
+      return result.rows[0]?.active === true;
+    },
+
+    async revokeAuthSession(tokenHash) {
+      if (!/^[a-f0-9]{64}$/.test(tokenHash)) return;
+      await sql.query(
+        "UPDATE auth_sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL",
+        [tokenHash]
+      );
     },
 
     async acceptOrganizationInvitation(telegramUserId, tokenHash) {
