@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createB2BRouteHandlers } from "../lib/b2b-api.ts";
-import { createTelegramSessionToken } from "../lib/telegram-session.ts";
+import { createTelegramSessionToken, readTelegramSessionCookie, verifyTelegramSessionToken } from "../lib/telegram-session.ts";
 import type { OrganizationDataRepository } from "../lib/b2b-data.ts";
 
 const secret = "test-session-secret-with-at-least-32-bytes";
@@ -19,13 +19,18 @@ function repository(): OrganizationDataRepository {
     async voidInvoice(org, user, invoiceId) { return { id: invoiceId, customerId: "c1", amount: "1.25", currency: "USDT", status: "void", description: null, createdAt: "2026-01-01T00:00:00.000Z" }; }
   };
 }
+async function testSessionResolver(request: Request) {
+  const token = readTelegramSessionCookie(request.headers.get("cookie"));
+  return token ? verifyTelegramSessionToken(token, secret) : null;
+}
+
 async function authCookie() {
   const token = createTelegramSessionToken(77, secret);
   return "__Host-bankster_session=" + token;
 }
 
 test("B2B GET requires a verified session and organization membership", async () => {
-  const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret });
+  const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret, sessionResolver: testSessionResolver });
   const denied = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a"));
   assert.equal(denied.status, 401);
   const allowed = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a", { headers: { cookie: await authCookie() } }));
