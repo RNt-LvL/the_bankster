@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
-import { getB2BRepository } from "./b2b-db";
-import { readTelegramSessionCookie, verifyTelegramSessionToken, type TelegramSession } from "./telegram-session";
+import { getB2BRepository } from "./b2b-db.ts";
+import { readTelegramSessionCookie, verifyTelegramSessionToken, type TelegramSession } from "./telegram-session.ts";
 
 function tokenHash(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
