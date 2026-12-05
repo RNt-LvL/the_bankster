@@ -84,7 +84,7 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     async consumeTelegramInitData(signatureHash, expiresAt) {
       if (!/^[a-f0-9]{64}$/i.test(signatureHash)) return false;
       const result = await sql.query<{ signature_hash: string }>(
-        "WITH expired AS (DELETE FROM telegram_initdata_replays WHERE expires_at <= now()) INSERT INTO telegram_initdata_replays (signature_hash, expires_at) VALUES ($1, $2) ON CONFLICT (signature_hash) DO NOTHING RETURNING signature_hash",
+        "WITH expired AS (DELETE FROM telegram_initdata_replays WHERE expires_at <= now() RETURNING signature_hash) INSERT INTO telegram_initdata_replays (signature_hash, expires_at) VALUES ($1, $2) ON CONFLICT (signature_hash) DO NOTHING RETURNING signature_hash",
         [signatureHash.toLowerCase(), expiresAt]
       );
       return result.rows.length === 1;
