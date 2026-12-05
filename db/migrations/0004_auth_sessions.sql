@@ -15,4 +15,15 @@ CREATE INDEX IF NOT EXISTS auth_sessions_user_active_idx
   WHERE revoked_at IS NULL;
 CREATE INDEX IF NOT EXISTS auth_sessions_expiry_idx
   ON auth_sessions (expires_at);
+
+-- Keep only the authenticated Telegram initData digest, never the raw payload.
+-- The hash is unique so a valid initData payload cannot mint multiple sessions.
+CREATE TABLE IF NOT EXISTS telegram_init_data_uses (
+  telegram_hash CHAR(64) PRIMARY KEY CHECK (telegram_hash ~ '^[a-f0-9]{64}$'),
+  telegram_user_id BIGINT NOT NULL CHECK (telegram_user_id > 0),
+  auth_date BIGINT NOT NULL CHECK (auth_date > 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS telegram_init_data_uses_created_idx
+  ON telegram_init_data_uses (created_at);
 COMMIT;
