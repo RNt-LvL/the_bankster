@@ -87,6 +87,7 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
       return sql.transaction(async (tx) => {
         await tx.query("DELETE FROM telegram_initdata_replays WHERE expires_at <= now()");
+        await tx.query("DELETE FROM telegram_auth_sessions WHERE expires_at <= now() OR revoked_at < now() - interval '30 days'");
         const consumed = await tx.query<{ signature_hash: string }>(
           "INSERT INTO telegram_initdata_replays (signature_hash, expires_at) VALUES ($1, $2) ON CONFLICT (signature_hash) DO NOTHING RETURNING signature_hash",
           [signatureHash.toLowerCase(), replayExpiresAt]
