@@ -20,6 +20,9 @@ export interface SqlExecutor {
 export type UserOrganization = { organizationId: string; name: string; role: "owner" | "admin" | "accountant" | "viewer"; joinedAt: string | null };
 
 export type PostgresB2BRepository = OrganizationDataRepository & {
+  createAuthSession(sessionId: string, telegramUserId: number, expiresAt: Date): Promise<void>;
+  isAuthSessionActive(sessionId: string, telegramUserId: number): Promise<boolean>;
+  revokeAuthSession(sessionId: string): Promise<void>;
   listUserOrganizations(telegramUserId: number): Promise<UserOrganization[]>;
   ensureTelegramWorkspace(telegramUserId: number): Promise<{ userId: string; organizationId: string }>;
   createOrganizationInvitation(organizationId: string, actorUserId: string, actorRole: "owner" | "admin", role: "admin" | "accountant" | "viewer", tokenHash: string, expiresAt: Date): Promise<{ id: string; role: "admin" | "accountant" | "viewer"; expiresAt: string }>;
@@ -77,6 +80,30 @@ async function requireActorRole(
 /** Parameterized, tenant-scoped PostgreSQL implementation. */
 export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BRepository {
   return {
+    async createAuthSession(sessionId, telegramUserId, expiresAt) {
+      if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error("INVALID_TELEGRAM_USER_ID");
+      await sql.query(
+        "INSERT INTO telegram_auth_sessions (session_id, telegram_user_id, expires_at) VALUES ($1, $2, $3)",
+        [sessionId, telegramUserId, expiresAt]
+      );
+    },
+
+    async isAuthSessionActive(sessionId, telegramUserId) {
+      if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) return false;
+      const result = await sql.query<{ active: boolean }>(
+        "SELECT EXISTS (SELECT 1 FROM telegram_auth_sessions WHERE session_id = $1 AND telegram_user_id = $2 AND revoked_at IS NULL AND expires_at > now()) AS active",
+        [sessionId, telegramUserId]
+      );
+      return result.rows[0]?.active === true;
+    },
+
+    async revokeAuthSession(sessionId) {
+      await sql.query(
+        "UPDATE telegram_auth_sessions SET revoked_at = now() WHERE session_id = $1 AND revoked_at IS NULL",
+        [sessionId]
+      );
+    },
+
     async ensureTelegramWorkspace(telegramUserId) {
       if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error("INVALID_TELEGRAM_USER_ID");
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
