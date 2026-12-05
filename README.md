@@ -24,6 +24,7 @@ Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides re
 - Sending assets other than TON (including USDT jetton transfers).
 - Payment processing, settlement, payment-volume reporting, fiat rails, card payments, exchange functionality, or company treasury.
 - Member removal, customer deletion, ownership transfer, and audit-log filtering/export.
+- PostgreSQL row-level security (RLS) is not enabled; tenant isolation currently depends on application-level authorization, tenant-scoped queries, and database constraints.
 - For a fresh deployment, authenticated B2B routes require a server-only `DATABASE_URL` and all five SQL migrations applied to a persistent database. The current preview has completed this setup.
 - KYC/AML workflows, compliance review, production monitoring, and independent security audit.
 
@@ -100,6 +101,7 @@ Telegram Mini App identity is validated server-side. `lib/telegram-auth.ts` veri
 - Verify token master addresses against authoritative sources; never trust a token ticker alone.
 - If outgoing TON transfers are added in a future, separately reviewed feature, test wallet approval, address validation, fees, rejection, expiry, and post-confirmation history before enabling them.
 - Verify edge-level rate limiting, security headers, dependency scanning, and security monitoring in the deployment environment; the current TON API limiter is process-local defense-in-depth, not a distributed edge control.
+- Verify that the Render proxy overwrites/normalizes `X-Forwarded-Host` and `X-Forwarded-Proto` before relying on them in same-origin checks.
 - Complete independent security, legal, and compliance reviews before offering real-money services.
 - Obtain jurisdiction-specific legal advice before offering exchange, custody, fiat on/off ramps, cards, or other regulated financial services.
 
