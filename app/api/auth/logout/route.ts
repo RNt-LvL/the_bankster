@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { clearTelegramSessionCookie } from "../../../../lib/telegram-session";
 import { isSameOriginRequest } from "../../../../lib/request-origin";
+import { revokeTelegramSession } from "../../../../lib/active-telegram-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +13,12 @@ export async function POST(request: NextRequest) {
       status: 403,
       headers: { "Cache-Control": "no-store, max-age=0" }
     });
+  }
+
+  try {
+    await revokeTelegramSession(request);
+  } catch {
+    return NextResponse.json({ error: "authentication_unavailable" }, { status: 503, headers: { "Cache-Control": "no-store, max-age=0" } });
   }
 
   const response = NextResponse.json({ authenticated: false }, {
