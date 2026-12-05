@@ -540,12 +540,14 @@ test("refuses invitation revocation when the actor role changed before the trans
 
 test("persists only hashed Telegram session identifiers and supports server-side revocation", async () => {
   const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let activeHash = "";
   let active = true;
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values });
-      if (text.includes("SELECT EXISTS")) return { rows: [{ active } as unknown as Row] };
-      if (text.includes("UPDATE auth_sessions")) active = false;
+      if (text.includes("INSERT INTO auth_sessions")) activeHash = String(values[0]);
+      if (text.includes("SELECT EXISTS")) return { rows: [{ active: active && values[0] === activeHash && values[1] === 42 } as unknown as Row] };
+      if (text.includes("UPDATE auth_sessions") && values[0] === activeHash) active = false;
       return { rows: [] as Row[] };
     }
   };
