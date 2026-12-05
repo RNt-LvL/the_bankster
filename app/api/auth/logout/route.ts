@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clearTelegramSessionCookie } from "../../../../lib/telegram-session";
+import { clearTelegramSessionCookie, readTelegramSessionCookie, verifyTelegramSessionToken } from "../../../../lib/telegram-session";
+import { getB2BRepository } from "../../../../lib/b2b-db";
 import { isSameOriginRequest } from "../../../../lib/request-origin";
 
 export const runtime = "nodejs";
@@ -14,6 +15,16 @@ export async function POST(request: NextRequest) {
     });
   }
 
+  const secret = process.env.AUTH_SESSION_SECRET;
+  const token = readTelegramSessionCookie(request.headers.get("cookie"));
+  const session = secret && token ? verifyTelegramSessionToken(token, secret) : null;
+  if (session) {
+    try {
+      await getB2BRepository().revokeAuthSession(session.sessionId);
+    } catch {
+      return NextResponse.json({ error: "session_revocation_unavailable" }, { status: 503, headers: { "Cache-Control": "no-store, max-age=0" } });
+    }
+  }
   const response = NextResponse.json({ authenticated: false }, {
     headers: { "Cache-Control": "no-store, max-age=0", Pragma: "no-cache" }
   });
