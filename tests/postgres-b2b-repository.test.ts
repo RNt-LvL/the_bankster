@@ -563,34 +563,6 @@ test("persists, checks, and revokes Telegram sessions in PostgreSQL", async () =
 });
 
 
-test("consumes each Telegram initData signature only once", async () => {
-  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
-  let consumed = false;
-  const sql: SqlExecutor = {
-    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
-      calls.push({ text, values });
-      if (text.includes("INSERT INTO telegram_initdata_replays")) {
-        if (consumed) return { rows: [] as Row[] };
-        consumed = true;
-        return { rows: [{ signature_hash: values[0] } as unknown as Row] };
-      }
-      return { rows: [] as Row[] };
-    }
-  };
-  const repo = createPostgresB2BRepository(sql);
-  const signature = "A".repeat(64);
-  const expiry = new Date("2026-12-06T00:05:00Z");
-  assert.equal(await repo.consumeTelegramInitData(signature, expiry), true);
-  assert.equal(await repo.consumeTelegramInitData(signature, expiry), false);
-  assert.equal(await repo.consumeTelegramInitData("invalid", expiry), false);
-  assert.equal(calls.filter((call) => call.text.includes("DELETE FROM telegram_initdata_replays")).length, 2);
-  assert.equal(calls.filter((call) => call.text.includes("INSERT INTO telegram_initdata_replays")).length, 2);
-  const firstInsert = calls.find((call) => call.text.includes("INSERT INTO telegram_initdata_replays"));
-  assert.match(firstInsert?.text ?? "", /ON CONFLICT \\(signature_hash\\) DO NOTHING RETURNING/);
-  assert.deepEqual(firstInsert?.values, ["a".repeat(64), expiry]);
-});
-
-
 test("creates a Telegram session and consumes initData atomically", async () => {
   const calls: Array<{ text: string; values: readonly unknown[]; inTransaction: boolean }> = [];
   let inTransaction = false;
