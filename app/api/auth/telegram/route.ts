@@ -54,6 +54,12 @@ export async function POST(request: NextRequest) {
 
   const user = verifyTelegramWebAppInitData(initData, botToken);
   if (!user) return errorResponse("Telegram authentication data is invalid or expired.", 401);
+  const initDataParams = new URLSearchParams(initData);
+  const telegramInitDataHash = initDataParams.get("hash") ?? "";
+  const authDate = Number(initDataParams.get("auth_date"));
+  if (!/^[a-f0-9]{64}$/.test(telegramInitDataHash) || !Number.isSafeInteger(authDate) || authDate <= 0) {
+    return errorResponse("Telegram authentication data is invalid.", 401);
+  }
 
   const nowSeconds = Math.floor(Date.now() / 1000);
   const token = createTelegramSessionToken(user.id, sessionSecret, nowSeconds, SESSION_TTL_SECONDS);
@@ -61,7 +67,8 @@ export async function POST(request: NextRequest) {
   const session = token ? verifyTelegramSessionToken(token, sessionSecret, nowSeconds) : null;
   if (!cookie || !token || !session) return errorResponse("Could not create an authenticated session.", 500);
   try {
-    await persistTelegramSession(token, session);
+    const created = await persistTelegramSession(token, session, telegramInitDataHash, authDate);
+    if (!created) return errorResponse("Telegram authentication data has already been used.", 401);
   } catch {
     return errorResponse("Authentication storage is temporarily unavailable.", 503);
   }
