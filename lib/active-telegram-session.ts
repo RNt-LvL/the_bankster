@@ -20,12 +20,14 @@ export async function readActiveTelegramSession(request: Request | NextRequest):
 }
 
 /** Persists only a digest of the signed bearer token. */
-export async function persistTelegramSession(token: string, session: TelegramSession): Promise<void> {
+export async function persistTelegramSession(token: string, session: TelegramSession, telegramInitDataHash: string, authDate: number): Promise<boolean> {
   if (!process.env.DATABASE_URL) throw new Error("AUTH_SESSION_STORE_NOT_CONFIGURED");
-  await getB2BRepository().createAuthSession(
+  return getB2BRepository().createAuthSession(
     tokenHash(token),
     session.telegramUserId,
-    new Date(session.expiresAt * 1000)
+    new Date(session.expiresAt * 1000),
+    telegramInitDataHash,
+    authDate
   );
 }
 
