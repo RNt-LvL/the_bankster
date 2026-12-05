@@ -4,7 +4,7 @@ import { authorizeOrganizationAction, type OrganizationAuthorizationRepository, 
 import type { TelegramSession } from "../lib/telegram-session.ts";
 
 const NOW = 1_800_000_000;
-const session: TelegramSession = { telegramUserId: 42, issuedAt: NOW - 60, expiresAt: NOW + 3600 };
+const session: TelegramSession = { telegramUserId: 42, issuedAt: NOW - 60, expiresAt: NOW + 3600, sessionId: "00000000-0000-4000-8000-000000000001" };
 
 function repository(role: OrganizationRole | null, linkedUser: string | null = "user_42") {
   const calls: string[] = [];
