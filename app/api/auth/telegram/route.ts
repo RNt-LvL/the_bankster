@@ -56,6 +56,14 @@ export async function POST(request: NextRequest) {
   if (!user) return errorResponse("Telegram authentication data is invalid or expired.", 401);
 
   const nowSeconds = Math.floor(Date.now() / 1000);
+  const signatureHash = new URLSearchParams(initData).get("hash");
+  if (!signatureHash) return errorResponse("Telegram authentication data is invalid or expired.", 401);
+  try {
+    const consumed = await getB2BRepository().consumeTelegramInitData(signatureHash, new Date((nowSeconds + 300) * 1000));
+    if (!consumed) return errorResponse("Telegram authentication data has already been used.", 401);
+  } catch {
+    return errorResponse("Could not verify Telegram authentication state.", 503);
+  }
   const token = createTelegramSessionToken(user.id, sessionSecret, nowSeconds, SESSION_TTL_SECONDS);
   const verified = token ? verifyTelegramSessionToken(token, sessionSecret, nowSeconds) : null;
   const cookie = token ? createTelegramSessionCookie(token, SESSION_TTL_SECONDS) : null;
