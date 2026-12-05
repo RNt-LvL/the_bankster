@@ -22,7 +22,14 @@ export async function POST(request: NextRequest) {
     try {
       await getB2BRepository().revokeAuthSession(session.sessionId);
     } catch {
-      return NextResponse.json({ error: "session_revocation_unavailable" }, { status: 503, headers: { "Cache-Control": "no-store, max-age=0" } });
+      // Remove this browser's credential even when the server cannot reach
+      // PostgreSQL. A copied token remains valid until expiry, so report 503.
+      const response = NextResponse.json({ error: "session_revocation_unavailable" }, {
+        status: 503,
+        headers: { "Cache-Control": "no-store, max-age=0", Pragma: "no-cache" }
+      });
+      response.headers.append("Set-Cookie", clearTelegramSessionCookie());
+      return response;
     }
   }
   const response = NextResponse.json({ authenticated: false }, {
