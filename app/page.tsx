@@ -741,7 +741,7 @@ export default function Home() {
         method: "POST",
         credentials: "same-origin"
       });
-      if (response.ok) setTelegramUserId(null);
+      if (response.ok || response.status === 503) setTelegramUserId(null);
     } catch {
       // Keep the current authenticated UI if the server could not clear the cookie.
     }
