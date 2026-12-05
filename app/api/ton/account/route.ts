@@ -3,6 +3,7 @@ import { normalizeTonAddress } from "../../../../lib/ton-address";
 import { consumeTonAccountRequest } from "../../../../lib/ton-inbound-rate-limit";
 import { withProviderRateLimit } from "../../../../lib/ton-provider-rate-limit";
 import { createAsyncRequestDeduper } from "../../../../lib/async-request-dedupe";
+import { withFallbackTimeout } from "../../../../lib/with-fallback-timeout";
 import { readBoundedJson } from "../../../../lib/read-bounded-json";
 import {
   parseJettonBalanceResponse,
@@ -187,7 +188,7 @@ export async function GET(request: NextRequest) {
       hasCachedJetton ? Promise.resolve(null) : preferTonCenter
         ? fetchJson("toncenter-usdt", `https://toncenter.com/api/v3/jetton/wallets?owner_address=${encodeURIComponent(address)}&jetton_address=${USDT_MASTER}&limit=1`, { headers: tonCenterHeaders }, 7000)
         : fetchJson("tonapi-usdt", `${TONAPI}/accounts/${encodeURIComponent(address)}/jettons`, { headers: tonApiHeaders }, 7000),
-      fetchMarketPrices()
+      withFallbackTimeout(fetchMarketPrices(), 2500, { ton: null, usdt: null })
     ]);
 
     let balanceNano = preferTonCenter
