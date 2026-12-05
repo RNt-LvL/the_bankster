@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clearTelegramSessionCookie, readTelegramSessionCookie, verifyTelegramSessionToken } from "../../../../lib/telegram-session";
+import { clearTelegramSessionCookie, readTelegramSessionCookie } from "../../../../lib/telegram-session";
+import { getVerifiedTelegramSession } from "../../../../lib/server-auth-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export async function GET(request: NextRequest) {
-  const secret = process.env.AUTH_SESSION_SECRET;
   const token = readTelegramSessionCookie(request.headers.get("cookie"));
-  const session = secret && token ? verifyTelegramSessionToken(token, secret) : null;
+  const session = await getVerifiedTelegramSession(request);
 
   const response = NextResponse.json(
     session
