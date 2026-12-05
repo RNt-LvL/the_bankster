@@ -49,10 +49,8 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
-  const secret = process.env.AUTH_SESSION_SECRET;
-  if (!secret || !process.env.DATABASE_URL) return json({ error: "storage_not_configured" }, 503);
-  const cookie = readTelegramSessionCookie(request.headers.get("cookie"));
-  const session = cookie ? verifyTelegramSessionToken(cookie, secret) : null;
+  if (!process.env.DATABASE_URL) return json({ error: "storage_not_configured" }, 503);
+  const session = await getVerifiedTelegramSession(request);
   if (!session) return json({ error: "unauthenticated" }, 401);
   const organizationId = request.nextUrl.searchParams.get("organizationId") ?? "";
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(organizationId)) return json({ error: "invalid_organization" }, 400);
