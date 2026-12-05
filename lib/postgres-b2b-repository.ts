@@ -27,8 +27,8 @@ export type PostgresB2BRepository = OrganizationDataRepository & {
   revokeOrganizationInvitation(organizationId: string, invitationId: string, actorUserId: string, actorRole: "owner" | "admin"): Promise<boolean>;
   acceptOrganizationInvitation(telegramUserId: number, tokenHash: string): Promise<{ organizationId: string; role: "admin" | "accountant" | "viewer" } | null>;
   createAuthSession(tokenHash: string, telegramUserId: number, expiresAt: Date): Promise<void>;
-  isAuthSessionActive(tokenHash: string, telegramUserId: number, now?: Date): Promise<boolean>;
-  revokeAuthSession(tokenHash: string, now?: Date): Promise<void>;
+  isAuthSessionActive(tokenHash: string, telegramUserId: number): Promise<boolean>;
+  revokeAuthSession(tokenHash: string): Promise<void>;
 };
 
 type CustomerRow = {
@@ -304,20 +304,20 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
       );
     },
 
-    async isAuthSessionActive(tokenHash, telegramUserId, now = new Date()) {
+    async isAuthSessionActive(tokenHash, telegramUserId) {
       if (!/^[a-f0-9]{64}$/.test(tokenHash) || !Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) return false;
       const result = await sql.query<{ active: boolean }>(
-        "SELECT EXISTS (SELECT 1 FROM auth_sessions WHERE token_hash = $1 AND telegram_user_id = $2 AND revoked_at IS NULL AND expires_at > $3) AS active",
-        [tokenHash, telegramUserId, now]
+        "SELECT EXISTS (SELECT 1 FROM auth_sessions WHERE token_hash = $1 AND telegram_user_id = $2 AND revoked_at IS NULL AND expires_at > now()) AS active",
+        [tokenHash, telegramUserId]
       );
       return result.rows[0]?.active === true;
     },
 
-    async revokeAuthSession(tokenHash, now = new Date()) {
+    async revokeAuthSession(tokenHash) {
       if (!/^[a-f0-9]{64}$/.test(tokenHash)) return;
       await sql.query(
-        "UPDATE auth_sessions SET revoked_at = $2 WHERE token_hash = $1 AND revoked_at IS NULL",
-        [tokenHash, now]
+        "UPDATE auth_sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL",
+        [tokenHash]
       );
     },
 
