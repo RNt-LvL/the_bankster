@@ -8,7 +8,7 @@ Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides re
 - TON Connect wallet connection; wallet keys remain in the user's wallet.
 - Read-only TON account balance and recent transaction activity through a server API route.
 - Receive TON: display and copy the connected wallet's public TON address.
-- Send TON from the connected wallet through TON Connect, with raw/friendly address checksum checks, exact uint64 nanoTON amount parsing, TON mainnet enforcement, a minimum 0.1 TON fee reserve, and explicit wallet approval.
+- Connect a TON wallet in read-only mode to display its public receive address, verified TON/USDT balances, and recent on-chain activity.
 - Read-only USDT jetton balance lookup using the configured official TON USDT master contract.
 - USD market-price lookup for TON and USDT when the external price provider is available.
 - Wallet data is cleared when the connected address changes or disconnects.
@@ -28,7 +28,7 @@ Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides re
 - For a fresh deployment, authenticated B2B routes require a server-only `DATABASE_URL` and all three SQL migrations applied to a persistent database. The current preview has completed this setup.
 - KYC/AML workflows, compliance review, production monitoring, and independent security audit.
 
-TON receive and wallet-approved TON sends are implemented, but they have not yet completed end-to-end testing with multiple real wallets. The wallet performs final validation and requires the user to approve every transfer; blockchain fees apply and confirmed transfers are irreversible. B2B demo metrics are not live financial data. External API prices and indexed account data may be delayed, rate-limited, or unavailable. The account route uses public TonAPI by default and can use TON Center when `TONCENTER_API_KEY` is configured. Uncached TON account requests pass a bounded process-local admission limiter and return HTTP 429 with `Retry-After` when its burst budget is exhausted. Outbound account-provider requests are serialized and rate-limited per provider host in each application process to reduce upstream HTTP 429 responses. Both controls are process-local safeguards, not distributed or edge-level rate limits; cached account responses do not consume the inbound budget. TON price lookup tries Coinbase, then CoinGecko and Kraken; USDT price lookup tries CoinGecko, then Coinbase and Kraken. Only TON and the recognized TON USDT jetton are currently supported by the account endpoint.
+The TON wallet integration is read-only: it displays the public receive address, verified balances, and recent activity. This application does not construct, sign, or submit outgoing wallet transactions. B2B demo metrics are not live financial data. External API prices and indexed account data may be delayed, rate-limited, or unavailable. The account route uses public TonAPI by default and can use TON Center when `TONCENTER_API_KEY` is configured. Uncached TON account requests pass a bounded process-local admission limiter and return HTTP 429 with `Retry-After` when its burst budget is exhausted. Outbound account-provider requests are serialized and rate-limited per provider host in each application process to reduce upstream HTTP 429 responses. Both controls are process-local safeguards, not distributed or edge-level rate limits; cached account responses do not consume the inbound budget. TON price lookup tries Coinbase, then CoinGecko and Kraken; USDT price lookup tries CoinGecko, then Coinbase and Kraken. Only TON and the recognized TON USDT jetton are currently supported by the account endpoint.
 
 **Never enter or share a seed phrase or private key with this application or anyone assisting with it.**
 
@@ -97,7 +97,7 @@ Telegram Mini App identity must be validated server-side before any authenticate
 - Keep signing and private keys in the user's wallet; never request or store seed phrases/private keys.
 - Validate all upstream API responses, handle rate limits, and communicate stale/unavailable data clearly.
 - Verify token master addresses against authoritative sources; never trust a token ticker alone.
-- Test wallet-approved transfers with multiple TON mainnet wallets and verify address checksum handling, fees, rejection, expiry, and post-confirmation history before public launch.
+- If outgoing TON transfers are added in a future, separately reviewed feature, test wallet approval, address validation, fees, rejection, expiry, and post-confirmation history before enabling them.
 - Add authenticated backend controls, rate limiting, secure headers, dependency scanning, and security monitoring.
 - Complete independent security, legal, and compliance reviews before offering real-money services.
 - Obtain jurisdiction-specific legal advice before offering exchange, custody, fiat on/off ramps, cards, or other regulated financial services.
