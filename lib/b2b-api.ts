@@ -61,14 +61,21 @@ async function readJson(request: Request): Promise<unknown | null> {
   }
 }
 
-async function sessionFor(request: Request, secret: string, repository: RouteOptions["repository"]) {
+type SessionLookup =
+  | { state: "active"; session: NonNullable<ReturnType<typeof verifyTelegramSessionToken>> }
+  | { state: "invalid"; session: null }
+  | { state: "unavailable"; session: null };
+
+async function sessionFor(request: Request, secret: string, repository: RouteOptions["repository"]): Promise<SessionLookup> {
   const token = readTelegramSessionCookie(request.headers.get("cookie"));
   const session = token ? verifyTelegramSessionToken(token, secret) : null;
-  if (!session || !repository.isAuthSessionActive) return null;
+  if (!session) return { state: "invalid", session: null };
+  if (!repository.isAuthSessionActive) return { state: "unavailable", session: null };
   try {
-    return await repository.isAuthSessionActive(session.sessionId, session.telegramUserId) ? session : null;
+    const active = await repository.isAuthSessionActive(session.sessionId, session.telegramUserId);
+    return active ? { state: "active", session } : { state: "invalid", session: null };
   } catch {
-    return null;
+    return { state: "unavailable", session: null };
   }
 }
 
@@ -89,7 +96,9 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
 
     const url = new URL(request.url);
     const organizationId = url.searchParams.get("organizationId") ?? "";
-    const session = await sessionFor(request, sessionSecret, repository);
+    const sessionLookup = await sessionFor(request, sessionSecret, repository);
+    if (sessionLookup.state === "unavailable") return json({ error: "service_unavailable" }, 503);
+    const session = sessionLookup.session;
     if (request.method === "GET") {
       try {
         const result = kind === "customers"
