@@ -1,14 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clearTelegramSessionCookie, readTelegramSessionCookie, verifyTelegramSessionToken } from "../../../../lib/telegram-session";
+import { clearTelegramSessionCookie, readTelegramSessionCookie } from "../../../../lib/telegram-session";
+import { inspectTelegramSession } from "../../../../lib/server-auth-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export async function GET(request: NextRequest) {
-  const secret = process.env.AUTH_SESSION_SECRET;
   const token = readTelegramSessionCookie(request.headers.get("cookie"));
-  const session = secret && token ? verifyTelegramSessionToken(token, secret) : null;
+  const inspection = await inspectTelegramSession(request);
+  if (inspection.state === "unavailable") {
+    return NextResponse.json({ error: "session_store_unavailable" }, {
+      status: 503,
+      headers: { "Cache-Control": "no-store, max-age=0", Pragma: "no-cache", Vary: "Cookie" }
+    });
+  }
+  const session = inspection.session;
 
   const response = NextResponse.json(
     session

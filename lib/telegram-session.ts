@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 
 const COOKIE_NAME = "__Host-bankster_session";
 const DEFAULT_TTL_SECONDS = 60 * 60;
@@ -8,6 +8,7 @@ export type TelegramSession = {
   telegramUserId: number;
   issuedAt: number;
   expiresAt: number;
+  sessionId: string;
 };
 
 type SessionPayload = {
@@ -15,6 +16,7 @@ type SessionPayload = {
   sub: number;
   iat: number;
   exp: number;
+  jti: string;
 };
 
 function isValidSecret(secret: string): boolean {
@@ -38,10 +40,11 @@ function parsePayload(value: unknown): SessionPayload | null {
     (payload.sub as number) <= 0 ||
     !Number.isSafeInteger(payload.iat) ||
     !Number.isSafeInteger(payload.exp) ||
+    typeof payload.jti !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.jti) ||
     (payload.exp as number) <= (payload.iat as number) ||
     (payload.exp as number) - (payload.iat as number) > MAX_TTL_SECONDS
   ) return null;
-  return { v: 1, sub: payload.sub as number, iat: payload.iat as number, exp: payload.exp as number };
+  return { v: 1, sub: payload.sub as number, iat: payload.iat as number, exp: payload.exp as number, jti: payload.jti };
 }
 
 /** Creates a short-lived, signed session token. Secret must be server-only and at least 32 UTF-8 bytes. */
@@ -61,7 +64,7 @@ export function createTelegramSessionToken(
     ttlSeconds > MAX_TTL_SECONDS
   ) return null;
 
-  const payload: SessionPayload = { v: 1, sub: telegramUserId, iat: nowSeconds, exp: nowSeconds + ttlSeconds };
+  const payload: SessionPayload = { v: 1, sub: telegramUserId, iat: nowSeconds, exp: nowSeconds + ttlSeconds, jti: randomUUID() };
   const encoded = encode(payload);
   return `${encoded}.${sign(encoded, secret).toString("base64url")}`;
 }
@@ -93,7 +96,7 @@ export function verifyTelegramSessionToken(
   }
   const payload = parsePayload(decoded);
   if (!payload || payload.iat > nowSeconds + 30 || payload.exp <= nowSeconds) return null;
-  return { telegramUserId: payload.sub, issuedAt: payload.iat, expiresAt: payload.exp };
+  return { telegramUserId: payload.sub, issuedAt: payload.iat, expiresAt: payload.exp, sessionId: payload.jti };
 }
 
 /** Secure host-only cookie attributes; intended for HTTPS responses only. */
@@ -109,7 +112,7 @@ export function createTelegramSessionCookie(token: string, maxAgeSeconds = DEFAU
   return `${COOKIE_NAME}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
 }
 
-/** Clears the browser cookie. Stateless tokens remain valid until expiry if copied elsewhere. */
+/** Clears the browser cookie. The matching server-side session must also be revoked. */
 export function clearTelegramSessionCookie(): string {
   return `${COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 }

@@ -15,7 +15,7 @@ import { isSameOriginRequest } from "./request-origin.ts";
 const MAX_BODY_BYTES = 16 * 1024;
 
 type RouteOptions = {
-  repository: OrganizationDataRepository;
+  repository: OrganizationDataRepository & { isAuthSessionActive?: (sessionId: string, telegramUserId: number) => Promise<boolean> };
   sessionSecret: string;
 };
 
@@ -61,9 +61,22 @@ async function readJson(request: Request): Promise<unknown | null> {
   }
 }
 
-function sessionFor(request: Request, secret: string) {
+type SessionLookup =
+  | { state: "active"; session: NonNullable<ReturnType<typeof verifyTelegramSessionToken>> }
+  | { state: "invalid"; session: null }
+  | { state: "unavailable"; session: null };
+
+async function sessionFor(request: Request, secret: string, repository: RouteOptions["repository"]): Promise<SessionLookup> {
   const token = readTelegramSessionCookie(request.headers.get("cookie"));
-  return token ? verifyTelegramSessionToken(token, secret) : null;
+  const session = token ? verifyTelegramSessionToken(token, secret) : null;
+  if (!session) return { state: "invalid", session: null };
+  if (!repository.isAuthSessionActive) return { state: "unavailable", session: null };
+  try {
+    const active = await repository.isAuthSessionActive(session.sessionId, session.telegramUserId);
+    return active ? { state: "active", session } : { state: "invalid", session: null };
+  } catch {
+    return { state: "unavailable", session: null };
+  }
 }
 
 function resultResponse(result: { ok: true; value: unknown } | { ok: false; status: number; reason: string }, created = false): Response {
@@ -83,7 +96,9 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
 
     const url = new URL(request.url);
     const organizationId = url.searchParams.get("organizationId") ?? "";
-    const session = sessionFor(request, sessionSecret);
+    const sessionLookup = await sessionFor(request, sessionSecret, repository);
+    if (sessionLookup.state === "unavailable") return json({ error: "service_unavailable" }, 503);
+    const session = sessionLookup.session;
     if (request.method === "GET") {
       try {
         const result = kind === "customers"

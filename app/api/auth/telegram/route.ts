@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyTelegramWebAppInitData } from "../../../../lib/telegram-auth";
-import { createTelegramSessionCookie, createTelegramSessionToken } from "../../../../lib/telegram-session";
+import { createTelegramSessionCookie, createTelegramSessionToken, verifyTelegramSessionToken } from "../../../../lib/telegram-session";
 import { readBoundedJson } from "../../../../lib/bounded-json";
 import { isSameOriginRequest } from "../../../../lib/request-origin";
+import { getB2BRepository } from "../../../../lib/b2b-db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,7 +49,7 @@ export async function POST(request: NextRequest) {
 
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   const sessionSecret = process.env.AUTH_SESSION_SECRET;
-  if (!botToken || !sessionSecret) {
+  if (!botToken || !sessionSecret || !process.env.DATABASE_URL) {
     return errorResponse("Telegram authentication is not configured on this server.", 503);
   }
 
@@ -55,9 +57,25 @@ export async function POST(request: NextRequest) {
   if (!user) return errorResponse("Telegram authentication data is invalid or expired.", 401);
 
   const nowSeconds = Math.floor(Date.now() / 1000);
+  const telegramSignature = new URLSearchParams(initData).get("hash");
+  if (!telegramSignature) return errorResponse("Telegram authentication data is invalid or expired.", 401);
+  const signatureHash = createHash("sha256").update(telegramSignature.toLowerCase()).digest("hex");
   const token = createTelegramSessionToken(user.id, sessionSecret, nowSeconds, SESSION_TTL_SECONDS);
+  const verified = token ? verifyTelegramSessionToken(token, sessionSecret, nowSeconds) : null;
   const cookie = token ? createTelegramSessionCookie(token, SESSION_TTL_SECONDS) : null;
-  if (!cookie) return errorResponse("Could not create an authenticated session.", 500);
+  if (!cookie || !verified) return errorResponse("Could not create an authenticated session.", 500);
+  try {
+    const created = await getB2BRepository().createAuthSessionFromInitData(
+      signatureHash,
+      verified.sessionId,
+      user.id,
+      new Date(verified.expiresAt * 1000),
+      new Date((nowSeconds + 300) * 1000)
+    );
+    if (!created) return errorResponse("Telegram authentication data has already been used.", 401);
+  } catch {
+    return errorResponse("Could not persist an authenticated session.", 503);
+  }
 
   const response = NextResponse.json({ authenticated: true }, {
     headers: { "Cache-Control": "no-store, max-age=0", Pragma: "no-cache" }

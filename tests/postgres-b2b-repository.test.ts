@@ -474,3 +474,124 @@ test("admins cannot promote members to admin or change an existing admin role", 
     assert.equal(calls.some((text) => text.includes("INSERT INTO organization_audit_events")), false);
   }
 });
+
+
+test("lists organization invitations without exposing token hashes and derives lifecycle status", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      return { rows: [{
+        id: "invite-1", role: "viewer", created_at: "2026-01-01T00:00:00Z",
+        expires_at: "2099-01-01T00:00:00Z", accepted_at: null, revoked_at: null
+      } as unknown as Row] };
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const invitations = await repo.listOrganizationInvitations("org_a");
+  assert.equal(invitations[0].status, "active");
+  assert.deepEqual(calls[0].values, ["org_a"]);
+  assert.match(calls[0].text, /WHERE organization_id = \$1/);
+  assert.doesNotMatch(calls[0].text, /token_hash/);
+  assert.equal("tokenHash" in invitations[0], false);
+});
+
+test("revokes an active invitation under locks and writes audit in the same transaction", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[]; inTransaction: boolean }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values, inTransaction });
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
+      if (text.includes("SELECT accepted_at, revoked_at")) return { rows: [{ accepted_at: null, revoked_at: null, expires_at: "2099-01-01T00:00:00Z" } as unknown as Row] };
+      if (text.includes("UPDATE organization_invitations")) return { rows: [{ id: "invite-1" } as unknown as Row] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.equal(await repo.revokeOrganizationInvitation("org_a", "invite-1", "owner-1", "owner"), true);
+  assert.ok(calls.some((call) => call.text.includes("FOR UPDATE") && call.values[1] === "owner-1"));
+  assert.ok(calls.some((call) => call.text.includes("FOR UPDATE") && call.values[1] === "invite-1"));
+  const audit = calls.find((call) => call.text.includes("member.invitation_revoked"));
+  assert.ok(audit?.inTransaction);
+  assert.deepEqual(audit?.values.slice(1), ["org_a", "owner-1", "invite-1"]);
+});
+
+test("refuses invitation revocation when the actor role changed before the transaction", async () => {
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(): Promise<{ rows: Row[] }> {
+      return { rows: [{ role: "viewer" } as unknown as Row] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  await assert.rejects(
+    repo.revokeOrganizationInvitation("org_a", "invite-1", "actor-1", "owner"),
+    /INVITATION_PERMISSION_CHANGED/
+  );
+});
+
+
+test("persists, checks, and revokes Telegram sessions in PostgreSQL", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let active = true;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      if (text.includes("SELECT EXISTS")) return { rows: [{ active } as unknown as Row] };
+      if (text.includes("UPDATE telegram_auth_sessions")) active = false;
+      return { rows: [] as Row[] };
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const expiry = new Date("2026-12-06T00:00:00Z");
+  await repo.createAuthSession("00000000-0000-4000-8000-000000000001", 42, expiry);
+  assert.equal(await repo.isAuthSessionActive("00000000-0000-4000-8000-000000000001", 42), true);
+  await repo.revokeAuthSession("00000000-0000-4000-8000-000000000001");
+  assert.equal(await repo.isAuthSessionActive("00000000-0000-4000-8000-000000000001", 42), false);
+  assert.match(calls[0].text, /INSERT INTO telegram_auth_sessions/);
+  assert.deepEqual(calls[0].values, ["00000000-0000-4000-8000-000000000001", 42, expiry]);
+  assert.match(calls[1].text, /revoked_at IS NULL AND expires_at > now\(\)/);
+  assert.deepEqual(calls[1].values, ["00000000-0000-4000-8000-000000000001", 42]);
+  assert.match(calls[2].text, /SET revoked_at = now\(\)/);
+});
+
+
+test("creates a Telegram session and consumes initData atomically", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[]; inTransaction: boolean }> = [];
+  let inTransaction = false;
+  let replayUsed = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values, inTransaction });
+      if (text.includes("INSERT INTO telegram_initdata_replays")) {
+        if (replayUsed) return { rows: [] as Row[] };
+        replayUsed = true;
+        return { rows: [{ signature_hash: values[0] } as unknown as Row] };
+      }
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const hash = "b".repeat(64);
+  const sessionId = "00000000-0000-4000-8000-000000000001";
+  const expiry = new Date("2026-12-06T01:00:00Z");
+  const replayExpiry = new Date("2026-12-05T00:05:00Z");
+  assert.equal(await repo.createAuthSessionFromInitData(hash, sessionId, 42, expiry, replayExpiry), true);
+  assert.equal(await repo.createAuthSessionFromInitData(hash, "00000000-0000-4000-8000-000000000002", 42, expiry, replayExpiry), false);
+  assert.equal(calls.filter((call) => call.text.includes("DELETE FROM telegram_initdata_replays")).length, 2);
+  assert.equal(calls.filter((call) => call.text.includes("DELETE FROM telegram_auth_sessions")).length, 2);
+  assert.equal(calls.filter((call) => call.text.includes("INSERT INTO telegram_auth_sessions")).length, 1);
+  assert.ok(calls.every((call) => call.inTransaction));
+  assert.deepEqual(calls.find((call) => call.text.includes("INSERT INTO telegram_auth_sessions"))?.values, [sessionId, 42, expiry]);
+});

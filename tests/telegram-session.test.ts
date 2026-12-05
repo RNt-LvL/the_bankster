@@ -14,11 +14,12 @@ const NOW = 1_800_000_000;
 test("creates and verifies a short-lived Telegram session", () => {
   const token = createTelegramSessionToken(42, SECRET, NOW);
   assert.ok(token);
-  assert.deepEqual(verifyTelegramSessionToken(token, SECRET, NOW + 10), {
-    telegramUserId: 42,
-    issuedAt: NOW,
-    expiresAt: NOW + 3600
-  });
+  const session = verifyTelegramSessionToken(token, SECRET, NOW + 10);
+  assert.ok(session);
+  assert.equal(session.telegramUserId, 42);
+  assert.equal(session.issuedAt, NOW);
+  assert.equal(session.expiresAt, NOW + 3600);
+  assert.match(session.sessionId, /^[0-9a-f-]{36}$/i);
 });
 
 test("rejects tampering, wrong secrets, expiry, and future issue times", () => {

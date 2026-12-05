@@ -20,9 +20,15 @@ export interface SqlExecutor {
 export type UserOrganization = { organizationId: string; name: string; role: "owner" | "admin" | "accountant" | "viewer"; joinedAt: string | null };
 
 export type PostgresB2BRepository = OrganizationDataRepository & {
+  createAuthSessionFromInitData(signatureHash: string, sessionId: string, telegramUserId: number, expiresAt: Date, replayExpiresAt: Date): Promise<boolean>;
+  createAuthSession(sessionId: string, telegramUserId: number, expiresAt: Date): Promise<void>;
+  isAuthSessionActive(sessionId: string, telegramUserId: number): Promise<boolean>;
+  revokeAuthSession(sessionId: string): Promise<void>;
   listUserOrganizations(telegramUserId: number): Promise<UserOrganization[]>;
   ensureTelegramWorkspace(telegramUserId: number): Promise<{ userId: string; organizationId: string }>;
   createOrganizationInvitation(organizationId: string, actorUserId: string, actorRole: "owner" | "admin", role: "admin" | "accountant" | "viewer", tokenHash: string, expiresAt: Date): Promise<{ id: string; role: "admin" | "accountant" | "viewer"; expiresAt: string }>;
+  listOrganizationInvitations(organizationId: string): Promise<Array<{ id: string; role: "admin" | "accountant" | "viewer"; createdAt: string; expiresAt: string; status: "active" | "accepted" | "revoked" | "expired" }>>;
+  revokeOrganizationInvitation(organizationId: string, invitationId: string, actorUserId: string, actorRole: "owner" | "admin"): Promise<boolean>;
   acceptOrganizationInvitation(telegramUserId: number, tokenHash: string): Promise<{ organizationId: string; role: "admin" | "accountant" | "viewer" } | null>;
 };
 
@@ -75,6 +81,50 @@ async function requireActorRole(
 /** Parameterized, tenant-scoped PostgreSQL implementation. */
 export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BRepository {
   return {
+    async createAuthSessionFromInitData(signatureHash, sessionId, telegramUserId, expiresAt, replayExpiresAt) {
+      if (!/^[a-f0-9]{64}$/i.test(signatureHash)) return false;
+      if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error("INVALID_TELEGRAM_USER_ID");
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      return sql.transaction(async (tx) => {
+        await tx.query("DELETE FROM telegram_initdata_replays WHERE expires_at <= now()");
+        await tx.query("DELETE FROM telegram_auth_sessions WHERE expires_at <= now() OR revoked_at < now() - interval '30 days'");
+        const consumed = await tx.query<{ signature_hash: string }>(
+          "INSERT INTO telegram_initdata_replays (signature_hash, expires_at) VALUES ($1, $2) ON CONFLICT (signature_hash) DO NOTHING RETURNING signature_hash",
+          [signatureHash.toLowerCase(), replayExpiresAt]
+        );
+        if (consumed.rows.length !== 1) return false;
+        await tx.query(
+          "INSERT INTO telegram_auth_sessions (session_id, telegram_user_id, expires_at) VALUES ($1, $2, $3)",
+          [sessionId, telegramUserId, expiresAt]
+        );
+        return true;
+      });
+    },
+
+    async createAuthSession(sessionId, telegramUserId, expiresAt) {
+      if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error("INVALID_TELEGRAM_USER_ID");
+      await sql.query(
+        "INSERT INTO telegram_auth_sessions (session_id, telegram_user_id, expires_at) VALUES ($1, $2, $3)",
+        [sessionId, telegramUserId, expiresAt]
+      );
+    },
+
+    async isAuthSessionActive(sessionId, telegramUserId) {
+      if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) return false;
+      const result = await sql.query<{ active: boolean }>(
+        "SELECT EXISTS (SELECT 1 FROM telegram_auth_sessions WHERE session_id = $1 AND telegram_user_id = $2 AND revoked_at IS NULL AND expires_at > now()) AS active",
+        [sessionId, telegramUserId]
+      );
+      return result.rows[0]?.active === true;
+    },
+
+    async revokeAuthSession(sessionId) {
+      await sql.query(
+        "UPDATE telegram_auth_sessions SET revoked_at = now() WHERE session_id = $1 AND revoked_at IS NULL",
+        [sessionId]
+      );
+    },
+
     async ensureTelegramWorkspace(telegramUserId) {
       if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error("INVALID_TELEGRAM_USER_ID");
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
@@ -234,6 +284,57 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
           [randomUUID(), organizationId, actorUserId, id, role, new Date(row.expires_at).toISOString()]
         );
         return { id: row.id, role: row.role, expiresAt: new Date(row.expires_at).toISOString() };
+      });
+    },
+
+    async listOrganizationInvitations(organizationId) {
+      const result = await sql.query<{
+        id: string; role: "admin" | "accountant" | "viewer";
+        created_at: Date | string; expires_at: Date | string;
+        accepted_at: Date | string | null; revoked_at: Date | string | null;
+      }>(
+        "SELECT id, role, created_at, expires_at, accepted_at, revoked_at FROM organization_invitations WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 100",
+        [organizationId]
+      );
+      return result.rows.map((row) => ({
+        id: row.id,
+        role: row.role,
+        createdAt: new Date(row.created_at).toISOString(),
+        expiresAt: new Date(row.expires_at).toISOString(),
+        status: row.accepted_at !== null ? "accepted" as const
+          : row.revoked_at !== null ? "revoked" as const
+          : new Date(row.expires_at).getTime() <= Date.now() ? "expired" as const
+          : "active" as const
+      }));
+    },
+
+    async revokeOrganizationInvitation(organizationId, invitationId, actorUserId, actorRole) {
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      return sql.transaction(async (tx) => {
+        const actor = await tx.query<{ role: "owner" | "admin" | "accountant" | "viewer" }>(
+          "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 FOR UPDATE",
+          [organizationId, actorUserId]
+        );
+        if (actor.rows[0]?.role !== actorRole || (actorRole !== "owner" && actorRole !== "admin")) {
+          throw new Error("INVITATION_PERMISSION_CHANGED");
+        }
+        const current = await tx.query<{ accepted_at: Date | string | null; revoked_at: Date | string | null; expires_at: Date | string }>(
+          "SELECT accepted_at, revoked_at, expires_at FROM organization_invitations WHERE organization_id = $1 AND id = $2 FOR UPDATE",
+          [organizationId, invitationId]
+        );
+        const invitation = current.rows[0];
+        if (!invitation || invitation.accepted_at !== null || invitation.revoked_at !== null ||
+            new Date(invitation.expires_at).getTime() <= Date.now()) return false;
+        const updated = await tx.query<{ id: string }>(
+          "UPDATE organization_invitations SET revoked_at = now() WHERE organization_id = $1 AND id = $2 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now() RETURNING id",
+          [organizationId, invitationId]
+        );
+        if (!updated.rows[0]) return false;
+        await tx.query(
+          "INSERT INTO organization_audit_events (id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata) VALUES ($1, $2, $3, 'member.invitation_revoked', 'invitation', $4, '{}'::jsonb)",
+          [randomUUID(), organizationId, actorUserId, invitationId]
+        );
+        return true;
       });
     },
 

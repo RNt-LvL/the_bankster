@@ -14,7 +14,7 @@ import {
 import type { TelegramSession } from "../lib/telegram-session.ts";
 
 const NOW = Math.floor(Date.now() / 1000);
-const session: TelegramSession = { telegramUserId: 42, issuedAt: NOW - 10, expiresAt: NOW + 3600 };
+const session: TelegramSession = { telegramUserId: 42, issuedAt: NOW - 10, expiresAt: NOW + 3600, sessionId: "00000000-0000-4000-8000-000000000001" };
 
 function fixture(role: "owner" | "admin" | "accountant" | "viewer" | null = "owner") {
   const calls: string[] = [];
