@@ -571,7 +571,7 @@ test("persists sessions and atomically rejects reused Telegram initData hashes",
   assert.equal(await repo.createAuthSession(digest, 42, expiry, initHash, 1_800_000_000), true);
   assert.match(calls[0].text, /DELETE FROM auth_sessions/);
   assert.match(calls[1].text, /DELETE FROM telegram_init_data_uses/);
-  assert.match(calls[1].text, /ON CONFLICT \(telegram_hash\) DO NOTHING/);
+  assert.match(calls[2].text, /ON CONFLICT \(telegram_hash\) DO NOTHING/);
   assert.match(calls[3].text, /INSERT INTO auth_sessions/);
   assert.deepEqual(calls[3].values, [digest, 42, expiry]);
   assert.equal(await repo.createAuthSession("c".repeat(64), 42, expiry, initHash, 1_800_000_000), false);
