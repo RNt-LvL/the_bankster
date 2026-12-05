@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
   const nowSeconds = Math.floor(Date.now() / 1000);
   const telegramSignature = new URLSearchParams(initData).get("hash");
   if (!telegramSignature) return errorResponse("Telegram authentication data is invalid or expired.", 401);
-  const signatureHash = createHash("sha256").update(telegramSignature).digest("hex");
+  const signatureHash = createHash("sha256").update(telegramSignature.toLowerCase()).digest("hex");
   const token = createTelegramSessionToken(user.id, sessionSecret, nowSeconds, SESSION_TTL_SECONDS);
   const verified = token ? verifyTelegramSessionToken(token, sessionSecret, nowSeconds) : null;
   const cookie = token ? createTelegramSessionCookie(token, SESSION_TTL_SECONDS) : null;
