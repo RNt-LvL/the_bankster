@@ -5,7 +5,7 @@ import { createTelegramSessionToken } from "../lib/telegram-session.ts";
 import type { OrganizationDataRepository } from "../lib/b2b-data.ts";
 
 const secret = "test-session-secret-with-at-least-32-bytes";
-function repository(): OrganizationDataRepository {
+function repository(): OrganizationDataRepository & { isAuthSessionActive(sessionId: string, telegramUserId: number): Promise<boolean> } {
   return {
     async isAuthSessionActive() { return true; },
     async findAppUserIdByAuthSubject(subject) { return subject === "telegram:77" ? "user_77" : null; },
