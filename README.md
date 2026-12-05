@@ -1,14 +1,13 @@
 # THE BANKSTER
 
-Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides read-only account data plus a non-custodial TON send request through the user's connected wallet. It does not custody funds or provide production financial services.
+Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides read-only account data from the user's connected wallet. It does not custody funds, construct or submit outgoing wallet transactions, or provide production financial services.
 
 ## Current functionality
 
 - Responsive B2C and B2B dashboard views.
 - TON Connect wallet connection; wallet keys remain in the user's wallet.
 - Read-only TON account balance and recent transaction activity through a server API route.
-- Receive TON: display and copy the connected wallet's public TON address.
-- Connect a TON wallet in read-only mode to display its public receive address, verified TON/USDT balances, and recent on-chain activity.
+- Connect a TON wallet in read-only mode to display and copy its public receive address, verified TON/USDT balances, and recent on-chain activity.
 - Read-only USDT jetton balance lookup using the configured official TON USDT master contract.
 - USD market-price lookup for TON and USDT when the external price provider is available.
 - Wallet data is cleared when the connected address changes or disconnects.
