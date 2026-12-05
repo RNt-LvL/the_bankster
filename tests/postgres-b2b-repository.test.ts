@@ -474,3 +474,65 @@ test("admins cannot promote members to admin or change an existing admin role", 
     assert.equal(calls.some((text) => text.includes("INSERT INTO organization_audit_events")), false);
   }
 });
+
+
+test("lists organization invitations without exposing token hashes and derives lifecycle status", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      return { rows: [{
+        id: "invite-1", role: "viewer", created_at: "2026-01-01T00:00:00Z",
+        expires_at: "2099-01-01T00:00:00Z", accepted_at: null, revoked_at: null
+      } as unknown as Row] };
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const invitations = await repo.listOrganizationInvitations("org_a");
+  assert.equal(invitations[0].status, "active");
+  assert.deepEqual(calls[0].values, ["org_a"]);
+  assert.match(calls[0].text, /WHERE organization_id = \$1/);
+  assert.doesNotMatch(calls[0].text, /token_hash/);
+  assert.equal("tokenHash" in invitations[0], false);
+});
+
+test("revokes an active invitation under locks and writes audit in the same transaction", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[]; inTransaction: boolean }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values, inTransaction });
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
+      if (text.includes("SELECT accepted_at, revoked_at")) return { rows: [{ accepted_at: null, revoked_at: null, expires_at: "2099-01-01T00:00:00Z" } as unknown as Row] };
+      if (text.includes("UPDATE organization_invitations")) return { rows: [{ id: "invite-1" } as unknown as Row] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.equal(await repo.revokeOrganizationInvitation("org_a", "invite-1", "owner-1", "owner"), true);
+  assert.ok(calls.some((call) => call.text.includes("FOR UPDATE") && call.values[1] === "owner-1"));
+  assert.ok(calls.some((call) => call.text.includes("FOR UPDATE") && call.values[1] === "invite-1"));
+  const audit = calls.find((call) => call.text.includes("member.invitation_revoked"));
+  assert.ok(audit?.inTransaction);
+  assert.deepEqual(audit?.values.slice(1), ["org_a", "owner-1", "invite-1"]);
+});
+
+test("refuses invitation revocation when the actor role changed before the transaction", async () => {
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(): Promise<{ rows: Row[] }> {
+      return { rows: [{ role: "viewer" } as unknown as Row] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  await assert.rejects(
+    repo.revokeOrganizationInvitation("org_a", "invite-1", "actor-1", "owner"),
+    /INVITATION_PERMISSION_CHANGED/
+  );
+});

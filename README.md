@@ -1,21 +1,20 @@
 # THE BANKSTER
 
-Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides read-only account data plus a non-custodial TON send request through the user's connected wallet. It does not custody funds or provide production financial services.
+Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides read-only account data from the user's connected wallet. It does not custody funds, construct or submit outgoing wallet transactions, or provide production financial services.
 
 ## Current functionality
 
 - Responsive B2C and B2B dashboard views.
 - TON Connect wallet connection; wallet keys remain in the user's wallet.
 - Read-only TON account balance and recent transaction activity through a server API route.
-- Receive TON: display and copy the connected wallet's public TON address.
-- Send TON from the connected wallet through TON Connect, with raw/friendly address checksum checks, exact uint64 nanoTON amount parsing, TON mainnet enforcement, a minimum 0.1 TON fee reserve, and explicit wallet approval.
+- Connect a TON wallet in read-only mode to display and copy its public receive address, verified TON/USDT balances, and recent on-chain activity.
 - Read-only USDT jetton balance lookup using the configured official TON USDT master contract.
 - USD market-price lookup for TON and USDT when the external price provider is available.
 - Wallet data is cleared when the connected address changes or disconnects.
 - B2B customers and draft invoices load from a tenant-scoped PostgreSQL API; invoice managers can atomically void draft invoices, with an audit event recorded in the same transaction.
 - Organization audit log displays the latest 100 customer, invoice, and member-role events without exposing customer PII.
 - Team screen lists organization members and roles; owners/admins can change roles of existing non-owner members under server-side permission checks.
-- Owners/admins can create one-time Telegram team invitations for permitted roles; invitees accept from their own authenticated Mini App session. Invitation codes are shared manually.
+- Owners/admins can create, list, and revoke active one-time Telegram team invitations for permitted roles; the Team screen shows role, creation/expiry dates, and invitation status. Invitees accept from their own authenticated Mini App session. Invitation codes are shared manually and shown once.
 - Members can switch between organizations they belong to; the organization list and every selected workspace are resolved and validated against server-side Telegram membership.
 - Dynamic TON Connect manifest served by the application.
 
@@ -28,7 +27,7 @@ Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides re
 - For a fresh deployment, authenticated B2B routes require a server-only `DATABASE_URL` and all three SQL migrations applied to a persistent database. The current preview has completed this setup.
 - KYC/AML workflows, compliance review, production monitoring, and independent security audit.
 
-TON receive and wallet-approved TON sends are implemented, but they have not yet completed end-to-end testing with multiple real wallets. The wallet performs final validation and requires the user to approve every transfer; blockchain fees apply and confirmed transfers are irreversible. B2B demo metrics are not live financial data. External API prices and indexed account data may be delayed, rate-limited, or unavailable. The account route uses public TonAPI by default and can use TON Center when `TONCENTER_API_KEY` is configured. Outbound account-provider requests are serialized and rate-limited per provider host in each application process to reduce upstream HTTP 429 responses; this is an in-process safeguard, not a distributed limiter. TON price lookup tries Coinbase, then CoinGecko and Kraken; USDT price lookup tries CoinGecko, then Coinbase and Kraken. Only TON and the recognized TON USDT jetton are currently supported by the account endpoint.
+The TON wallet integration is read-only: it displays the public receive address, verified balances, and recent activity. This application does not construct, sign, or submit outgoing wallet transactions. B2B demo metrics are not live financial data. External API prices and indexed account data may be delayed, rate-limited, or unavailable. The account route uses public TonAPI by default and can use TON Center when `TONCENTER_API_KEY` is configured. Uncached TON account requests pass a bounded process-local admission limiter and return HTTP 429 with `Retry-After` when its burst budget is exhausted. Outbound account-provider requests are serialized and rate-limited per provider host in each application process to reduce upstream HTTP 429 responses. Both controls are process-local safeguards, not distributed or edge-level rate limits; cached account responses do not consume the inbound budget. TON price lookup tries Coinbase, then CoinGecko and Kraken; USDT price lookup tries CoinGecko, then Coinbase and Kraken. Only TON and the recognized TON USDT jetton are currently supported by the account endpoint.
 
 **Never enter or share a seed phrase or private key with this application or anyone assisting with it.**
 
@@ -90,14 +89,14 @@ To use the app as a Telegram Mini App:
 3. Configure the Mini App URL / menu button in BotFather.
 4. Open and test the app in Telegram clients on iOS, Android, and Desktop.
 
-Telegram Mini App identity must be validated server-side before any authenticated or user-specific backend functionality is added. `lib/telegram-auth.ts` implements Telegram's HMAC verification and returns a validated minimal user object; `tests/telegram-auth.test.ts` covers tampering, token mismatch, timestamps, malformed payloads, and user validation. `lib/telegram-session.ts` adds a tested stateless HMAC-signed session token with a one-hour default lifetime, strict secret/TTL checks, and Secure, HttpOnly, SameSite=Lax, host-only cookie helpers; `tests/telegram-session.test.ts` cover signing, tampering, expiry, and cookie attributes. The server now exposes `POST /api/auth/telegram` (accepts Telegram `initData` in a same-origin JSON request and sets a signed Secure/HttpOnly session cookie), `GET /api/auth/session` (checks that cookie), and `POST /api/auth/logout` (clears the cookie). The official Telegram Mini App SDK is loaded by the root layout; inside Telegram the dashboard submits `initData`, checks the session, and offers a sign-out control. The login route verifies Telegram HMAC and the five-minute freshness window before issuing a one-hour session. The B2B workspace endpoint links the verified Telegram session to a database-backed user and default organization. Sessions are still stateless: logout clears the browser cookie but cannot revoke a copied token before expiry, and initData can be replayed within its freshness window. No persistent session/revocation store or one-time initData replay protection is active. Configure server-only `TELEGRAM_BOT_TOKEN` and a random `AUTH_SESSION_SECRET` of at least 32 UTF-8 bytes. Do not prefix either variable with `NEXT_PUBLIC_`, trust client-provided Telegram user IDs, or expose either secret to the browser.
+Telegram Mini App identity must be validated server-side before any authenticated or user-specific backend functionality is added. `lib/telegram-auth.ts` implements Telegram's HMAC verification and returns a validated minimal user object; `tests/telegram-auth.test.ts` covers tampering, token mismatch, timestamps, malformed payloads, and user validation. `lib/telegram-session.ts` adds a tested stateless HMAC-signed session token with a one-hour default lifetime, strict secret/TTL checks, and Secure, HttpOnly, SameSite=Lax, host-only cookie helpers; `tests/telegram-session.test.ts` cover signing, tampering, expiry, and cookie attributes. The server now exposes `POST /api/auth/telegram` (accepts Telegram `initData` in a same-origin JSON request and sets a signed Secure/HttpOnly session cookie), `GET /api/auth/session` (checks that cookie), and `POST /api/auth/logout` (clears the browser cookie). The official Telegram Mini App SDK is loaded by the root layout; inside Telegram the dashboard submits `initData`, checks the session, and offers a sign-out control. The login route verifies Telegram HMAC and the five-minute freshness window before issuing a one-hour session. The B2B workspace endpoint links the verified Telegram session to a database-backed user and default organization. Sessions are still stateless: logout clears the browser cookie but cannot revoke a copied token before expiry, and initData can be replayed within its freshness window. No persistent session/revocation store or one-time initData replay protection is active. Configure server-only `TELEGRAM_BOT_TOKEN` and a random `AUTH_SESSION_SECRET` of at least 32 UTF-8 bytes. Do not prefix either variable with `NEXT_PUBLIC_`, trust client-provided Telegram user IDs, or expose either secret to the browser.
 
 ## Security requirements before launch
 
 - Keep signing and private keys in the user's wallet; never request or store seed phrases/private keys.
 - Validate all upstream API responses, handle rate limits, and communicate stale/unavailable data clearly.
 - Verify token master addresses against authoritative sources; never trust a token ticker alone.
-- Test wallet-approved transfers with multiple TON mainnet wallets and verify address checksum handling, fees, rejection, expiry, and post-confirmation history before public launch.
+- If outgoing TON transfers are added in a future, separately reviewed feature, test wallet approval, address validation, fees, rejection, expiry, and post-confirmation history before enabling them.
 - Add authenticated backend controls, rate limiting, secure headers, dependency scanning, and security monitoring.
 - Complete independent security, legal, and compliance reviews before offering real-money services.
 - Obtain jurisdiction-specific legal advice before offering exchange, custody, fiat on/off ramps, cards, or other regulated financial services.
