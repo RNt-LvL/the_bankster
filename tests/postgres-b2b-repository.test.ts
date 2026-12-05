@@ -536,3 +536,28 @@ test("refuses invitation revocation when the actor role changed before the trans
     /INVITATION_PERMISSION_CHANGED/
   );
 });
+
+
+test("persists, checks, and revokes Telegram sessions in PostgreSQL", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let active = true;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      if (text.includes("SELECT EXISTS")) return { rows: [{ active } as unknown as Row] };
+      if (text.includes("UPDATE telegram_auth_sessions")) active = false;
+      return { rows: [] as Row[] };
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const expiry = new Date("2026-12-06T00:00:00Z");
+  await repo.createAuthSession("00000000-0000-4000-8000-000000000001", 42, expiry);
+  assert.equal(await repo.isAuthSessionActive("00000000-0000-4000-8000-000000000001", 42), true);
+  await repo.revokeAuthSession("00000000-0000-4000-8000-000000000001");
+  assert.equal(await repo.isAuthSessionActive("00000000-0000-4000-8000-000000000001", 42), false);
+  assert.match(calls[0].text, /INSERT INTO telegram_auth_sessions/);
+  assert.deepEqual(calls[0].values, ["00000000-0000-4000-8000-000000000001", 42, expiry]);
+  assert.match(calls[1].text, /revoked_at IS NULL AND expires_at > now\(\)/);
+  assert.deepEqual(calls[1].values, ["00000000-0000-4000-8000-000000000001", 42]);
+  assert.match(calls[2].text, /SET revoked_at = now\(\)/);
+});
