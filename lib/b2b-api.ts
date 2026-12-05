@@ -9,13 +9,13 @@ import {
   listOrganizationInvoices,
   type OrganizationDataRepository
 } from "./b2b-data.ts";
-import { getVerifiedTelegramSession } from "./server-auth-session.ts";
+import { readTelegramSessionCookie, verifyTelegramSessionToken } from "./telegram-session.ts";
 import { isSameOriginRequest } from "./request-origin.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
 
 type RouteOptions = {
-  repository: OrganizationDataRepository;
+  repository: OrganizationDataRepository & { isAuthSessionActive?: (sessionId: string, telegramUserId: number) => Promise<boolean> };
   sessionSecret: string;
 };
 
@@ -61,8 +61,15 @@ async function readJson(request: Request): Promise<unknown | null> {
   }
 }
 
-function sessionFor(request: Request) {
-  return getVerifiedTelegramSession(request);
+async function sessionFor(request: Request, secret: string, repository: RouteOptions["repository"]) {
+  const token = readTelegramSessionCookie(request.headers.get("cookie"));
+  const session = token ? verifyTelegramSessionToken(token, secret) : null;
+  if (!session || !repository.isAuthSessionActive) return null;
+  try {
+    return await repository.isAuthSessionActive(session.sessionId, session.telegramUserId) ? session : null;
+  } catch {
+    return null;
+  }
 }
 
 function resultResponse(result: { ok: true; value: unknown } | { ok: false; status: number; reason: string }, created = false): Response {
@@ -82,7 +89,7 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
 
     const url = new URL(request.url);
     const organizationId = url.searchParams.get("organizationId") ?? "";
-    const session = await sessionFor(request);
+    const session = await sessionFor(request, sessionSecret, repository);
     if (request.method === "GET") {
       try {
         const result = kind === "customers"
