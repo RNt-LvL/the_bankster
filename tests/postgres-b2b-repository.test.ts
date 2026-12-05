@@ -561,3 +561,29 @@ test("persists, checks, and revokes Telegram sessions in PostgreSQL", async () =
   assert.deepEqual(calls[1].values, ["00000000-0000-4000-8000-000000000001", 42]);
   assert.match(calls[2].text, /SET revoked_at = now\(\)/);
 });
+
+
+test("consumes each Telegram initData signature only once", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let consumed = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      if (text.includes("telegram_initdata_replays")) {
+        if (consumed) return { rows: [] as Row[] };
+        consumed = true;
+        return { rows: [{ signature_hash: values[0] } as unknown as Row] };
+      }
+      return { rows: [] as Row[] };
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const signature = "A".repeat(64);
+  const expiry = new Date("2026-12-06T00:05:00Z");
+  assert.equal(await repo.consumeTelegramInitData(signature, expiry), true);
+  assert.equal(await repo.consumeTelegramInitData(signature, expiry), false);
+  assert.equal(await repo.consumeTelegramInitData("invalid", expiry), false);
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].text, /ON CONFLICT \(signature_hash\) DO NOTHING RETURNING/);
+  assert.deepEqual(calls[0].values, ["a".repeat(64), expiry]);
+});
