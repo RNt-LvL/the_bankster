@@ -138,3 +138,20 @@ is integration-tested.
 The current repository tests include transaction mocks for the converted
 operations. They are not a substitute for two-tenant integration tests using
 a non-owner, non-`BYPASSRLS` runtime role.
+
+
+## Bootstrap blocker reproduced in CI
+
+The disposable RLS harness now explicitly verifies that the representative
+membership-based `app_users` policy rejects insertion of a new identity before
+a membership exists. This is the expected fail-closed result, but it means the
+current `ensureTelegramWorkspace` and `acceptOrganizationInvitation` flows
+cannot simply run unchanged after enabling that policy.
+
+Do not add a permissive `WITH CHECK (true)` policy to make these flows pass.
+Before production RLS, choose and test a narrowly scoped identity bootstrap
+mechanism (for example, a reviewed fixed-purpose database function with a
+fixed `search_path`, tightly restricted EXECUTE grants, and no caller-selected
+identity authority). The same review must cover invitation token resolution,
+workspace creation, and app-user profile reads. This harness demonstrates the
+policy conflict; it does not yet implement the production bootstrap mechanism.
