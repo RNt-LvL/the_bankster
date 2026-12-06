@@ -127,13 +127,15 @@ $$;
 
 -- First login creates one identity, organization and owner membership despite
 -- RLS, and returns only the caller's own workspace.
+SET CONSTRAINTS ALL DEFERRED;
 SELECT pg_catalog.set_config(
   'app.current_organization_id',
   (SELECT w.organization_id FROM public.ensure_telegram_workspace(7001) AS w),
   true
 );
 
-DO $$
+SET CONSTRAINTS ALL IMMEDIATE;
+DO $
 DECLARE
   n BIGINT;
 BEGIN
