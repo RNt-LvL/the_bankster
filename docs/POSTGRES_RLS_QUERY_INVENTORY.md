@@ -38,7 +38,7 @@ least-privilege policy design and dedicated integration tests:
 | --- | --- | --- |
 | `findAppUserIdByAuthSubject(subject)` | `app_users` | Resolve only the authenticated Telegram subject; decide whether this table is kept outside RLS or protected by a narrowly scoped identity policy |
 | `listUserOrganizations(telegramUserId)` | `app_users`, `organization_memberships`, `organizations` | Return only memberships for the authenticated subject; no client-supplied user ID may become authority |
-| `ensureTelegramWorkspace(telegramUserId)` | `app_users`, `organization_memberships`, `organizations` | Atomic workspace bootstrap; explicitly handle a user with an existing invitation membership |
+| `ensureTelegramWorkspace(telegramUserId)` | `app_users`, `organization_memberships`, `organizations` | The initial identity upsert and lookup of an existing membership remain bootstrap operations; when creating a new workspace, transaction-local context is set before organization/owner writes and invariant reads |
 | `acceptOrganizationInvitation(telegramUserId, tokenHash)` | `organization_invitations`, `app_users`, `organization_memberships`, `organization_audit_events` | Current branch locks/resolves the one-time token first, then sets transaction-local organization context before app-user/membership/invitation/audit writes. The initial token lookup still needs a narrowly scoped policy design |
 | `createAuthSessionFromInitData(...)`, `createAuthSession(...)`, `isAuthSessionActive(...)`, `revokeAuthSession(...)` | `telegram_auth_sessions`, `telegram_initdata_replays` | Authentication-system data; not tenant data. Protect separately from organization GUC policies |
 
@@ -116,7 +116,7 @@ enabled:
 
 - `findAppUserIdByAuthSubject`
 - `listUserOrganizations`
-- `ensureTelegramWorkspace`
+- `ensureTelegramWorkspace` identity upsert and existing-membership lookup remain outside tenant context; the new-workspace insert path sets context before organization/owner writes
 - Telegram session/replay operations
 
 Invitation acceptance is now partially converted: it locks and resolves the submitted token
