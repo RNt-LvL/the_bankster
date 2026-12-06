@@ -82,68 +82,46 @@ test("invoice creation rejects a customer outside the selected organization", as
   );
 });
 
-test("preserves an invited user's existing organization instead of creating a default workspace", async () => {
+test("resolves an invited user's existing workspace through the restricted bootstrap function", async () => {
   const calls: Array<{ text: string; values: readonly unknown[] }> = [];
-  let sql: SqlExecutor;
-  sql = {
+  let inTransaction = false;
+  const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values });
-      if (text.includes("INSERT INTO app_users")) return { rows: [{ id: "tg_42" } as unknown as Row] };
-      if (text.includes("SELECT organization_id FROM organization_memberships")) {
-        return { rows: [{ organization_id: "org_invited" } as unknown as Row] };
+      assert.equal(inTransaction, true);
+      if (text.includes("public.ensure_telegram_workspace")) {
+        return { rows: [{ user_id: "tg_42", organization_id: "org_invited" } as unknown as Row] };
       }
       return { rows: [] as Row[] };
     },
     async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
-      return callback(sql);
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
     }
   };
   const repo = createPostgresB2BRepository(sql);
-  assert.deepEqual(await repo.ensureTelegramWorkspace(42), {
-    userId: "tg_42",
-    organizationId: "org_invited"
-  });
-  assert.equal(calls.length, 2);
-  assert.deepEqual(calls[0].values, ["tg_42", "telegram:42"]);
-  assert.deepEqual(calls[1].values, ["tg_42"]);
-  assert.match(calls[1].text, /ORDER BY joined_at DESC NULLS LAST, created_at DESC/);
-  assert.equal(calls.some((call) => call.text.includes("set_config('app.current_organization_id'")), false);
-  assert.equal(calls.some((call) => call.text.includes("INSERT INTO organizations")), false);
-  assert.equal(calls.some((call) => call.text.includes("INSERT INTO organization_memberships")), false);
+  assert.deepEqual(await repo.ensureTelegramWorkspace(42), { userId: "tg_42", organizationId: "org_invited" });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].text, /SELECT user_id, organization_id FROM public\.ensure_telegram_workspace\(\$1\)/);
+  assert.deepEqual(calls[0].values, [42]);
 });
 
-test("creates a default organization only when the Telegram user has no memberships", async () => {
-  const calls: string[] = [];
-  let membershipLookupCount = 0;
-  let sql: SqlExecutor;
-  sql = {
-    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
-      calls.push(text);
-      if (text.includes("INSERT INTO app_users")) return { rows: [{ id: "tg_43" } as unknown as Row] };
-      if (text.includes("SELECT organization_id FROM organization_memberships")) {
-        membershipLookupCount += 1;
-        return { rows: [] as Row[] };
-      }
-      if (text.includes("SELECT owner_user_id")) return { rows: [{ owner_user_id: "tg_43" } as unknown as Row] };
-      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
-      return { rows: [] as Row[] };
+test("creates a default workspace through the restricted bootstrap function", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      return { rows: [{ user_id: "tg_43", organization_id: "org_tg_43" } as unknown as Row] };
     },
     async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
       return callback(sql);
     }
   };
   const repo = createPostgresB2BRepository(sql);
-  assert.deepEqual(await repo.ensureTelegramWorkspace(43), {
-    userId: "tg_43",
-    organizationId: "org_tg_43"
-  });
-  const contextIndex = calls.findIndex((text) => text.includes("set_config('app.current_organization_id'"));
-  const organizationInsertIndex = calls.findIndex((text) => text.includes("INSERT INTO organizations"));
-  assert.ok(contextIndex >= 0);
-  assert.ok(organizationInsertIndex > contextIndex);
-  assert.ok(calls.some((text) => text.includes("INSERT INTO organization_memberships")));
-  assert.equal(membershipLookupCount, 1);
-  assert.equal(calls.some((text, index) => index > contextIndex && text.includes("SELECT organization_id FROM organization_memberships")), false);
+  assert.deepEqual(await repo.ensureTelegramWorkspace(43), { userId: "tg_43", organizationId: "org_tg_43" });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].text, /public\.ensure_telegram_workspace/);
+  assert.deepEqual(calls[0].values, [43]);
 });
 
 test("rejects invalid Telegram IDs before attempting database work", async () => {
@@ -363,18 +341,13 @@ test("serializes invitation creation on the organization row before enforcing th
 });
 
 
-test("accepts a valid invitation once and audits the new organization membership atomically", async () => {
+test("accepts an invitation through the restricted database bootstrap function", async () => {
   const calls: Array<{ text: string; values: readonly unknown[]; inTransaction: boolean }> = [];
   let inTransaction = false;
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values, inTransaction });
-      if (text.includes("FROM organization_invitations WHERE token_hash")) {
-        return { rows: [{ id: "invite_1", organization_id: "org_a", role: "accountant", expires_at: "2026-12-10T00:00:00Z" } as unknown as Row] };
-      }
-      if (text.includes("INSERT INTO app_users")) return { rows: [{ id: "tg_77" } as unknown as Row] };
-      if (text.includes("INSERT INTO organization_memberships")) return { rows: [{ role: "accountant" } as unknown as Row] };
-      return { rows: [] as Row[] };
+      return { rows: [{ organization_id: "org_a", role: "accountant" } as unknown as Row] };
     },
     async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
       inTransaction = true;
@@ -385,30 +358,17 @@ test("accepts a valid invitation once and audits the new organization membership
   assert.deepEqual(await repo.acceptOrganizationInvitation(77, "B".repeat(64)), {
     organizationId: "org_a", role: "accountant"
   });
-  const invitationLock = calls.find(call => call.text.includes("FROM organization_invitations WHERE token_hash"));
-  assert.ok(invitationLock?.text.includes("FOR UPDATE"));
-  assert.deepEqual(invitationLock?.values, ["b".repeat(64)]);
-  const contextIndex = calls.findIndex(call => call.text.includes("set_config('app.current_organization_id'"));
-  const appUserIndex = calls.findIndex(call => call.text.includes("INSERT INTO app_users"));
-  assert.ok(contextIndex > calls.indexOf(invitationLock!));
-  assert.ok(appUserIndex > contextIndex);
-  assert.deepEqual(calls[contextIndex].values, ["org_a"]);
-  const membershipInsert = calls.find(call => call.text.includes("INSERT INTO organization_memberships"));
-  assert.deepEqual(membershipInsert?.values, ["org_a", "tg_77", "accountant", "invite_1"]);
-  const consume = calls.find(call => call.text.includes("UPDATE organization_invitations SET accepted_at"));
-  assert.deepEqual(consume?.values, ["invite_1", "tg_77"]);
-  const audit = calls.find(call => call.text.includes("'member.invitation_accepted'"));
-  assert.ok(audit?.inTransaction);
-  assert.deepEqual(audit?.values.slice(1), ["org_a", "tg_77", "tg_77", "accountant"]);
-  assert.ok(calls.every(call => call.inTransaction));
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].text, /SELECT organization_id, role FROM public\.accept_organization_invitation\(\$1, \$2\)/);
+  assert.deepEqual(calls[0].values, [77, "b".repeat(64)]);
+  assert.equal(calls[0].inTransaction, true);
 });
 
-test("expired or unknown invitation does not create an app user or membership", async () => {
-  const calls: string[] = [];
+test("returns no invitation data when the restricted bootstrap function finds no active token", async () => {
+  let calls = 0;
   const sql: SqlExecutor = {
-    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
-      calls.push(text);
-      if (text.includes("FROM organization_invitations WHERE token_hash")) return { rows: [] as Row[] };
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(): Promise<{ rows: Row[] }> {
+      calls += 1;
       return { rows: [] as Row[] };
     },
     async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
@@ -417,39 +377,7 @@ test("expired or unknown invitation does not create an app user or membership", 
   };
   const repo = createPostgresB2BRepository(sql);
   assert.equal(await repo.acceptOrganizationInvitation(77, "c".repeat(64)), null);
-  assert.equal(calls.some(text => text.includes("INSERT INTO app_users")), false);
-  assert.equal(calls.some(text => text.includes("set_config('app.current_organization_id'")), false);
-  assert.equal(calls.some(text => text.includes("INSERT INTO organization_memberships")), false);
-});
-
-test("existing organization members roll back invitation acceptance without changing app-user state", async () => {
-  const calls: string[] = [];
-  let transactionRolledBack = false;
-  const sql: SqlExecutor = {
-    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
-      calls.push(text);
-      if (text.includes("FROM organization_invitations WHERE token_hash")) {
-        return { rows: [{ id: "invite_1", organization_id: "org_a", role: "viewer", expires_at: "2026-12-10T00:00:00Z" } as unknown as Row] };
-      }
-      if (text.includes("INSERT INTO app_users")) return { rows: [{ id: "tg_77" } as unknown as Row] };
-      if (text.includes("INSERT INTO organization_memberships")) return { rows: [] as Row[] };
-      return { rows: [] as Row[] };
-    },
-    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
-      try {
-        return await callback(sql);
-      } catch (error) {
-        transactionRolledBack = error instanceof Error && error.message === "INVITATION_ALREADY_MEMBER";
-        throw error;
-      }
-    }
-  };
-  const repo = createPostgresB2BRepository(sql);
-  assert.equal(await repo.acceptOrganizationInvitation(77, "d".repeat(64)), null);
-  assert.equal(transactionRolledBack, true);
-  assert.equal(calls.some(text => text.includes("INSERT INTO app_users")), true);
-  assert.equal(calls.some(text => text.includes("UPDATE organization_invitations SET accepted_at")), false);
-  assert.equal(calls.some(text => text.includes("'member.invitation_accepted'")), false);
+  assert.equal(calls, 1);
 });
 
 test("lists only organizations joined by the authenticated Telegram identity", async () => {
