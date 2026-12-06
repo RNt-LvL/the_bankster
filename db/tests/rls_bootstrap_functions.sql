@@ -69,7 +69,7 @@ TO bankster_rls_runtime_test;
 GRANT EXECUTE ON FUNCTION public.accept_organization_invitation(pg_catalog.int8, pg_catalog.text)
 TO bankster_rls_runtime_test;
 
-DO $
+DO $$
 DECLARE
   definer_role RECORD;
   function_record RECORD;
@@ -160,7 +160,7 @@ SELECT pg_catalog.set_config(
 );
 
 SET CONSTRAINTS ALL IMMEDIATE;
-DO $
+DO $$
 DECLARE
   n BIGINT;
 BEGIN
@@ -202,7 +202,7 @@ BEGIN
 END;
 $;
 
-DO $
+DO $$
 DECLARE n BIGINT;
 BEGIN
   SELECT count(*) INTO n FROM public.list_telegram_user_organizations(7002);
