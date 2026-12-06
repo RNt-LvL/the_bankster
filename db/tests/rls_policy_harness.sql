@@ -121,11 +121,23 @@ $$;
 
 -- An absent tenant context must fail closed for reads and writes.
 SELECT set_config('app.current_organization_id', '', true);
-DO $$
+DO $
 DECLARE n BIGINT;
 BEGIN
   SELECT count(*) INTO n FROM business_customers;
   IF n <> 0 THEN RAISE EXCEPTION 'Missing context must expose zero customers'; END IF;
+  SELECT count(*) INTO n FROM business_invoices;
+  IF n <> 0 THEN RAISE EXCEPTION 'Missing context must expose zero invoices'; END IF;
+  SELECT count(*) INTO n FROM organization_audit_events;
+  IF n <> 0 THEN RAISE EXCEPTION 'Missing context must expose zero audit events'; END IF;
+  SELECT count(*) INTO n FROM organization_invitations;
+  IF n <> 0 THEN RAISE EXCEPTION 'Missing context must expose zero invitations'; END IF;
+  SELECT count(*) INTO n FROM organization_memberships;
+  IF n <> 0 THEN RAISE EXCEPTION 'Missing context must expose zero memberships'; END IF;
+  SELECT count(*) INTO n FROM organizations;
+  IF n <> 0 THEN RAISE EXCEPTION 'Missing context must expose zero organizations'; END IF;
+  SELECT count(*) INTO n FROM app_users;
+  IF n <> 0 THEN RAISE EXCEPTION 'Missing context must expose zero app users'; END IF;
   BEGIN
     INSERT INTO business_customers (id, organization_id, name, email, created_by_user_id)
     VALUES ('rls-no-context', 'rls-org-a', 'No context', 'no-context@example.test', 'rls-user-a');
@@ -134,7 +146,7 @@ BEGIN
     NULL;
   END;
 END;
-$$;
+$;
 
 -- Tenant context supports atomic creation and the deferred owner trigger under
 -- the non-owner runtime role, provided all involved tenant rows share context.
