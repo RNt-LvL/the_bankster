@@ -7,7 +7,7 @@ BEGIN;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'bankster_rls_runtime_test') THEN
-    CREATE ROLE bankster_rls_runtime_test NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS;
+    EXECUTE 'CREATE ROLE bankster_rls_runtime_test NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS';
   END IF;
 END;
 $$;
