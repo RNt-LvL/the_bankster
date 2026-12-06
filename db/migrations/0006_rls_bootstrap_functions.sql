@@ -47,8 +47,8 @@ DECLARE
   target_organization_id pg_catalog.text;
   target_organization_ids pg_catalog.text[];
   expected_owner_user_id pg_catalog.text;
-  owner_membership_count pg_catalog.bigint;
-  matching_owner_count pg_catalog.bigint;
+  owner_membership_count pg_catalog.int8;
+  matching_owner_count pg_catalog.int8;
 BEGIN
   IF TG_TABLE_NAME = 'organizations' THEN
     target_organization_ids := ARRAY[NEW.id];
@@ -90,7 +90,7 @@ BEGIN
 END;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.ensure_telegram_workspace(p_telegram_user_id pg_catalog.bigint)
+CREATE OR REPLACE FUNCTION public.ensure_telegram_workspace(p_telegram_user_id pg_catalog.int8)
 RETURNS TABLE(user_id pg_catalog.text, organization_id pg_catalog.text)
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -162,7 +162,7 @@ BEGIN
 END;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.list_telegram_user_organizations(p_telegram_user_id pg_catalog.bigint)
+CREATE OR REPLACE FUNCTION public.list_telegram_user_organizations(p_telegram_user_id pg_catalog.int8)
 RETURNS TABLE(
   organization_id pg_catalog.text,
   name pg_catalog.text,
@@ -191,7 +191,7 @@ END;
 $function$;
 
 CREATE OR REPLACE FUNCTION public.accept_organization_invitation(
-  p_telegram_user_id pg_catalog.bigint,
+  p_telegram_user_id pg_catalog.int8,
   p_token_hash pg_catalog.text
 )
 RETURNS TABLE(organization_id pg_catalog.text, role pg_catalog.text)
@@ -312,14 +312,14 @@ $function$;
 -- PostgreSQL requires the new owner to have CREATE on the containing schema.
 GRANT CREATE ON SCHEMA public TO bankster_rls_definer;
 ALTER FUNCTION public.enforce_organization_owner_membership() OWNER TO bankster_rls_definer;
-ALTER FUNCTION public.ensure_telegram_workspace(pg_catalog.bigint) OWNER TO bankster_rls_definer;
-ALTER FUNCTION public.accept_organization_invitation(pg_catalog.bigint, pg_catalog.text) OWNER TO bankster_rls_definer;
-ALTER FUNCTION public.list_telegram_user_organizations(pg_catalog.bigint) OWNER TO bankster_rls_definer;
+ALTER FUNCTION public.ensure_telegram_workspace(pg_catalog.int8) OWNER TO bankster_rls_definer;
+ALTER FUNCTION public.accept_organization_invitation(pg_catalog.int8, pg_catalog.text) OWNER TO bankster_rls_definer;
+ALTER FUNCTION public.list_telegram_user_organizations(pg_catalog.int8) OWNER TO bankster_rls_definer;
 REVOKE CREATE ON SCHEMA public FROM bankster_rls_definer;
 
 REVOKE ALL ON FUNCTION public.enforce_organization_owner_membership() FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.ensure_telegram_workspace(pg_catalog.bigint) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.accept_organization_invitation(pg_catalog.bigint, pg_catalog.text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.list_telegram_user_organizations(pg_catalog.bigint) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ensure_telegram_workspace(pg_catalog.int8) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.accept_organization_invitation(pg_catalog.int8, pg_catalog.text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.list_telegram_user_organizations(pg_catalog.int8) FROM PUBLIC;
 
 COMMIT;
