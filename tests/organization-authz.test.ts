@@ -9,8 +9,8 @@ const session: TelegramSession = { telegramUserId: 42, issuedAt: NOW - 60, expir
 function repository(role: OrganizationRole | null, linkedUser: string | null = "user_42") {
   const calls: string[] = [];
   const repo: OrganizationAuthorizationRepository = {
-    async findAppUserIdByAuthSubject(subject) {
-      calls.push(`identity:${subject}`);
+    async findAppUserIdByAuthSubject(subject, organizationId) {
+      calls.push(`identity:${subject}:${organizationId}`);
       return linkedUser;
     },
     async findMembershipRole(organizationId, userId) {
@@ -25,7 +25,7 @@ test("resolves the server-side app user and membership, never a client role", as
   const { repo, calls } = repository("accountant");
   const result = await authorizeOrganizationAction(session, "org_1", "manage_invoices", repo, NOW);
   assert.deepEqual(result, { allowed: true, userId: "user_42", organizationId: "org_1", role: "accountant" });
-  assert.deepEqual(calls, ["identity:telegram:42", "membership:org_1:user_42"]);
+  assert.deepEqual(calls, ["identity:telegram:42:org_1", "membership:org_1:user_42"]);
 });
 
 test("enforces role permissions for all four roles", async () => {
