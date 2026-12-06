@@ -110,6 +110,10 @@ and use the transaction executor for their statements:
 - `listCustomers` / `createCustomer`
 - `listInvoices` / `createInvoice` / `voidInvoice`
 
+Two bootstrap paths also set tenant context after their bootstrap lookup:
+- `ensureTelegramWorkspace` sets context for the deterministic new organization before inserting it, creating its owner membership, and reading the owner invariant. The app-user upsert and existing-membership lookup still require identity/bootstrap policies.
+- `acceptOrganizationInvitation` locks and resolves the submitted token inside the transaction, then sets context before app-user/membership/invitation/audit writes. The initial token lookup still requires a narrowly scoped, non-enumerable policy path.
+
 This is an incremental conversion only. The following remain outside the
 tenant-context helper and must be designed separately before RLS can be
 enabled:
