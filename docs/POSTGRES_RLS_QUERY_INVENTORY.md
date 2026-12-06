@@ -92,3 +92,40 @@ arbitrary SQL can generally set another tenant ID, so this design is defense
 in depth against omitted tenant predicates, not an identity boundary against
 a compromised application/runtime role. Keep application authorization,
 parameterized SQL, and database constraints.
+
+
+## Current code status (branch `feat/postgres-rls-foundation`)
+
+The following tenant-scoped repository operations now set
+`app.current_organization_id` with transaction-local `set_config(..., true)`
+and use the transaction executor for their statements:
+
+- `findMembershipRole`
+- `updateMemberRole`
+- `createOrganizationInvitation`
+- `listOrganizationInvitations`
+- `revokeOrganizationInvitation`
+- `listMembers`
+- `listAuditEvents`
+- `listCustomers` / `createCustomer`
+- `listInvoices` / `createInvoice` / `voidInvoice`
+
+This is an incremental conversion only. The following remain outside the
+tenant-context helper and must be designed separately before RLS can be
+enabled:
+
+- `findAppUserIdByAuthSubject`
+- `listUserOrganizations`
+- `ensureTelegramWorkspace`
+- `acceptOrganizationInvitation`
+- Telegram session/replay operations
+
+The remaining operations touch identity/bootstrap tables or must discover an
+organization from a one-time invitation token. Do not enable RLS until their
+access model is implemented and tested; in particular, invitation token
+resolution and subsequent membership/audit writes must be protected against
+TOCTOU races without a permissive cross-tenant policy.
+
+The current repository tests include transaction mocks for the converted
+operations. They are not a substitute for two-tenant integration tests using
+a non-owner, non-`BYPASSRLS` runtime role.
