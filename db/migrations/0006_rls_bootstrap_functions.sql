@@ -141,7 +141,7 @@ BEGIN
 
   INSERT INTO public.organization_memberships (organization_id, user_id, role, joined_at)
   VALUES (v_organization_id, v_user_id, 'owner', pg_catalog.now())
-  ON CONFLICT (organization_id, user_id) DO NOTHING;
+  ON CONFLICT ON CONSTRAINT organization_memberships_pkey DO NOTHING;
 
   SELECT o.owner_user_id
     INTO v_owner_user_id
@@ -269,7 +269,7 @@ BEGIN
     v_invitation.organization_id, v_user_id, v_invitation.role,
     v_invitation.created_by_user_id, pg_catalog.now()
   )
-  ON CONFLICT (organization_id, user_id) DO NOTHING
+  ON CONFLICT ON CONSTRAINT organization_memberships_pkey DO NOTHING
   RETURNING user_id INTO v_membership_user_id;
 
   -- A concurrent acceptance for another invitation may have added this
