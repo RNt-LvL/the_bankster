@@ -348,7 +348,7 @@ test("serializes invitation creation on the organization row before enforcing th
   };
   const repo = createPostgresB2BRepository(sql);
   const created = await repo.createOrganizationInvitation(
-    "org_a", "owner_1", "owner", "viewer", "a".repeat(64), new Date("2026-12-10T00:00:00Z")
+    "org_a", "owner_1", "owner", "viewer", "A".repeat(64), new Date("2026-12-10T00:00:00Z")
   );
   assert.equal(created.id, "invite_1");
   const orgLockIndex = calls.findIndex(call => call.text.includes("SELECT id FROM organizations"));
@@ -358,6 +358,7 @@ test("serializes invitation creation on the organization row before enforcing th
   assert.ok(countIndex > orgLockIndex);
   assert.ok(insertIndex > countIndex);
   assert.deepEqual(calls[orgLockIndex].values, ["org_a"]);
+  assert.deepEqual(calls[insertIndex].values, ["invite_1", "org_a", "a".repeat(64), "viewer", "owner_1", new Date("2026-12-10T00:00:00Z")]);
 });
 
 
@@ -632,4 +633,27 @@ test("rejects malformed invitation token digests before opening a transaction", 
   assert.equal(await repo.acceptOrganizationInvitation(77, "not-a-sha256-digest"), null);
   assert.equal(databaseCalls, 0);
   assert.equal(transactionCalls, 0);
+});
+
+
+test("rejects malformed invitation digests before starting a transaction", async () => {
+  let transactionCalls = 0;
+  let databaseCalls = 0;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(): Promise<{ rows: Row[] }> {
+      databaseCalls += 1;
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      transactionCalls += 1;
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  await assert.rejects(
+    repo.createOrganizationInvitation("org_a", "owner_1", "owner", "viewer", "invalid", new Date("2026-12-10T00:00:00Z")),
+    /INVALID_INVITATION_TOKEN_HASH/
+  );
+  assert.equal(transactionCalls, 0);
+  assert.equal(databaseCalls, 0);
 });
