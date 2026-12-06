@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { withPostgresOrganizationContext } from "./postgres-rls-context.ts";
 import type {
   BusinessCustomer,
   BusinessInvoice,
@@ -195,16 +196,18 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     },
 
     async findMembershipRole(organizationId, userId) {
-      const result = await sql.query<{ role: "owner" | "admin" | "accountant" | "viewer" }>(
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<{ role: "owner" | "admin" | "accountant" | "viewer" }>(
         "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 LIMIT 1",
         [organizationId, userId]
       );
       return result.rows[0]?.role ?? null;
+      });
     },
 
     async updateMemberRole(organizationId, targetUserId, actorUserId, actorRole, role) {
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
-      return sql.transaction(async (tx) => {
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
         // Re-check and lock the actor's membership inside the same transaction.
         // The earlier service-layer authorization may have become stale if the
         // actor was demoted while this request was waiting to write.
@@ -252,7 +255,7 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
 
     async createOrganizationInvitation(organizationId, actorUserId, actorRole, role, tokenHash, expiresAt) {
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
-      return sql.transaction(async (tx) => {
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
         const actor = await tx.query<{ role: "owner" | "admin" | "accountant" | "viewer" }>(
           "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 FOR UPDATE",
           [organizationId, actorUserId]
@@ -288,7 +291,8 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     },
 
     async listOrganizationInvitations(organizationId) {
-      const result = await sql.query<{
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<{
         id: string; role: "admin" | "accountant" | "viewer";
         created_at: Date | string; expires_at: Date | string;
         accepted_at: Date | string | null; revoked_at: Date | string | null;
@@ -306,11 +310,12 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
           : new Date(row.expires_at).getTime() <= Date.now() ? "expired" as const
           : "active" as const
       }));
+      });
     },
 
     async revokeOrganizationInvitation(organizationId, invitationId, actorUserId, actorRole) {
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
-      return sql.transaction(async (tx) => {
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
         const actor = await tx.query<{ role: "owner" | "admin" | "accountant" | "viewer" }>(
           "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 FOR UPDATE",
           [organizationId, actorUserId]
@@ -379,7 +384,8 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     },
 
     async listMembers(organizationId) {
-      const result = await sql.query<{
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<{
         user_id: string; display_name: string | null; email: string | null;
         role: "owner" | "admin" | "accountant" | "viewer"; joined_at: Date | string | null;
       }>(
@@ -393,11 +399,13 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         role: row.role,
         joinedAt: row.joined_at === null ? null : new Date(row.joined_at).toISOString()
       }));
+      });
     },
 
     async listAuditEvents(organizationId, limit = 100) {
       const safeLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
-      const result = await sql.query<{
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<{
         id: string; actor_user_id: string | null; event_type: string;
         subject_type: string; subject_id: string | null; created_at: Date | string;
       }>(
@@ -412,19 +420,22 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         subjectId: row.subject_id,
         createdAt: new Date(row.created_at).toISOString()
       }));
+      });
     },
 
     async listCustomers(organizationId) {
-      const result = await sql.query<CustomerRow>(
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<CustomerRow>(
         "SELECT id, name, email, created_at FROM business_customers WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 1000",
         [organizationId]
       );
       return result.rows.map(customer);
+      });
     },
 
     async createCustomer(organizationId, createdByUserId, input: NewBusinessCustomer) {
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
-      return sql.transaction(async (tx) => {
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
         await requireActorRole(tx, organizationId, createdByUserId, ["owner", "admin"], "INSUFFICIENT_CUSTOMER_ROLE");
         const result = await tx.query<CustomerRow>(
           "INSERT INTO business_customers (id, organization_id, name, email, created_by_user_id) VALUES ($1, $2, $3, $4, $5) RETURNING id, name, email, created_at",
@@ -444,7 +455,7 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
 
     async voidInvoice(organizationId, actorUserId, invoiceId) {
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
-      return sql.transaction(async (tx) => {
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
         await requireActorRole(tx, organizationId, actorUserId, ["owner", "admin", "accountant"], "INSUFFICIENT_INVOICE_ROLE");
         const current = await tx.query<{ status: "draft" | "void" }>(
           "SELECT status FROM business_invoices WHERE organization_id = $1 AND id = $2 FOR UPDATE",
@@ -466,16 +477,18 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     },
 
     async listInvoices(organizationId) {
-      const result = await sql.query<InvoiceRow>(
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<InvoiceRow>(
         "SELECT id, customer_id, amount::text AS amount, currency, status, description, created_at FROM business_invoices WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 1000",
         [organizationId]
       );
       return result.rows.map(invoice);
+      });
     },
 
     async createInvoice(organizationId, createdByUserId, input: NewBusinessInvoice) {
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
-      return sql.transaction(async (tx) => {
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
         await requireActorRole(tx, organizationId, createdByUserId, ["owner", "admin", "accountant"], "INSUFFICIENT_INVOICE_ROLE");
         const customerExists = await tx.query<{ id: string }>(
           "SELECT id FROM business_customers WHERE id = $1 AND organization_id = $2 LIMIT 1",
