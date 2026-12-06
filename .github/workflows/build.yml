@@ -42,9 +42,11 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0003_organization_invitations.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0004_revocable_telegram_sessions.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0005_telegram_initdata_replay_protection.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0006_rls_bootstrap_functions.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/b2b_invariants.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/telegram_auth_invariants.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/rls_policy_harness.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/rls_bootstrap_functions.sql
           # Syntax-check the read-only preflight against the disposable CI database.
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/diagnostics/rls_preflight.sql
       - uses: actions/setup-node@v4
