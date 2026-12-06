@@ -68,3 +68,22 @@ against arbitrary SQL execution under the same runtime role that can set any
 tenant GUC. Continue parameterizing SQL and enforcing application-level
 membership/role checks. Stronger protection against a compromised application
 requires a trusted database identity/context design.
+
+
+## Disposable RLS policy harness
+
+CI also runs `db/tests/rls_policy_harness.sql` after the schema migrations. It
+creates two organizations, enables representative fail-closed tenant policies
+inside a single transaction, and switches to a temporary `NOLOGIN`,
+non-superuser, non-`BYPASSRLS` role. It checks tenant A cannot see tenant B's
+rows across the organization, membership, profile, customer, invoice, audit,
+and invitation tables; verifies cross-tenant writes are blocked and absent
+context exposes no rows; and exercises the deferred owner trigger under RLS.
+The script ends with `ROLLBACK`, so it leaves no roles, policies, RLS flags,
+or fixture rows behind in the CI database.
+
+This is a policy-pattern integration harness, **not production RLS activation**.
+It does not prove that the application runtime role is configured correctly,
+that bootstrap/auth paths are safe under RLS, or that the tenant GUC is an
+identity boundary. The harness must be adapted and extended against the final
+reviewed policy set before any live migration is considered.
