@@ -59,11 +59,11 @@ GRANT SELECT, INSERT ON public.organization_audit_events TO bankster_rls_runtime
 GRANT SELECT, INSERT ON public.business_customers TO bankster_rls_runtime_test;
 GRANT SELECT, INSERT, UPDATE ON public.business_invoices TO bankster_rls_runtime_test;
 
-GRANT EXECUTE ON FUNCTION public.ensure_telegram_workspace(pg_catalog.bigint)
+GRANT EXECUTE ON FUNCTION public.ensure_telegram_workspace(pg_catalog.int8)
 TO bankster_rls_runtime_test;
-GRANT EXECUTE ON FUNCTION public.list_telegram_user_organizations(pg_catalog.bigint)
+GRANT EXECUTE ON FUNCTION public.list_telegram_user_organizations(pg_catalog.int8)
 TO bankster_rls_runtime_test;
-GRANT EXECUTE ON FUNCTION public.accept_organization_invitation(pg_catalog.bigint, pg_catalog.text)
+GRANT EXECUTE ON FUNCTION public.accept_organization_invitation(pg_catalog.int8, pg_catalog.text)
 TO bankster_rls_runtime_test;
 
 DO $
@@ -71,9 +71,9 @@ DECLARE
   definer_role RECORD;
   function_record RECORD;
   expected_functions REGPROCEDURE[] := ARRAY[
-    'public.ensure_telegram_workspace(pg_catalog.bigint)'::pg_catalog.regprocedure,
-    'public.list_telegram_user_organizations(pg_catalog.bigint)'::pg_catalog.regprocedure,
-    'public.accept_organization_invitation(pg_catalog.bigint,pg_catalog.text)'::pg_catalog.regprocedure,
+    'public.ensure_telegram_workspace(pg_catalog.int8)'::pg_catalog.regprocedure,
+    'public.list_telegram_user_organizations(pg_catalog.int8)'::pg_catalog.regprocedure,
+    'public.accept_organization_invitation(pg_catalog.int8,pg_catalog.text)'::pg_catalog.regprocedure,
     'public.enforce_organization_owner_membership()'::pg_catalog.regprocedure
   ];
   function_oid pg_catalog.regprocedure;
@@ -112,9 +112,9 @@ BEGIN
   IF pg_catalog.pg_has_role('bankster_rls_runtime_test', 'bankster_rls_definer', 'MEMBER') THEN
     RAISE EXCEPTION 'Runtime role must not be a member of the function-owner role';
   END IF;
-  IF NOT pg_catalog.has_function_privilege('bankster_rls_runtime_test', 'public.ensure_telegram_workspace(pg_catalog.bigint)', 'EXECUTE')
-     OR NOT pg_catalog.has_function_privilege('bankster_rls_runtime_test', 'public.list_telegram_user_organizations(pg_catalog.bigint)', 'EXECUTE')
-     OR NOT pg_catalog.has_function_privilege('bankster_rls_runtime_test', 'public.accept_organization_invitation(pg_catalog.bigint,pg_catalog.text)', 'EXECUTE') THEN
+  IF NOT pg_catalog.has_function_privilege('bankster_rls_runtime_test', 'public.ensure_telegram_workspace(pg_catalog.int8)', 'EXECUTE')
+     OR NOT pg_catalog.has_function_privilege('bankster_rls_runtime_test', 'public.list_telegram_user_organizations(pg_catalog.int8)', 'EXECUTE')
+     OR NOT pg_catalog.has_function_privilege('bankster_rls_runtime_test', 'public.accept_organization_invitation(pg_catalog.int8,pg_catalog.text)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Runtime test role is missing one of the explicit bootstrap EXECUTE grants';
   END IF;
 END;
