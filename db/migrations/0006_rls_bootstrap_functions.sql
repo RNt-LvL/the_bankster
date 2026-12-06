@@ -69,11 +69,15 @@ BEGIN
     LIMIT 1;
 
   IF v_organization_id IS NOT NULL THEN
+    PERFORM pg_catalog.set_config('app.current_organization_id', v_organization_id, true);
     RETURN QUERY SELECT v_user_id, v_organization_id;
     RETURN;
   END IF;
 
   v_organization_id := 'org_' || v_user_id;
+  -- The deferred owner-consistency trigger runs at transaction end under the
+  -- caller's role, so establish the tenant context before inserting these rows.
+  PERFORM pg_catalog.set_config('app.current_organization_id', v_organization_id, true);
 
   INSERT INTO public.organizations (id, name, owner_user_id)
   VALUES (v_organization_id, 'My organization', v_user_id)
@@ -141,6 +145,10 @@ BEGIN
   IF NOT FOUND THEN
     RETURN;
   END IF;
+
+  -- Keep subsequent application queries and deferred checks scoped to the
+  -- invitation's organization for the lifetime of the caller transaction.
+  PERFORM pg_catalog.set_config('app.current_organization_id', v_invitation.organization_id, true);
 
   v_auth_subject := 'telegram:' || p_telegram_user_id::pg_catalog.text;
 
