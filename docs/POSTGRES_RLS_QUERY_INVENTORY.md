@@ -117,8 +117,6 @@ enabled:
 - `findAppUserIdByAuthSubject`
 - `listUserOrganizations`
 - `ensureTelegramWorkspace`
-- `ensureTelegramWorkspace`
-- `listUserOrganizations` and `findAppUserIdByAuthSubject`
 - Telegram session/replay operations
 
 Invitation acceptance is now partially converted: it locks and resolves the submitted token
@@ -126,11 +124,12 @@ inside the transaction, then sets `app.current_organization_id` before subsequen
 The initial token lookup remains a bootstrap exception and must not be made broadly visible
 by an unrestricted invitation policy.
 
-The remaining operations touch identity/bootstrap tables or must discover an
-organization from a one-time invitation token. Do not enable RLS until their
-access model is implemented and tested; in particular, invitation token
-resolution and subsequent membership/audit writes must be protected against
-TOCTOU races without a permissive cross-tenant policy.
+The remaining operations touch identity/bootstrap tables and need separate
+least-privilege policies. Invitation token resolution is a bootstrap exception:
+the token row is locked before tenant context is set, and all later writes use
+the resolved organization context. Do not enable RLS until the initial token
+lookup has a narrowly scoped, non-enumerable policy path and the complete flow
+is integration-tested.
 
 The current repository tests include transaction mocks for the converted
 operations. They are not a substitute for two-tenant integration tests using
