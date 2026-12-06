@@ -14,15 +14,19 @@ $$;
 
 INSERT INTO public.app_users (id, auth_subject) VALUES
   ('rls-bootstrap-owner', 'telegram:7998'),
-  ('tg_7002', 'telegram:7002');
+  ('tg_7002', 'telegram:7002'),
+  ('rls-other-owner', 'telegram:7999');
 
 INSERT INTO public.organizations (id, name, owner_user_id)
-VALUES ('rls-invite-org', 'Invitation test organization', 'rls-bootstrap-owner');
+VALUES
+  ('rls-invite-org', 'Invitation test organization', 'rls-bootstrap-owner'),
+  ('rls-other-org', 'Unrelated organization', 'rls-other-owner');
 
 INSERT INTO public.organization_memberships (organization_id, user_id, role, joined_at)
 VALUES
   ('rls-invite-org', 'rls-bootstrap-owner', 'owner', now()),
-  ('rls-invite-org', 'tg_7002', 'viewer', now() - interval '1 day');
+  ('rls-invite-org', 'tg_7002', 'viewer', now() - interval '1 day'),
+  ('rls-other-org', 'rls-other-owner', 'owner', now());
 
 INSERT INTO public.organization_invitations (
   id, organization_id, token_hash, role, created_by_user_id, expires_at
@@ -94,6 +98,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
 TO bankster_rls_runtime_test;
 
 GRANT EXECUTE ON FUNCTION public.ensure_telegram_workspace(pg_catalog.bigint)
+TO bankster_rls_runtime_test;
+GRANT EXECUTE ON FUNCTION public.list_telegram_user_organizations(pg_catalog.bigint)
 TO bankster_rls_runtime_test;
 GRANT EXECUTE ON FUNCTION public.accept_organization_invitation(pg_catalog.bigint, pg_catalog.text)
 TO bankster_rls_runtime_test;
@@ -175,7 +181,15 @@ BEGIN
     RAISE EXCEPTION 'Existing invited user was not returned to the existing workspace';
   END IF;
 END;
-$$;
+$;
+
+DO $
+DECLARE n BIGINT;
+BEGIN
+  SELECT count(*) INTO n FROM public.list_telegram_user_organizations(7002);
+  IF n <> 1 THEN RAISE EXCEPTION 'Organization listing leaked or omitted memberships for the Telegram identity'; END IF;
+END;
+$;
 
 -- An already-member user cannot consume another invitation for that same org.
 DO $$
