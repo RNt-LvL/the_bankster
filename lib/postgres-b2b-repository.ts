@@ -129,53 +129,14 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     async ensureTelegramWorkspace(telegramUserId) {
       if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error("INVALID_TELEGRAM_USER_ID");
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
-      const authSubject = `telegram:${telegramUserId}`;
-      const proposedUserId = `tg_${telegramUserId}`;
       return sql.transaction(async (tx) => {
-        const userResult = await tx.query<{ id: string }>(
-          "INSERT INTO app_users (id, auth_subject) VALUES ($1, $2) ON CONFLICT (auth_subject) DO UPDATE SET updated_at = now() RETURNING id",
-          [proposedUserId, authSubject]
+        const result = await tx.query<{ user_id: string; organization_id: string }>(
+          "SELECT user_id, organization_id FROM public.ensure_telegram_workspace($1)",
+          [telegramUserId]
         );
-        const userId = userResult.rows[0]?.id;
-        if (!userId) throw new Error("APP_USER_UPSERT_FAILED");
-        // An invited user already has a legitimate workspace membership.
-        // Reuse it instead of creating a personal organization that would
-        // immediately outrank the invitation by its newer joined_at timestamp.
-        const existingMembership = await tx.query<{ organization_id: string }>(
-          "SELECT organization_id FROM organization_memberships WHERE user_id = $1 ORDER BY joined_at DESC NULLS LAST, created_at DESC LIMIT 1",
-          [userId]
-        );
-        const existingOrganizationId = existingMembership.rows[0]?.organization_id;
-        if (existingOrganizationId) return { userId, organizationId: existingOrganizationId };
-
-        const organizationId = `org_${userId}`;
-        // The user has no existing workspace; bind subsequent organization
-        // creation and owner-invariant reads to the new tenant context.
-        await setPostgresOrganizationContext(tx, organizationId);
-        await tx.query(
-          "INSERT INTO organizations (id, name, owner_user_id) VALUES ($1, 'My organization', $2) ON CONFLICT (id) DO NOTHING",
-          [organizationId, userId]
-        );
-        await tx.query(
-          "INSERT INTO organization_memberships (organization_id, user_id, role, joined_at) VALUES ($1, $2, 'owner', now()) ON CONFLICT (organization_id, user_id) DO NOTHING",
-          [organizationId, userId]
-        );
-        const owner = await tx.query<{ owner_user_id: string }>(
-          "SELECT owner_user_id FROM organizations WHERE id = $1 LIMIT 1", [organizationId]
-        );
-        const membership = await tx.query<{ role: string }>(
-          "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 LIMIT 1",
-          [organizationId, userId]
-        );
-        if (owner.rows[0]?.owner_user_id !== userId || membership.rows[0]?.role !== "owner") {
-          throw new Error("DEFAULT_ORGANIZATION_OWNERSHIP_CONFLICT");
-        }
-        // The user-row upsert above serializes workspace bootstrap for this
-        // identity. We already established that no membership existed before
-        // creating this workspace, so return its ID directly. A second
-        // user-wide membership lookup here would escape the tenant-scoped
-        // query shape and is unnecessary under the transaction lock.
-        return { userId, organizationId };
+        const row = result.rows[0];
+        if (!row) throw new Error("TELEGRAM_WORKSPACE_BOOTSTRAP_FAILED");
+        return { userId: row.user_id, organizationId: row.organization_id };
       });
     },
 
@@ -348,47 +309,14 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
       if (!/^[a-f0-9]{64}$/i.test(tokenHash)) return null;
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
       if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error("INVALID_TELEGRAM_USER_ID");
-      try {
-        return await sql.transaction(async (tx) => {
-          const invitation = await tx.query<{ id: string; organization_id: string; role: "admin" | "accountant" | "viewer"; expires_at: Date | string }>(
-            "SELECT id, organization_id, role, expires_at FROM organization_invitations WHERE token_hash = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now() FOR UPDATE",
-            [tokenHash.toLowerCase()]
-          );
-          const invite = invitation.rows[0];
-          if (!invite) return null;
-
-          // Resolve and lock the one-time token before tenant context exists.
-          // From this point onward, all organization-owned reads and writes in
-          // this transaction run with the invitation's organization context.
-          await setPostgresOrganizationContext(tx, invite.organization_id);
-
-          const userId = `tg_${telegramUserId}`;
-          const user = await tx.query<{ id: string }>(
-            "INSERT INTO app_users (id, auth_subject) VALUES ($1, $2) ON CONFLICT (auth_subject) DO UPDATE SET updated_at = now() RETURNING id",
-            [userId, `telegram:${telegramUserId}`]
-          );
-          const acceptedUserId = user.rows[0]?.id;
-          if (!acceptedUserId) throw new Error("APP_USER_UPSERT_FAILED");
-          const membership = await tx.query<{ role: string }>(
-            "INSERT INTO organization_memberships (organization_id, user_id, role, invited_by_user_id, joined_at) VALUES ($1, $2, $3, (SELECT created_by_user_id FROM organization_invitations WHERE id = $4), now()) ON CONFLICT (organization_id, user_id) DO NOTHING RETURNING role",
-            [invite.organization_id, acceptedUserId, invite.role, invite.id]
-          );
-          // Roll back the app-user upsert too when this Telegram user is already a member.
-          if (!membership.rows[0]) throw new Error("INVITATION_ALREADY_MEMBER");
-          await tx.query(
-            "UPDATE organization_invitations SET accepted_at = now(), accepted_by_user_id = $2 WHERE id = $1 AND accepted_at IS NULL",
-            [invite.id, acceptedUserId]
-          );
-          await tx.query(
-            "INSERT INTO organization_audit_events (id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata) VALUES ($1, $2, $3, 'member.invitation_accepted', 'membership', $4, jsonb_build_object('role', $5::text))",
-            [randomUUID(), invite.organization_id, acceptedUserId, acceptedUserId, invite.role]
-          );
-          return { organizationId: invite.organization_id, role: invite.role };
-        });
-      } catch (error) {
-        if (error instanceof Error && error.message === "INVITATION_ALREADY_MEMBER") return null;
-        throw error;
-      }
+      return sql.transaction(async (tx) => {
+        const result = await tx.query<{ organization_id: string; role: "admin" | "accountant" | "viewer" }>(
+          "SELECT organization_id, role FROM public.accept_organization_invitation($1, $2)",
+          [telegramUserId, tokenHash.toLowerCase()]
+        );
+        const row = result.rows[0];
+        return row ? { organizationId: row.organization_id, role: row.role } : null;
+      });
     },
 
     async listMembers(organizationId) {
