@@ -55,5 +55,8 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm test
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+          BANKSTER_RUN_POSTGRES_INTEGRATION: "1"
       - run: npm run lint
       - run: npm run build
