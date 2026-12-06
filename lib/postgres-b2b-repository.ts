@@ -236,10 +236,10 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
           throw new Error("INVITATION_PERMISSION_CHANGED");
         }
         if (actorRole === "admin" && role === "admin") throw new Error("INVITATION_ROLE_NOT_ALLOWED");
-        // Serialize invitation creation across all admins in this organization so
-        // concurrent requests cannot exceed the active-invitation cap.
+        // Serialize invitation creation across all admins in this organization
+        // without requiring UPDATE privilege on the organizations table.
         await tx.query(
-          "SELECT id FROM organizations WHERE id = $1 FOR UPDATE",
+          "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended($1, 0))",
           [organizationId]
         );
         const active = await tx.query<{ count: string }>(
