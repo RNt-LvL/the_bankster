@@ -39,7 +39,7 @@ least-privilege policy design and dedicated integration tests:
 | `findAppUserIdByAuthSubject(subject)` | `app_users` | Resolve only the authenticated Telegram subject; decide whether this table is kept outside RLS or protected by a narrowly scoped identity policy |
 | `listUserOrganizations(telegramUserId)` | `app_users`, `organization_memberships`, `organizations` | Return only memberships for the authenticated subject; no client-supplied user ID may become authority |
 | `ensureTelegramWorkspace(telegramUserId)` | `app_users`, `organization_memberships`, `organizations` | Atomic workspace bootstrap; explicitly handle a user with an existing invitation membership |
-| `acceptOrganizationInvitation(telegramUserId, tokenHash)` | `organization_invitations`, `app_users`, `organization_memberships`, `organization_audit_events` | Resolve a one-time token before tenant context exists, then bind all writes to the invitation's organization in the same transaction |
+| `acceptOrganizationInvitation(telegramUserId, tokenHash)` | `organization_invitations`, `app_users`, `organization_memberships`, `organization_audit_events` | Current branch locks/resolves the one-time token first, then sets transaction-local organization context before app-user/membership/invitation/audit writes. The initial token lookup still needs a narrowly scoped policy design |
 | `createAuthSessionFromInitData(...)`, `createAuthSession(...)`, `isAuthSessionActive(...)`, `revokeAuthSession(...)` | `telegram_auth_sessions`, `telegram_initdata_replays` | Authentication-system data; not tenant data. Protect separately from organization GUC policies |
 
 The invitation-acceptance flow is especially sensitive: a global permissive
@@ -117,8 +117,14 @@ enabled:
 - `findAppUserIdByAuthSubject`
 - `listUserOrganizations`
 - `ensureTelegramWorkspace`
-- `acceptOrganizationInvitation`
+- `ensureTelegramWorkspace`
+- `listUserOrganizations` and `findAppUserIdByAuthSubject`
 - Telegram session/replay operations
+
+Invitation acceptance is now partially converted: it locks and resolves the submitted token
+inside the transaction, then sets `app.current_organization_id` before subsequent writes.
+The initial token lookup remains a bootstrap exception and must not be made broadly visible
+by an unrestricted invitation policy.
 
 The remaining operations touch identity/bootstrap tables or must discover an
 organization from a one-time invitation token. Do not enable RLS until their
