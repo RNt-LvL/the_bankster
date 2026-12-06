@@ -91,11 +91,15 @@ CREATE POLICY rls_bootstrap_invoices ON public.business_invoices
   WITH CHECK (organization_id = nullif(current_setting('app.current_organization_id', true), ''));
 
 GRANT USAGE ON SCHEMA public TO bankster_rls_runtime_test;
-GRANT SELECT, INSERT, UPDATE, DELETE ON
-  public.app_users, public.organizations, public.organization_memberships,
-  public.organization_invitations, public.organization_audit_events,
-  public.business_customers, public.business_invoices
-TO bankster_rls_runtime_test;
+-- Representative runtime grants: no direct organization or membership
+-- creation, no app-user delete, no audit mutation, and no customer delete.
+GRANT SELECT, INSERT ON public.app_users TO bankster_rls_runtime_test;
+GRANT SELECT ON public.organizations TO bankster_rls_runtime_test;
+GRANT SELECT, UPDATE ON public.organization_memberships TO bankster_rls_runtime_test;
+GRANT SELECT, INSERT, UPDATE ON public.organization_invitations TO bankster_rls_runtime_test;
+GRANT SELECT, INSERT ON public.organization_audit_events TO bankster_rls_runtime_test;
+GRANT SELECT, INSERT ON public.business_customers TO bankster_rls_runtime_test;
+GRANT SELECT, INSERT, UPDATE ON public.business_invoices TO bankster_rls_runtime_test;
 
 GRANT EXECUTE ON FUNCTION public.ensure_telegram_workspace(pg_catalog.bigint)
 TO bankster_rls_runtime_test;
