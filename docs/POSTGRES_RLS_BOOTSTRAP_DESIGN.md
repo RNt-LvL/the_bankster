@@ -110,7 +110,11 @@ non-superuser, non-`BYPASSRLS` runtime role. It verifies:
    deferred owner-invariant checks.
 
 The broader RLS harness separately checks two-tenant read/write isolation,
-missing-context behavior, cross-tenant writes and the deferred owner trigger.
+missing-context behavior and cross-tenant writes. Migration 0006 also moves
+the deferred owner-invariant trigger function under the restricted definer
+role so its row lock and invariant query remain correct under FORCE RLS.
+Migration 0007 installs the actual fail-closed tenant policies and forces RLS
+on the seven B2B tenant/identity tables in disposable CI.
 
 **Still outstanding:** concurrent integration tests for simultaneous first
 logins and simultaneous invitation acceptance/revocation; full role/ACL
