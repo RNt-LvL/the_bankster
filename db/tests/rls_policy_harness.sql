@@ -138,6 +138,7 @@ $$;
 
 -- Tenant context supports atomic creation and the deferred owner trigger under
 -- the non-owner runtime role, provided all involved tenant rows share context.
+SET CONSTRAINTS ALL DEFERRED;
 SELECT set_config('app.current_organization_id', 'rls-org-c', true);
 INSERT INTO organizations (id, name, owner_user_id)
 VALUES ('rls-org-c', 'RLS organization C', 'rls-user-b');
