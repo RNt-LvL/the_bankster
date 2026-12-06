@@ -10,14 +10,16 @@ test("identity and membership lookups are parameterized and tenant-scoped", asyn
       if (text.includes("FROM app_users")) return { rows: [{ id: "u1" } as unknown as Row] };
       if (text.includes("FROM organization_memberships")) return { rows: [{ role: "accountant" } as unknown as Row] };
       return { rows: [] as Row[] };
-    }
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> { return callback(sql); }
   };
   const repo = createPostgresB2BRepository(sql);
   assert.equal(await repo.findAppUserIdByAuthSubject("telegram:42"), "u1");
   assert.equal(await repo.findMembershipRole("org_a", "u1"), "accountant");
   assert.deepEqual(calls[0].values, ["telegram:42"]);
-  assert.deepEqual(calls[1].values, ["org_a", "u1"]);
-  assert.match(calls[1].text, /organization_id = \$1 AND user_id = \$2/);
+  const membershipQuery = calls.find(call => call.text.includes("FROM organization_memberships"))!;
+  assert.deepEqual(membershipQuery.values, ["org_a", "u1"]);
+  assert.match(membershipQuery.text, /organization_id = \$1 AND user_id = \$2/);
 });
 
 test("customer and invoice writes are tenant-scoped and audit logged atomically", async () => {
@@ -51,7 +53,7 @@ test("customer and invoice writes are tenant-scoped and audit logged atomically"
   const createdInvoice = await repo.createInvoice("org_a", "u1", { customerId: "c1", amount: "12.5", currency: "USDT" });
   assert.equal(createdInvoice.amount, "12.5");
   assert.equal(createdInvoice.status, "draft");
-  assert.equal(transactionCount, 2);
+  assert.equal(transactionCount, 4);
   const auditCalls = calls.filter(call => call.text.includes("INSERT INTO organization_audit_events"));
   assert.equal(auditCalls.length, 2);
   assert.ok(auditCalls.every(call => call.inTransaction));
@@ -105,6 +107,7 @@ test("preserves an invited user's existing organization instead of creating a de
   assert.deepEqual(calls[0].values, ["tg_42", "telegram:42"]);
   assert.deepEqual(calls[1].values, ["tg_42"]);
   assert.match(calls[1].text, /ORDER BY joined_at DESC NULLS LAST, created_at DESC/);
+  assert.equal(calls.some((call) => call.text.includes("set_config('app.current_organization_id'")), false);
   assert.equal(calls.some((call) => call.text.includes("INSERT INTO organizations")), false);
   assert.equal(calls.some((call) => call.text.includes("INSERT INTO organization_memberships")), false);
 });
@@ -134,7 +137,10 @@ test("creates a default organization only when the Telegram user has no membersh
     userId: "tg_43",
     organizationId: "org_tg_43"
   });
-  assert.ok(calls.some((text) => text.includes("INSERT INTO organizations")));
+  const contextIndex = calls.findIndex((text) => text.includes("set_config('app.current_organization_id'"));
+  const organizationInsertIndex = calls.findIndex((text) => text.includes("INSERT INTO organizations"));
+  assert.ok(contextIndex >= 0);
+  assert.ok(organizationInsertIndex > contextIndex);
   assert.ok(calls.some((text) => text.includes("INSERT INTO organization_memberships")));
   assert.equal(membershipLookupCount, 2);
 });
@@ -171,7 +177,8 @@ test("audit log and team member queries are scoped to one organization", async (
         } as unknown as Row] };
       }
       return { rows: [] as Row[] };
-    }
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> { return callback(sql); }
   };
   const repo = createPostgresB2BRepository(sql);
   const events = await repo.listAuditEvents("org_a", 100);
@@ -180,9 +187,11 @@ test("audit log and team member queries are scoped to one organization", async (
   assert.equal(events[0].actorUserId, "u1");
   assert.equal(members[0].role, "owner");
   assert.equal(members[0].userId, "u1");
-  assert.deepEqual(calls[0].values, ["org_a", 100]);
-  assert.deepEqual(calls[1].values, ["org_a"]);
-  assert.ok(calls.every((call) => call.text.includes("organization_id = $1")));
+  const auditQuery = calls.find((call) => call.text.includes("FROM organization_audit_events"))!;
+  const membersQuery = calls.find((call) => call.text.includes("FROM organization_memberships m"))!;
+  assert.deepEqual(auditQuery.values, ["org_a", 100]);
+  assert.deepEqual(membersQuery.values, ["org_a"]);
+  assert.ok(calls.filter((call) => !call.text.includes("set_config")).every((call) => call.text.includes("organization_id = $1")));
 });
 
 
@@ -376,6 +385,11 @@ test("accepts a valid invitation once and audits the new organization membership
   const invitationLock = calls.find(call => call.text.includes("FROM organization_invitations WHERE token_hash"));
   assert.ok(invitationLock?.text.includes("FOR UPDATE"));
   assert.deepEqual(invitationLock?.values, ["b".repeat(64)]);
+  const contextIndex = calls.findIndex(call => call.text.includes("set_config('app.current_organization_id'"));
+  const appUserIndex = calls.findIndex(call => call.text.includes("INSERT INTO app_users"));
+  assert.ok(contextIndex > calls.indexOf(invitationLock!));
+  assert.ok(appUserIndex > contextIndex);
+  assert.deepEqual(calls[contextIndex].values, ["org_a"]);
   const membershipInsert = calls.find(call => call.text.includes("INSERT INTO organization_memberships"));
   assert.deepEqual(membershipInsert?.values, ["org_a", "tg_77", "accountant", "invite_1"]);
   const consume = calls.find(call => call.text.includes("UPDATE organization_invitations SET accepted_at"));
@@ -401,6 +415,7 @@ test("expired or unknown invitation does not create an app user or membership", 
   const repo = createPostgresB2BRepository(sql);
   assert.equal(await repo.acceptOrganizationInvitation(77, "c".repeat(64)), null);
   assert.equal(calls.some(text => text.includes("INSERT INTO app_users")), false);
+  assert.equal(calls.some(text => text.includes("set_config('app.current_organization_id'")), false);
   assert.equal(calls.some(text => text.includes("INSERT INTO organization_memberships")), false);
 });
 
@@ -485,14 +500,16 @@ test("lists organization invitations without exposing token hashes and derives l
         id: "invite-1", role: "viewer", created_at: "2026-01-01T00:00:00Z",
         expires_at: "2099-01-01T00:00:00Z", accepted_at: null, revoked_at: null
       } as unknown as Row] };
-    }
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> { return callback(sql); }
   };
   const repo = createPostgresB2BRepository(sql);
   const invitations = await repo.listOrganizationInvitations("org_a");
   assert.equal(invitations[0].status, "active");
-  assert.deepEqual(calls[0].values, ["org_a"]);
-  assert.match(calls[0].text, /WHERE organization_id = \$1/);
-  assert.doesNotMatch(calls[0].text, /token_hash/);
+  const invitationQuery = calls.find((call) => call.text.includes("FROM organization_invitations"))!;
+  assert.deepEqual(invitationQuery.values, ["org_a"]);
+  assert.match(invitationQuery.text, /WHERE organization_id = \$1/);
+  assert.doesNotMatch(invitationQuery.text, /token_hash/);
   assert.equal("tokenHash" in invitations[0], false);
 });
 
