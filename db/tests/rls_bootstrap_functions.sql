@@ -121,7 +121,7 @@ BEGIN
     RAISE EXCEPTION 'Runtime test role is missing one of the explicit bootstrap EXECUTE grants';
   END IF;
 END;
-$;
+$$;
 
 SET ROLE bankster_rls_runtime_test;
 
@@ -200,7 +200,7 @@ BEGIN
     RAISE EXCEPTION 'Existing invited user was not returned to the existing workspace';
   END IF;
 END;
-$;
+$$;
 
 DO $$
 DECLARE n BIGINT;
@@ -208,7 +208,7 @@ BEGIN
   SELECT count(*) INTO n FROM public.list_telegram_user_organizations(7002);
   IF n <> 1 THEN RAISE EXCEPTION 'Organization listing leaked or omitted memberships for the Telegram identity'; END IF;
 END;
-$;
+$$;
 
 -- An already-member user cannot consume another invitation for that same org.
 DO $$
