@@ -66,6 +66,60 @@ TO bankster_rls_runtime_test;
 GRANT EXECUTE ON FUNCTION public.accept_organization_invitation(pg_catalog.bigint, pg_catalog.text)
 TO bankster_rls_runtime_test;
 
+DO $
+DECLARE
+  definer_role RECORD;
+  function_record RECORD;
+  expected_functions REGPROCEDURE[] := ARRAY[
+    'public.ensure_telegram_workspace(pg_catalog.bigint)'::pg_catalog.regprocedure,
+    'public.list_telegram_user_organizations(pg_catalog.bigint)'::pg_catalog.regprocedure,
+    'public.accept_organization_invitation(pg_catalog.bigint,pg_catalog.text)'::pg_catalog.regprocedure,
+    'public.enforce_organization_owner_membership()'::pg_catalog.regprocedure
+  ];
+  function_oid pg_catalog.regprocedure;
+BEGIN
+  SELECT rolcanlogin, rolinherit, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb
+    INTO definer_role
+    FROM pg_catalog.pg_roles
+    WHERE rolname = 'bankster_rls_definer';
+  IF NOT FOUND OR definer_role.rolcanlogin OR definer_role.rolinherit
+     OR definer_role.rolsuper OR NOT definer_role.rolbypassrls
+     OR definer_role.rolcreaterole OR definer_role.rolcreatedb THEN
+    RAISE EXCEPTION 'Definer role does not match the required least-privilege attributes';
+  END IF;
+
+  FOREACH function_oid IN ARRAY expected_functions LOOP
+    SELECT p.proowner, p.prosecdef, p.proconfig, p.proacl
+      INTO function_record
+      FROM pg_catalog.pg_proc AS p
+      WHERE p.oid = function_oid;
+    IF pg_catalog.pg_get_userbyid(function_record.proowner) <> 'bankster_rls_definer'
+       OR NOT function_record.prosecdef
+       OR NOT (function_record.proconfig @> ARRAY['search_path=pg_catalog']) THEN
+      RAISE EXCEPTION 'Function % has an unexpected owner or SECURITY DEFINER configuration', function_oid;
+    END IF;
+    IF EXISTS (
+      SELECT 1
+      FROM pg_catalog.aclexplode(
+        COALESCE(function_record.proacl, pg_catalog.acldefault('f', function_record.proowner))
+      ) AS acl
+      WHERE acl.grantee = 0 AND acl.privilege_type = 'EXECUTE'
+    ) THEN
+      RAISE EXCEPTION 'Function % still grants EXECUTE to PUBLIC', function_oid;
+    END IF;
+  END LOOP;
+
+  IF pg_catalog.pg_has_role('bankster_rls_runtime_test', 'bankster_rls_definer', 'MEMBER') THEN
+    RAISE EXCEPTION 'Runtime role must not be a member of the function-owner role';
+  END IF;
+  IF NOT pg_catalog.has_function_privilege('bankster_rls_runtime_test', 'public.ensure_telegram_workspace(pg_catalog.bigint)', 'EXECUTE')
+     OR NOT pg_catalog.has_function_privilege('bankster_rls_runtime_test', 'public.list_telegram_user_organizations(pg_catalog.bigint)', 'EXECUTE')
+     OR NOT pg_catalog.has_function_privilege('bankster_rls_runtime_test', 'public.accept_organization_invitation(pg_catalog.bigint,pg_catalog.text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Runtime test role is missing one of the explicit bootstrap EXECUTE grants';
+  END IF;
+END;
+$;
+
 SET ROLE bankster_rls_runtime_test;
 
 DO $$
