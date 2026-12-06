@@ -116,10 +116,16 @@ role so its row lock and invariant query remain correct under FORCE RLS.
 Migration 0007 installs the actual fail-closed tenant policies and forces RLS
 on the seven B2B tenant/identity tables in disposable CI.
 
-**Still outstanding:** concurrent integration tests for simultaneous first
-logins and simultaneous invitation acceptance/revocation; full role/ACL
-assertions against the actual hosted database; and end-to-end testing against
-the deployed PostgreSQL provider. Unit tests and disposable CI tests do not
+Concurrent PostgreSQL integration tests now exercise simultaneous first
+logins, competing acceptance attempts for one invitation, and accept-vs-revoke
+races. The disposable CI harness also asserts definer ownership, SECURITY
+DEFINER, fixed search_path, PUBLIC execute revocation, explicit runtime grants,
+and inability to assume the definer role.
+
+**Still outstanding:** inspect the actual hosted database role/ACL model,
+confirm provider support for the dedicated role, grant EXECUTE to the verified
+runtime role, and perform end-to-end testing against the deployed PostgreSQL
+provider. Disposable CI does not prove production readiness. Unit tests and disposable CI tests do not
 prove production readiness.
 
 ## Rollout gate
