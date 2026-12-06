@@ -121,7 +121,7 @@ $$;
 
 -- An absent tenant context must fail closed for reads and writes.
 SELECT set_config('app.current_organization_id', '', true);
-DO $
+DO $$
 DECLARE n BIGINT;
 BEGIN
   SELECT count(*) INTO n FROM business_customers;
@@ -146,7 +146,7 @@ BEGIN
     NULL;
   END;
 END;
-$;
+$$;
 
 -- Tenant context supports atomic creation and the deferred owner trigger under
 -- the non-owner runtime role, provided all involved tenant rows share context.
