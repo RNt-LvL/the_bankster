@@ -14,9 +14,10 @@ test("identity and membership lookups are parameterized and tenant-scoped", asyn
     async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> { return callback(sql); }
   };
   const repo = createPostgresB2BRepository(sql);
-  assert.equal(await repo.findAppUserIdByAuthSubject("telegram:42"), "u1");
+  assert.equal(await repo.findAppUserIdByAuthSubject("telegram:42", "org_a"), "u1");
   assert.equal(await repo.findMembershipRole("org_a", "u1"), "accountant");
-  assert.deepEqual(calls[0].values, ["telegram:42"]);
+  assert.deepEqual(calls.find(call => call.text.includes("FROM app_users"))?.values, ["telegram:42"]);
+  assert.deepEqual(calls.find(call => call.text.includes("set_config"))?.values, ["org_a"]);
   const membershipQuery = calls.find(call => call.text.includes("FROM organization_memberships"))!;
   assert.deepEqual(membershipQuery.values, ["org_a", "u1"]);
   assert.match(membershipQuery.text, /organization_id = \$1 AND user_id = \$2/);
@@ -380,19 +381,19 @@ test("returns no invitation data when the restricted bootstrap function finds no
   assert.equal(calls, 1);
 });
 
-test("lists only organizations joined by the authenticated Telegram identity", async () => {
+test("lists only organizations returned by the restricted Telegram identity function", async () => {
   const calls: Array<{ text: string; values: readonly unknown[] }> = [];
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
       calls.push({ text, values });
       return { rows: [{ organization_id: "org_a", name: "Acme", role: "viewer", joined_at: "2026-02-01T00:00:00Z" } as unknown as Row] };
-    }
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> { return callback(sql); }
   };
   const repo = createPostgresB2BRepository(sql);
   assert.deepEqual(await repo.listUserOrganizations(77), [{ organizationId: "org_a", name: "Acme", role: "viewer", joinedAt: "2026-02-01T00:00:00.000Z" }]);
-  assert.deepEqual(calls[0].values, ["telegram:77"]);
-  assert.match(calls[0].text, /JOIN organization_memberships m ON m.user_id = u.id/);
-  assert.match(calls[0].text, /JOIN organizations o ON o.id = m.organization_id/);
+  assert.deepEqual(calls[0].values, [77]);
+  assert.match(calls[0].text, /FROM public\.list_telegram_user_organizations\(\$1\)/);
   await assert.rejects(repo.listUserOrganizations(0), /INVALID_TELEGRAM_USER_ID/);
 });
 
