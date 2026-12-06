@@ -29,10 +29,66 @@ $$;
 
 GRANT USAGE ON SCHEMA public TO bankster_rls_definer;
 GRANT SELECT, INSERT, UPDATE ON public.app_users TO bankster_rls_definer;
-GRANT SELECT, INSERT ON public.organizations TO bankster_rls_definer;
+GRANT SELECT, INSERT, UPDATE ON public.organizations TO bankster_rls_definer;
 GRANT SELECT, INSERT ON public.organization_memberships TO bankster_rls_definer;
 GRANT SELECT, UPDATE ON public.organization_invitations TO bankster_rls_definer;
 GRANT INSERT ON public.organization_audit_events TO bankster_rls_definer;
+
+-- The deferred owner invariant must see the complete organization even
+-- when the triggering runtime role is subject to RLS. Keep this trigger
+-- function fixed-purpose, non-dynamic and owned by the same restricted role.
+CREATE OR REPLACE FUNCTION public.enforce_organization_owner_membership()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $function$
+DECLARE
+  target_organization_id pg_catalog.text;
+  target_organization_ids pg_catalog.text[];
+  expected_owner_user_id pg_catalog.text;
+  owner_membership_count pg_catalog.bigint;
+  matching_owner_count pg_catalog.bigint;
+BEGIN
+  IF TG_TABLE_NAME = 'organizations' THEN
+    target_organization_ids := ARRAY[NEW.id];
+  ELSIF TG_OP = 'DELETE' THEN
+    target_organization_ids := ARRAY[OLD.organization_id];
+  ELSIF TG_OP = 'UPDATE' THEN
+    target_organization_ids := ARRAY[OLD.organization_id, NEW.organization_id];
+  ELSE
+    target_organization_ids := ARRAY[NEW.organization_id];
+  END IF;
+
+  FOREACH target_organization_id IN ARRAY target_organization_ids LOOP
+    SELECT o.owner_user_id
+      INTO expected_owner_user_id
+      FROM public.organizations AS o
+      WHERE o.id = target_organization_id
+      FOR UPDATE;
+
+    IF NOT FOUND THEN
+      CONTINUE;
+    END IF;
+
+    SELECT
+      count(*) FILTER (WHERE m.role = 'owner'),
+      count(*) FILTER (WHERE m.role = 'owner' AND m.user_id = expected_owner_user_id)
+      INTO owner_membership_count, matching_owner_count
+      FROM public.organization_memberships AS m
+      WHERE m.organization_id = target_organization_id;
+
+    IF owner_membership_count <> 1 OR matching_owner_count <> 1 THEN
+      RAISE EXCEPTION
+        'Organization % must have exactly one owner membership matching owner_user_id',
+        target_organization_id
+        USING ERRCODE = '23514';
+    END IF;
+  END LOOP;
+
+  RETURN NULL;
+END;
+$function$;
 
 CREATE OR REPLACE FUNCTION public.ensure_telegram_workspace(p_telegram_user_id pg_catalog.bigint)
 RETURNS TABLE(user_id pg_catalog.text, organization_id pg_catalog.text)
@@ -255,11 +311,13 @@ $function$;
 -- Transfer ownership to the dedicated non-login role. CREATE is temporary:
 -- PostgreSQL requires the new owner to have CREATE on the containing schema.
 GRANT CREATE ON SCHEMA public TO bankster_rls_definer;
+ALTER FUNCTION public.enforce_organization_owner_membership() OWNER TO bankster_rls_definer;
 ALTER FUNCTION public.ensure_telegram_workspace(pg_catalog.bigint) OWNER TO bankster_rls_definer;
 ALTER FUNCTION public.accept_organization_invitation(pg_catalog.bigint, pg_catalog.text) OWNER TO bankster_rls_definer;
 ALTER FUNCTION public.list_telegram_user_organizations(pg_catalog.bigint) OWNER TO bankster_rls_definer;
 REVOKE CREATE ON SCHEMA public FROM bankster_rls_definer;
 
+REVOKE ALL ON FUNCTION public.enforce_organization_owner_membership() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ensure_telegram_workspace(pg_catalog.bigint) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.accept_organization_invitation(pg_catalog.bigint, pg_catalog.text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.list_telegram_user_organizations(pg_catalog.bigint) FROM PUBLIC;
