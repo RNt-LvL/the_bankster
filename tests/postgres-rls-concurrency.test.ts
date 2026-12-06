@@ -5,8 +5,10 @@ import postgres from "postgres";
 import { createPostgresB2BRepository, type SqlExecutor } from "../lib/postgres-b2b-repository.ts";
 
 type PgExecutor = {
+  (strings: TemplateStringsArray, ...values: unknown[]): Promise<Record<string, unknown>[]>;
   unsafe(query: string, values?: unknown[]): Promise<unknown[]>;
   begin<T>(callback: (transaction: PgExecutor) => Promise<T>): Promise<T>;
+  end(): Promise<void>;
 };
 
 function wrap(client: PgExecutor): SqlExecutor {
