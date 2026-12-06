@@ -149,6 +149,9 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         if (existingOrganizationId) return { userId, organizationId: existingOrganizationId };
 
         const organizationId = `org_${userId}`;
+        // The user has no existing workspace; bind subsequent organization
+        // creation and owner-invariant reads to the new tenant context.
+        await setPostgresOrganizationContext(tx, organizationId);
         await tx.query(
           "INSERT INTO organizations (id, name, owner_user_id) VALUES ($1, 'My organization', $2) ON CONFLICT (id) DO NOTHING",
           [organizationId, userId]
