@@ -49,6 +49,7 @@ test("PostgreSQL serializes concurrent first-login workspace creation", { skip: 
     assert.deepEqual(counts[0], { users: 1, organizations: 1, owners: 1 });
   } finally {
     await client.begin(async (tx) => {
+      await tx`DELETE FROM public.organization_memberships WHERE organization_id = ${organizationId}`;
       await tx`DELETE FROM public.organizations WHERE id = ${organizationId}`;
       await tx`DELETE FROM public.app_users WHERE id = ${userId}`;
     });
@@ -97,6 +98,9 @@ test("PostgreSQL consumes a single invitation once under concurrent acceptance",
   } finally {
     const userIds = telegramUserIds.map((id) => `tg_${id}`);
     await client.begin(async (tx) => {
+      await tx`DELETE FROM public.organization_audit_events WHERE organization_id = ${organizationId}`;
+      await tx`DELETE FROM public.organization_invitations WHERE organization_id = ${organizationId}`;
+      await tx`DELETE FROM public.organization_memberships WHERE organization_id = ${organizationId}`;
       await tx`DELETE FROM public.organizations WHERE id = ${organizationId}`;
       await tx`DELETE FROM public.app_users WHERE id = ${ownerUserId}`;
       await tx`DELETE FROM public.app_users WHERE id = ANY(${userIds})`;
@@ -148,6 +152,9 @@ test("PostgreSQL serializes invitation acceptance against revocation", { skip: !
     assert.equal(audit[0].count, 1);
   } finally {
     await client.begin(async (tx) => {
+      await tx`DELETE FROM public.organization_audit_events WHERE organization_id = ${organizationId}`;
+      await tx`DELETE FROM public.organization_invitations WHERE organization_id = ${organizationId}`;
+      await tx`DELETE FROM public.organization_memberships WHERE organization_id = ${organizationId}`;
       await tx`DELETE FROM public.organizations WHERE id = ${organizationId}`;
       await tx`DELETE FROM public.app_users WHERE id = ${ownerUserId}`;
       await tx`DELETE FROM public.app_users WHERE id = ${`tg_${telegramUserId}`}`;
