@@ -10,7 +10,7 @@ export type OrganizationAction =
 
 export interface OrganizationAuthorizationRepository {
   /** Resolve only identities created by the trusted server after Telegram verification. */
-  findAppUserIdByAuthSubject(authSubject: string): Promise<string | null>;
+  findAppUserIdByAuthSubject(authSubject: string, organizationId: string): Promise<string | null>;
   /** Must query by BOTH organization_id and user_id; never accept a client-supplied role. */
   findMembershipRole(organizationId: string, userId: string): Promise<OrganizationRole | null>;
 }
@@ -63,7 +63,7 @@ export async function authorizeOrganizationAction(
   ) return { allowed: false, reason: "invalid_organization" };
 
   const authSubject = `telegram:${session.telegramUserId}`;
-  const userId = await repository.findAppUserIdByAuthSubject(authSubject);
+  const userId = await repository.findAppUserIdByAuthSubject(authSubject, organizationId);
   if (!userId) return { allowed: false, reason: "identity_unlinked" };
 
   const role = await repository.findMembershipRole(organizationId, userId);
