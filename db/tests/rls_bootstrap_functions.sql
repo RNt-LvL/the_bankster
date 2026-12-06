@@ -1,6 +1,6 @@
--- End-to-end test of the narrow SECURITY DEFINER bootstrap functions.
--- Runs only in the disposable CI database. All role, policy and fixture changes
--- are rolled back; the persistent function-owner role comes from migration 0006.
+-- End-to-end test of the narrow SECURITY DEFINER bootstrap functions under migration 0007 policies.
+-- Runs only in the disposable CI database. Test roles and fixtures are rolled back;
+-- migrations 0006/0007 are applied only to the disposable CI database.
 \set ON_ERROR_STOP on
 BEGIN;
 
@@ -46,49 +46,7 @@ WHERE id = 'rls-invite-revoked';
 
 SET CONSTRAINTS ALL IMMEDIATE;
 
-ALTER TABLE public.app_users ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.organizations ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.organization_memberships ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.organization_invitations ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.organization_audit_events ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.business_customers ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.business_invoices ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY rls_bootstrap_app_users ON public.app_users
-  USING (EXISTS (
-    SELECT 1 FROM public.organization_memberships AS m
-    WHERE m.user_id = app_users.id
-      AND m.organization_id = nullif(current_setting('app.current_organization_id', true), '')
-  ))
-  WITH CHECK (EXISTS (
-    SELECT 1 FROM public.organization_memberships AS m
-    WHERE m.user_id = app_users.id
-      AND m.organization_id = nullif(current_setting('app.current_organization_id', true), '')
-  ));
-
-CREATE POLICY rls_bootstrap_organizations ON public.organizations
-  USING (id = nullif(current_setting('app.current_organization_id', true), ''))
-  WITH CHECK (id = nullif(current_setting('app.current_organization_id', true), ''));
-
-CREATE POLICY rls_bootstrap_memberships ON public.organization_memberships
-  USING (organization_id = nullif(current_setting('app.current_organization_id', true), ''))
-  WITH CHECK (organization_id = nullif(current_setting('app.current_organization_id', true), ''));
-
-CREATE POLICY rls_bootstrap_invitations ON public.organization_invitations
-  USING (organization_id = nullif(current_setting('app.current_organization_id', true), ''))
-  WITH CHECK (organization_id = nullif(current_setting('app.current_organization_id', true), ''));
-
-CREATE POLICY rls_bootstrap_audit ON public.organization_audit_events
-  USING (organization_id = nullif(current_setting('app.current_organization_id', true), ''))
-  WITH CHECK (organization_id = nullif(current_setting('app.current_organization_id', true), ''));
-
-CREATE POLICY rls_bootstrap_customers ON public.business_customers
-  USING (organization_id = nullif(current_setting('app.current_organization_id', true), ''))
-  WITH CHECK (organization_id = nullif(current_setting('app.current_organization_id', true), ''));
-
-CREATE POLICY rls_bootstrap_invoices ON public.business_invoices
-  USING (organization_id = nullif(current_setting('app.current_organization_id', true), ''))
-  WITH CHECK (organization_id = nullif(current_setting('app.current_organization_id', true), ''));
+-- Migration 0007 has already enabled the actual fail-closed tenant policies.
 
 GRANT USAGE ON SCHEMA public TO bankster_rls_runtime_test;
 -- Representative runtime grants: no direct organization or membership
