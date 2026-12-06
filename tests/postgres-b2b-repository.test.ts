@@ -380,7 +380,7 @@ test("accepts a valid invitation once and audits the new organization membership
     }
   };
   const repo = createPostgresB2BRepository(sql);
-  assert.deepEqual(await repo.acceptOrganizationInvitation(77, "b".repeat(64)), {
+  assert.deepEqual(await repo.acceptOrganizationInvitation(77, "B".repeat(64)), {
     organizationId: "org_a", role: "accountant"
   });
   const invitationLock = calls.find(call => call.text.includes("FROM organization_invitations WHERE token_hash"));
