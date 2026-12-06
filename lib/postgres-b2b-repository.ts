@@ -344,6 +344,7 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     },
 
     async acceptOrganizationInvitation(telegramUserId, tokenHash) {
+      if (!/^[a-f0-9]{64}$/i.test(tokenHash)) return null;
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
       if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error("INVALID_TELEGRAM_USER_ID");
       try {
