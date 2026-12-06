@@ -1,0 +1,229 @@
+-- Narrow SECURITY DEFINER entry points for Telegram identity/workspace bootstrap.
+-- This migration is intentionally fail-closed: the migration principal must be
+-- able to create a dedicated NOLOGIN BYPASSRLS role and transfer function ownership.
+-- Do not apply to a hosted database until the read-only role preflight is reviewed.
+
+BEGIN;
+
+DO $$
+DECLARE
+  existing_role RECORD;
+BEGIN
+  SELECT rolcanlogin, rolinherit, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb
+    INTO existing_role
+    FROM pg_catalog.pg_roles
+    WHERE rolname = 'bankster_rls_definer';
+
+  IF NOT FOUND THEN
+    EXECUTE 'CREATE ROLE bankster_rls_definer NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS';
+  ELSIF existing_role.rolcanlogin
+     OR existing_role.rolinherit
+     OR existing_role.rolsuper
+     OR NOT existing_role.rolbypassrls
+     OR existing_role.rolcreaterole
+     OR existing_role.rolcreatedb THEN
+    RAISE EXCEPTION 'Existing bankster_rls_definer role does not match the required least-privilege attributes';
+  END IF;
+END;
+$$;
+
+GRANT USAGE ON SCHEMA public TO bankster_rls_definer;
+GRANT SELECT, INSERT, UPDATE ON public.app_users TO bankster_rls_definer;
+GRANT SELECT, INSERT ON public.organizations TO bankster_rls_definer;
+GRANT SELECT, INSERT ON public.organization_memberships TO bankster_rls_definer;
+GRANT SELECT, UPDATE ON public.organization_invitations TO bankster_rls_definer;
+GRANT INSERT ON public.organization_audit_events TO bankster_rls_definer;
+
+CREATE OR REPLACE FUNCTION public.ensure_telegram_workspace(p_telegram_user_id pg_catalog.bigint)
+RETURNS TABLE(user_id pg_catalog.text, organization_id pg_catalog.text)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $function$
+DECLARE
+  v_auth_subject pg_catalog.text;
+  v_user_id pg_catalog.text;
+  v_organization_id pg_catalog.text;
+  v_owner_user_id pg_catalog.text;
+  v_membership_role pg_catalog.text;
+BEGIN
+  IF p_telegram_user_id IS NULL OR p_telegram_user_id <= 0 THEN
+    RAISE EXCEPTION 'INVALID_TELEGRAM_USER_ID' USING ERRCODE = '22023';
+  END IF;
+
+  v_auth_subject := 'telegram:' || p_telegram_user_id::pg_catalog.text;
+
+  INSERT INTO public.app_users (id, auth_subject)
+  VALUES ('tg_' || p_telegram_user_id::pg_catalog.text, v_auth_subject)
+  ON CONFLICT (auth_subject)
+  DO UPDATE SET updated_at = pg_catalog.now()
+  RETURNING id INTO v_user_id;
+
+  -- Existing memberships are resolved only inside this fixed-purpose,
+  -- non-login, BYPASSRLS function. The caller never receives other users' rows.
+  SELECT m.organization_id
+    INTO v_organization_id
+    FROM public.organization_memberships AS m
+    WHERE m.user_id = v_user_id
+    ORDER BY m.joined_at DESC NULLS LAST, m.created_at DESC
+    LIMIT 1;
+
+  IF v_organization_id IS NOT NULL THEN
+    RETURN QUERY SELECT v_user_id, v_organization_id;
+    RETURN;
+  END IF;
+
+  v_organization_id := 'org_' || v_user_id;
+
+  INSERT INTO public.organizations (id, name, owner_user_id)
+  VALUES (v_organization_id, 'My organization', v_user_id)
+  ON CONFLICT (id) DO NOTHING;
+
+  INSERT INTO public.organization_memberships (organization_id, user_id, role, joined_at)
+  VALUES (v_organization_id, v_user_id, 'owner', pg_catalog.now())
+  ON CONFLICT (organization_id, user_id) DO NOTHING;
+
+  SELECT o.owner_user_id
+    INTO v_owner_user_id
+    FROM public.organizations AS o
+    WHERE o.id = v_organization_id;
+
+  SELECT m.role
+    INTO v_membership_role
+    FROM public.organization_memberships AS m
+    WHERE m.organization_id = v_organization_id
+      AND m.user_id = v_user_id;
+
+  IF v_owner_user_id IS DISTINCT FROM v_user_id OR v_membership_role IS DISTINCT FROM 'owner' THEN
+    RAISE EXCEPTION 'DEFAULT_ORGANIZATION_OWNERSHIP_CONFLICT' USING ERRCODE = '23514';
+  END IF;
+
+  RETURN QUERY SELECT v_user_id, v_organization_id;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.accept_organization_invitation(
+  p_telegram_user_id pg_catalog.bigint,
+  p_token_hash pg_catalog.text
+)
+RETURNS TABLE(organization_id pg_catalog.text, role pg_catalog.text)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $function$
+DECLARE
+  v_invitation public.organization_invitations%ROWTYPE;
+  v_auth_subject pg_catalog.text;
+  v_user_id pg_catalog.text;
+  v_inserted_user_id pg_catalog.text;
+  v_membership_user_id pg_catalog.text;
+  v_updated_invitation_id pg_catalog.text;
+BEGIN
+  IF p_telegram_user_id IS NULL OR p_telegram_user_id <= 0 THEN
+    RAISE EXCEPTION 'INVALID_TELEGRAM_USER_ID' USING ERRCODE = '22023';
+  END IF;
+
+  IF p_token_hash IS NULL OR pg_catalog.length(p_token_hash) <> 64
+     OR pg_catalog.lower(p_token_hash) !~ '^[0-9a-f]{64}$' THEN
+    RETURN;
+  END IF;
+
+  -- Lock and resolve the one-time token before creating or changing identity.
+  SELECT i.*
+    INTO v_invitation
+    FROM public.organization_invitations AS i
+    WHERE i.token_hash = pg_catalog.lower(p_token_hash)
+      AND i.accepted_at IS NULL
+      AND i.revoked_at IS NULL
+      AND i.expires_at > pg_catalog.now()
+    FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  v_auth_subject := 'telegram:' || p_telegram_user_id::pg_catalog.text;
+
+  -- Lock an existing identity before checking membership. Concurrent first
+  -- logins/acceptances serialize on the unique auth_subject upsert below.
+  SELECT u.id
+    INTO v_user_id
+    FROM public.app_users AS u
+    WHERE u.auth_subject = v_auth_subject
+    FOR UPDATE;
+
+  IF v_user_id IS NOT NULL THEN
+    IF EXISTS (
+      SELECT 1
+      FROM public.organization_memberships AS m
+      WHERE m.organization_id = v_invitation.organization_id
+        AND m.user_id = v_user_id
+    ) THEN
+      RETURN;
+    END IF;
+  ELSE
+    INSERT INTO public.app_users (id, auth_subject)
+    VALUES ('tg_' || p_telegram_user_id::pg_catalog.text, v_auth_subject)
+    ON CONFLICT (auth_subject)
+    DO UPDATE SET updated_at = pg_catalog.now()
+    RETURNING id INTO v_inserted_user_id;
+    v_user_id := v_inserted_user_id;
+  END IF;
+
+  INSERT INTO public.organization_memberships (
+    organization_id, user_id, role, invited_by_user_id, joined_at
+  )
+  VALUES (
+    v_invitation.organization_id, v_user_id, v_invitation.role,
+    v_invitation.created_by_user_id, pg_catalog.now()
+  )
+  ON CONFLICT (organization_id, user_id) DO NOTHING
+  RETURNING user_id INTO v_membership_user_id;
+
+  -- A concurrent acceptance for another invitation may have added this
+  -- membership while this transaction waited. Do not consume this invitation.
+  IF v_membership_user_id IS NULL THEN
+    RETURN;
+  END IF;
+
+  UPDATE public.organization_invitations
+    SET accepted_at = pg_catalog.now(),
+        accepted_by_user_id = v_user_id
+    WHERE id = v_invitation.id
+      AND accepted_at IS NULL
+      AND revoked_at IS NULL
+      AND expires_at > pg_catalog.now()
+  RETURNING id INTO v_updated_invitation_id;
+
+  IF v_updated_invitation_id IS NULL THEN
+    RAISE EXCEPTION 'INVITATION_STATE_CHANGED' USING ERRCODE = '40001';
+  END IF;
+
+  INSERT INTO public.organization_audit_events (
+    id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata
+  )
+  VALUES (
+    pg_catalog.gen_random_uuid()::pg_catalog.text,
+    v_invitation.organization_id,
+    v_user_id,
+    'member.invitation_accepted',
+    'membership',
+    v_user_id,
+    pg_catalog.jsonb_build_object('role', v_invitation.role)
+  );
+
+  RETURN QUERY SELECT v_invitation.organization_id, v_invitation.role;
+END;
+$function$;
+
+-- Transfer ownership to the dedicated non-login role. CREATE is temporary:
+-- PostgreSQL requires the new owner to have CREATE on the containing schema.
+GRANT CREATE ON SCHEMA public TO bankster_rls_definer;
+ALTER FUNCTION public.ensure_telegram_workspace(pg_catalog.bigint) OWNER TO bankster_rls_definer;
+ALTER FUNCTION public.accept_organization_invitation(pg_catalog.bigint, pg_catalog.text) OWNER TO bankster_rls_definer;
+REVOKE CREATE ON SCHEMA public FROM bankster_rls_definer;
+
+REVOKE ALL ON FUNCTION public.ensure_telegram_workspace(pg_catalog.bigint) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.accept_organization_invitation(pg_catalog.bigint, pg_catalog.text) FROM PUBLIC;
+
+COMMIT;
