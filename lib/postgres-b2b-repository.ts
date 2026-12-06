@@ -351,7 +351,7 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         return await sql.transaction(async (tx) => {
           const invitation = await tx.query<{ id: string; organization_id: string; role: "admin" | "accountant" | "viewer"; expires_at: Date | string }>(
             "SELECT id, organization_id, role, expires_at FROM organization_invitations WHERE token_hash = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now() FOR UPDATE",
-            [tokenHash]
+            [tokenHash.toLowerCase()]
           );
           const invite = invitation.rows[0];
           if (!invite) return null;
