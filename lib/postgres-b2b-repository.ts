@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { withPostgresOrganizationContext } from "./postgres-rls-context.ts";
+import { setPostgresOrganizationContext, withPostgresOrganizationContext } from "./postgres-rls-context.ts";
 import type {
   BusinessCustomer,
   BusinessInvoice,
@@ -354,6 +354,12 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
           );
           const invite = invitation.rows[0];
           if (!invite) return null;
+
+          // Resolve and lock the one-time token before tenant context exists.
+          // From this point onward, all organization-owned reads and writes in
+          // this transaction run with the invitation's organization context.
+          await setPostgresOrganizationContext(tx, invite.organization_id);
+
           const userId = `tg_${telegramUserId}`;
           const user = await tx.query<{ id: string }>(
             "INSERT INTO app_users (id, auth_subject) VALUES ($1, $2) ON CONFLICT (auth_subject) DO UPDATE SET updated_at = now() RETURNING id",
