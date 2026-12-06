@@ -33,12 +33,15 @@ INSERT INTO public.organization_invitations (
 )
 VALUES
   ('rls-invite-valid', 'rls-invite-org', repeat('c', 64), 'accountant', 'rls-bootstrap-owner', now() + interval '1 day'),
-  ('rls-invite-expired', 'rls-invite-org', repeat('d', 64), 'viewer', 'rls-bootstrap-owner', now() - interval '1 day'),
   ('rls-invite-revoked', 'rls-invite-org', repeat('e', 64), 'viewer', 'rls-bootstrap-owner', now() + interval '1 day');
 
-UPDATE public.organization_invitations
-SET created_at = now() - interval '2 days'
-WHERE id = 'rls-invite-expired';
+INSERT INTO public.organization_invitations (
+  id, organization_id, token_hash, role, created_by_user_id, created_at, expires_at
+)
+VALUES (
+  'rls-invite-expired', 'rls-invite-org', repeat('d', 64), 'viewer',
+  'rls-bootstrap-owner', now() - interval '2 days', now() - interval '1 day'
+);
 
 UPDATE public.organization_invitations
 SET revoked_at = now()
