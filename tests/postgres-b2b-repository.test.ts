@@ -613,3 +613,23 @@ test("creates a Telegram session and consumes initData atomically", async () => 
   assert.ok(calls.every((call) => call.inTransaction));
   assert.deepEqual(calls.find((call) => call.text.includes("INSERT INTO telegram_auth_sessions"))?.values, [sessionId, 42, expiry]);
 });
+
+
+test("rejects malformed invitation token digests before opening a transaction", async () => {
+  let databaseCalls = 0;
+  let transactionCalls = 0;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(): Promise<{ rows: Row[] }> {
+      databaseCalls += 1;
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      transactionCalls += 1;
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.equal(await repo.acceptOrganizationInvitation(77, "not-a-sha256-digest"), null);
+  assert.equal(databaseCalls, 0);
+  assert.equal(transactionCalls, 0);
+});
