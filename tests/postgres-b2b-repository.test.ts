@@ -381,6 +381,11 @@ test("accepts a valid invitation once and audits the new organization membership
   const invitationLock = calls.find(call => call.text.includes("FROM organization_invitations WHERE token_hash"));
   assert.ok(invitationLock?.text.includes("FOR UPDATE"));
   assert.deepEqual(invitationLock?.values, ["b".repeat(64)]);
+  const contextIndex = calls.findIndex(call => call.text.includes("set_config('app.current_organization_id'"));
+  const appUserIndex = calls.findIndex(call => call.text.includes("INSERT INTO app_users"));
+  assert.ok(contextIndex > calls.indexOf(invitationLock!));
+  assert.ok(appUserIndex > contextIndex);
+  assert.deepEqual(calls[contextIndex].values, ["org_a"]);
   const membershipInsert = calls.find(call => call.text.includes("INSERT INTO organization_memberships"));
   assert.deepEqual(membershipInsert?.values, ["org_a", "tg_77", "accountant", "invite_1"]);
   const consume = calls.find(call => call.text.includes("UPDATE organization_invitations SET accepted_at"));
@@ -406,6 +411,7 @@ test("expired or unknown invitation does not create an app user or membership", 
   const repo = createPostgresB2BRepository(sql);
   assert.equal(await repo.acceptOrganizationInvitation(77, "c".repeat(64)), null);
   assert.equal(calls.some(text => text.includes("INSERT INTO app_users")), false);
+  assert.equal(calls.some(text => text.includes("set_config('app.current_organization_id'")), false);
   assert.equal(calls.some(text => text.includes("INSERT INTO organization_memberships")), false);
 });
 
