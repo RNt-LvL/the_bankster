@@ -142,18 +142,28 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
 
     async listUserOrganizations(telegramUserId) {
       if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) throw new Error("INVALID_TELEGRAM_USER_ID");
-      const result = await sql.query<{ organization_id: string; name: string; role: "owner" | "admin" | "accountant" | "viewer"; joined_at: Date | string | null }>(
-        "SELECT o.id AS organization_id, o.name, m.role, m.joined_at FROM app_users u JOIN organization_memberships m ON m.user_id = u.id JOIN organizations o ON o.id = m.organization_id WHERE u.auth_subject = $1 ORDER BY m.joined_at DESC NULLS LAST, o.created_at DESC",
-        [`telegram:${telegramUserId}`]
-      );
-      return result.rows.map((row) => ({ organizationId: row.organization_id, name: row.name, role: row.role, joinedAt: row.joined_at === null ? null : new Date(row.joined_at).toISOString() }));
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      return sql.transaction(async (tx) => {
+        const result = await tx.query<{ organization_id: string; name: string; role: "owner" | "admin" | "accountant" | "viewer"; joined_at: Date | string | null }>(
+          "SELECT organization_id, name, role, joined_at FROM public.list_telegram_user_organizations($1)",
+          [telegramUserId]
+        );
+        return result.rows.map((row) => ({
+          organizationId: row.organization_id,
+          name: row.name,
+          role: row.role,
+          joinedAt: row.joined_at === null ? null : new Date(row.joined_at).toISOString()
+        }));
+      });
     },
 
-    async findAppUserIdByAuthSubject(subject) {
-      const result = await sql.query<{ id: string }>(
-        "SELECT id FROM app_users WHERE auth_subject = $1 LIMIT 1", [subject]
-      );
-      return result.rows[0]?.id ?? null;
+    async findAppUserIdByAuthSubject(subject, organizationId) {
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<{ id: string }>(
+          "SELECT id FROM app_users WHERE auth_subject = $1 LIMIT 1", [subject]
+        );
+        return result.rows[0]?.id ?? null;
+      });
     },
 
     async findMembershipRole(organizationId, userId) {
