@@ -148,6 +148,12 @@ a membership exists. This is the expected fail-closed result, but it means the
 current `ensureTelegramWorkspace` and `acceptOrganizationInvitation` flows
 cannot simply run unchanged after enabling that policy.
 
+The same harness also verifies that, with no organization context, reads from
+all seven representative tenant/identity tables return zero rows: customers,
+invoices, audit events, invitations, memberships, organizations, and app users.
+This guards against accidentally leaving one table permissive in the sample
+policy set; it still does not validate production grants or bootstrap functions.
+
 Do not add a permissive `WITH CHECK (true)` policy to make these flows pass.
 Before production RLS, choose and test a narrowly scoped identity bootstrap
 mechanism (for example, a reviewed fixed-purpose database function with a
