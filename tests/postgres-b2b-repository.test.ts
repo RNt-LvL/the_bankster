@@ -358,7 +358,8 @@ test("serializes invitation creation on the organization row before enforcing th
   assert.ok(countIndex > orgLockIndex);
   assert.ok(insertIndex > countIndex);
   assert.deepEqual(calls[orgLockIndex].values, ["org_a"]);
-  assert.deepEqual(calls[insertIndex].values, ["invite_1", "org_a", "a".repeat(64), "viewer", "owner_1", new Date("2026-12-10T00:00:00Z")]);
+  assert.match(String(calls[insertIndex].values[0]), /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  assert.deepEqual(calls[insertIndex].values.slice(1), ["org_a", "a".repeat(64), "viewer", "owner_1", new Date("2026-12-10T00:00:00Z")]);
 });
 
 
