@@ -94,11 +94,10 @@ Current disposable CI coverage includes a temporary two-tenant policy harness be
 
 Still required before production rollout:
 
-- Concurrent PostgreSQL integration tests for simultaneous first login,
-  competing invitation acceptances, and accept-vs-revoke races.
-- Assert function ownership, `SECURITY DEFINER`, fixed `search_path`,
-  PUBLIC execute revocation, runtime execute grants, and inability to assume
-  the definer role against the actual hosted database.
+- Inspect the actual hosted database role/ACL model and assert function
+  ownership, `SECURITY DEFINER`, fixed `search_path`, PUBLIC execute
+  revocation, runtime execute grants, and inability to assume the definer
+  role against that database.
 - Read-only inspection of actual runtime/migration roles, role memberships,
   table owners, grants and existing policies.
 - Confirm the hosting provider permits the dedicated `BYPASSRLS` role and
