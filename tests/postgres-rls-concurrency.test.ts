@@ -103,7 +103,7 @@ test("PostgreSQL consumes a single invitation once under concurrent acceptance",
       await tx`DELETE FROM public.organization_memberships WHERE organization_id = ${organizationId}`;
       await tx`DELETE FROM public.organizations WHERE id = ${organizationId}`;
       await tx`DELETE FROM public.app_users WHERE id = ${ownerUserId}`;
-      await tx`DELETE FROM public.app_users WHERE id = ANY(${userIds})`;
+      await tx.unsafe("DELETE FROM public.app_users WHERE id = ANY($1::text[])", [userIds]);
     });
     await client.end();
   }
