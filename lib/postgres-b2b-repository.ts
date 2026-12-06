@@ -254,6 +254,7 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     },
 
     async createOrganizationInvitation(organizationId, actorUserId, actorRole, role, tokenHash, expiresAt) {
+      if (!/^[a-f0-9]{64}$/i.test(tokenHash)) throw new Error("INVALID_INVITATION_TOKEN_HASH");
       if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
       return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
         const actor = await tx.query<{ role: "owner" | "admin" | "accountant" | "viewer" }>(
@@ -278,7 +279,7 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         const id = randomUUID();
         const result = await tx.query<{ id: string; role: "admin" | "accountant" | "viewer"; expires_at: Date | string }>(
           "INSERT INTO organization_invitations (id, organization_id, token_hash, role, created_by_user_id, expires_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, role, expires_at",
-          [id, organizationId, tokenHash, role, actorUserId, expiresAt]
+          [id, organizationId, tokenHash.toLowerCase(), role, actorUserId, expiresAt]
         );
         const row = result.rows[0];
         if (!row) throw new Error("INVITATION_INSERT_FAILED");
