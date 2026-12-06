@@ -122,7 +122,7 @@ test("creates a default organization only when the Telegram user has no membersh
       if (text.includes("INSERT INTO app_users")) return { rows: [{ id: "tg_43" } as unknown as Row] };
       if (text.includes("SELECT organization_id FROM organization_memberships")) {
         membershipLookupCount += 1;
-        return { rows: membershipLookupCount === 1 ? [] : [{ organization_id: "org_tg_43" } as unknown as Row] };
+        return { rows: [] as Row[] };
       }
       if (text.includes("SELECT owner_user_id")) return { rows: [{ owner_user_id: "tg_43" } as unknown as Row] };
       if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
@@ -142,7 +142,8 @@ test("creates a default organization only when the Telegram user has no membersh
   assert.ok(contextIndex >= 0);
   assert.ok(organizationInsertIndex > contextIndex);
   assert.ok(calls.some((text) => text.includes("INSERT INTO organization_memberships")));
-  assert.equal(membershipLookupCount, 2);
+  assert.equal(membershipLookupCount, 1);
+  assert.equal(calls.some((text, index) => index > contextIndex && text.includes("SELECT organization_id FROM organization_memberships")), false);
 });
 
 test("rejects invalid Telegram IDs before attempting database work", async () => {

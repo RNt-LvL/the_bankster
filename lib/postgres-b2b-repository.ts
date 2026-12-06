@@ -170,15 +170,12 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         if (owner.rows[0]?.owner_user_id !== userId || membership.rows[0]?.role !== "owner") {
           throw new Error("DEFAULT_ORGANIZATION_OWNERSHIP_CONFLICT");
         }
-        // A newly accepted invitation becomes the active workspace on the next
-        // workspace load. Resolve it only through the user's server-side memberships.
-        const activeMembership = await tx.query<{ organization_id: string }>(
-          "SELECT organization_id FROM organization_memberships WHERE user_id = $1 ORDER BY joined_at DESC NULLS LAST, created_at DESC LIMIT 1",
-          [userId]
-        );
-        const activeOrganizationId = activeMembership.rows[0]?.organization_id;
-        if (!activeOrganizationId) throw new Error("ACTIVE_ORGANIZATION_NOT_FOUND");
-        return { userId, organizationId: activeOrganizationId };
+        // The user-row upsert above serializes workspace bootstrap for this
+        // identity. We already established that no membership existed before
+        // creating this workspace, so return its ID directly. A second
+        // user-wide membership lookup here would escape the tenant-scoped
+        // query shape and is unnecessary under the transaction lock.
+        return { userId, organizationId };
       });
     },
 
