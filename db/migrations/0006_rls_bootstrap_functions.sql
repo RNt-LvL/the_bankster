@@ -106,6 +106,34 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION public.list_telegram_user_organizations(p_telegram_user_id pg_catalog.bigint)
+RETURNS TABLE(
+  organization_id pg_catalog.text,
+  name pg_catalog.text,
+  role pg_catalog.text,
+  joined_at pg_catalog.timestamptz
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $function$
+BEGIN
+  IF p_telegram_user_id IS NULL OR p_telegram_user_id <= 0 THEN
+    RAISE EXCEPTION 'INVALID_TELEGRAM_USER_ID' USING ERRCODE = '22023';
+  END IF;
+
+  -- Return only memberships belonging to the authenticated Telegram identity.
+  -- The server must validate the signed Telegram session before calling this.
+  RETURN QUERY
+    SELECT o.id, o.name, m.role, m.joined_at
+    FROM public.app_users AS u
+    INNER JOIN public.organization_memberships AS m ON m.user_id = u.id
+    INNER JOIN public.organizations AS o ON o.id = m.organization_id
+    WHERE u.auth_subject = 'telegram:' || p_telegram_user_id::pg_catalog.text
+    ORDER BY m.joined_at DESC NULLS LAST, o.created_at DESC;
+END;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.accept_organization_invitation(
   p_telegram_user_id pg_catalog.bigint,
   p_token_hash pg_catalog.text
@@ -229,9 +257,11 @@ $function$;
 GRANT CREATE ON SCHEMA public TO bankster_rls_definer;
 ALTER FUNCTION public.ensure_telegram_workspace(pg_catalog.bigint) OWNER TO bankster_rls_definer;
 ALTER FUNCTION public.accept_organization_invitation(pg_catalog.bigint, pg_catalog.text) OWNER TO bankster_rls_definer;
+ALTER FUNCTION public.list_telegram_user_organizations(pg_catalog.bigint) OWNER TO bankster_rls_definer;
 REVOKE CREATE ON SCHEMA public FROM bankster_rls_definer;
 
 REVOKE ALL ON FUNCTION public.ensure_telegram_workspace(pg_catalog.bigint) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.accept_organization_invitation(pg_catalog.bigint, pg_catalog.text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.list_telegram_user_organizations(pg_catalog.bigint) FROM PUBLIC;
 
 COMMIT;
