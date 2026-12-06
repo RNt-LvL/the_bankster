@@ -4,48 +4,70 @@
 
 Do not make `app_users`, `organization_memberships`, or
 `organization_invitations` broadly readable/writable to solve bootstrap.
-Use two narrowly scoped database entry points once the database role model
-has been verified:
+Use narrowly scoped database entry points owned by a dedicated non-login role.
+
+Migration `0006_rls_bootstrap_functions.sql` now defines three
+`SECURITY DEFINER` functions:
 
 1. `public.ensure_telegram_workspace(p_telegram_user_id bigint)`
    returns only the authenticated user's `user_id` and selected
    `organization_id`. It performs the identity upsert, checks only that
-   user's existing memberships, and creates the deterministic personal
-   organization plus owner membership only when no membership exists.
-2. `public.accept_organization_invitation(p_telegram_user_id bigint,
-   p_token_hash text)` consumes one active invitation atomically. It locks
-   the matching invitation by its SHA-256 digest, creates/resolves the
-   Telegram identity, inserts the membership, marks the invitation accepted,
-   and writes the audit event. It returns only `organization_id` and role;
-   invalid, expired, revoked, or already-consumed tokens return no row.
+   user's memberships, and creates the deterministic personal organization
+   plus owner membership only when no membership exists.
+2. `public.list_telegram_user_organizations(p_telegram_user_id bigint)`
+   returns only that Telegram identity's organization IDs, names, roles and
+   join timestamps. It does not expose invitation tokens or other users'
+   memberships.
+3. `public.accept_organization_invitation(p_telegram_user_id bigint,
+   p_token_hash text)` locks and consumes one active invitation by SHA-256
+   digest, creates/resolves the Telegram identity, inserts the membership,
+   marks the invitation accepted, and writes the audit event atomically.
+   Invalid, expired, revoked, malformed, unknown, already-consumed and
+   already-member cases return no row.
 
-These functions are a design contract, not an installed migration. Do not
-change application calls to depend on them until the functions and their
-privileges have been integration-tested in PostgreSQL.
+The repository now calls these functions for workspace creation, organization
+listing and invitation acceptance. Identity lookup for authorization receives
+the requested organization ID and executes under that transaction-local
+organization context.
+
+**This is implemented in the feature branch and tested in the disposable CI
+database only. It is not applied to production.** The migration revokes
+function execution from `PUBLIC` and deliberately does not grant execution
+to an unknown application role. Until the actual runtime role is identified
+and explicitly granted EXECUTE, the new application calls must not be deployed
+against a database with migration 0006 applied.
 
 ## Privilege model
 
-Use a dedicated non-login role (proposed name:
-`bankster_rls_definer`) as the owner of these functions:
+Migration 0006 creates (or validates) a dedicated role named
+`bankster_rls_definer` with:
 
-- It must have `BYPASSRLS` so the fixed-purpose functions can perform their
-  narrowly scoped bootstrap work even when the underlying tables have RLS.
-- Grant it only the table privileges required by these two functions:
+- `NOLOGIN`, `NOINHERIT`, `NOSUPERUSER`, `NOCREATEDB`,
+  `NOCREATEROLE`, and `BYPASSRLS`;
+- only the table privileges required by the three functions:
   `app_users`, `organizations`, `organization_memberships`,
-  `organization_invitations`, and `organization_audit_events`.
-- Do not grant this role to the application runtime role. It must not be
-  assumable with `SET ROLE`, and it must have no login.
-- The application runtime role must be a separate non-owner role with neither
-  superuser nor `BYPASSRLS` privileges.
-- Revoke function execution from `PUBLIC`; grant execution only to the
-  verified runtime role after its exact database role name is known.
-- The runtime role must not own these functions or be able to alter them.
+  `organization_invitations`, and `organization_audit_events`;
+- ownership of the three functions;
+- no membership granted to the application runtime role.
 
-A `SECURITY DEFINER` function is not safe merely because its body is short.
-Create it with `SET search_path = pg_catalog`, fully qualify every application
-table as `public.<table>`, avoid dynamic SQL, validate all arguments, and
-return the minimum necessary fields. The function owner must be the dedicated
-non-login role above, not an unknown migration or application login.
+Each function uses `SET search_path = pg_catalog`, fully qualified
+application tables, no dynamic SQL, validated arguments, and minimal return
+fields. EXECUTE is revoked from `PUBLIC`. The CI-only harness grants EXECUTE
+to a temporary `NOLOGIN NOSUPERUSER NOBYPASSRLS` runtime role; that grant is
+rolled back with the test transaction.
+
+The migration requires a migration principal that can create a dedicated
+`BYPASSRLS` role and transfer function ownership. If the hosted database
+provider does not permit that, stop and choose another least-privilege
+architecture. Do not silently fall back to a function owned by the runtime
+role, a broad table grant, or a permissive policy.
+
+The eventual application runtime role must be separate from the function
+owner, non-owner for the protected tables, non-superuser, and
+non-`BYPASSRLS`. It must not be able to `SET ROLE bankster_rls_definer`,
+alter the functions, or grant itself function privileges. Its exact name and
+role memberships must be established by the read-only database preflight
+before granting EXECUTE.
 
 ## Application boundary
 
@@ -53,53 +75,69 @@ Telegram identity is authenticated and validated by the server before these
 functions are called. The database functions do not validate Telegram
 signatures and must never be exposed to a browser or called with a
 client-selected Telegram ID. The invitation argument is the SHA-256 digest
-only; never pass or store the raw invitation token in PostgreSQL.
+only; raw invitation tokens are never passed to or stored in PostgreSQL.
 
-The organization GUC remains transaction-local defense in depth for normal
-tenant queries. It is not proof of identity. After a bootstrap function
-returns an organization ID, normal repository operations must still verify
-the authenticated user's membership and set the GUC inside the same
-transaction as tenant queries.
+The organization GUC is set transaction-locally by the bootstrap functions
+after the identity/workspace or invitation organization is resolved. Normal
+repository operations still verify the authenticated user's membership and
+set the GUC in the same transaction as tenant queries.
 
-## Required PostgreSQL integration tests
+The GUC is application-supplied context, not proof of identity. A role able
+to execute arbitrary SQL can generally set another organization ID. RLS is
+defense in depth against omitted tenant predicates, not a boundary against a
+compromised runtime role.
 
-Run against real PostgreSQL with:
-- a non-owner, non-superuser, non-`BYPASSRLS` runtime role;
-- the separate `bankster_rls_definer` role;
-- RLS enabled on all tenant and identity tables;
-- no broad permissive policies.
+## PostgreSQL integration coverage
 
-Verify:
-1. Runtime role cannot directly enumerate `app_users`, memberships, or
-   invitations without tenant context.
-2. Runtime role can execute only the two granted functions.
-3. First login creates exactly one user, organization, and owner membership;
-   concurrent first logins do not create duplicates.
-4. An existing invited user reuses the invited workspace instead of creating
-   a personal workspace.
-5. A valid invitation can be consumed once; a second attempt returns no row.
-6. Invalid, expired, revoked, malformed, and unknown token digests disclose no
-   invitation metadata.
-7. A Telegram user already in the organization cannot consume the invitation;
-   no partial identity, membership, invitation, or audit changes remain.
-8. Concurrent acceptance attempts serialize on the invitation row.
-9. Audit writes and invitation consumption commit or roll back atomically.
-10. The runtime role cannot alter, replace, or assume the definer functions'
-    owner role.
+The disposable CI harness now runs migration 0006, enables representative
+fail-closed policies inside a transaction, and switches to a non-owner,
+non-superuser, non-`BYPASSRLS` runtime role. It verifies:
+
+1. Direct reads of identity and invitation rows without tenant context expose
+   no rows; direct first-time `app_users` insertion is denied.
+2. The runtime role cannot assume the function-owner role.
+3. First login creates exactly one identity, organization and owner
+   membership; repeated login is idempotent.
+4. An existing invited user is returned to the existing workspace instead of
+   receiving a new personal workspace.
+5. Organization listing returns only memberships for the specified Telegram
+   identity.
+6. A valid invitation creates membership, consumes the token and writes audit
+   in the same transaction; a second attempt returns no row.
+7. Already-member, expired, revoked, malformed and unknown invitations return
+   no row and do not consume the invitation.
+8. Transaction-local organization context is available to tenant policies and
+   deferred owner-invariant checks.
+
+The broader RLS harness separately checks two-tenant read/write isolation,
+missing-context behavior, cross-tenant writes and the deferred owner trigger.
+
+**Still outstanding:** concurrent integration tests for simultaneous first
+logins and simultaneous invitation acceptance/revocation; full role/ACL
+assertions against the actual hosted database; and end-to-end testing against
+the deployed PostgreSQL provider. Unit tests and disposable CI tests do not
+prove production readiness.
 
 ## Rollout gate
 
-Before writing the function migration or changing repository calls, run the
-read-only RLS preflight against the actual database and identify:
+Before applying migration 0006 or enabling RLS on any hosted database, run the
+read-only preflight against the actual database and identify:
+
 - exact runtime and migration role names;
-- role membership and `rolsuper`, `rolbypassrls`, `rolcreaterole` flags;
-- table owners and existing grants;
-- whether the hosting provider permits creating the dedicated non-login role
-  and granting `BYPASSRLS`.
+- role membership and `rolsuper`, `rolbypassrls`, `rolcreaterole`,
+  `rolcanlogin` flags;
+- table owners, existing grants and existing RLS policies;
+- whether the provider permits creating the dedicated non-login
+  `BYPASSRLS` role and transferring function ownership;
+- whether the runtime role can be given EXECUTE on only the three functions
+  without becoming a member of the function-owner role.
 
-If the provider cannot support this role model, stop and choose a different
-least-privilege design. Do not fall back to `USING (true)`, broad table grants,
-or a SECURITY DEFINER function owned by the application runtime role.
+Then explicitly grant EXECUTE to the verified runtime role, and only after
+that apply a separately reviewed migration that enables and forces RLS on
+the tenant tables. The migration must fail if unexpected permissive policies
+already exist. Authentication session/replay tables are global auth-system
+data and require a separate policy/grant design; do not attach organization
+GUC policies to them.
 
-No production role, grant, function, policy, or migration is changed by this
-design document.
+No production role, grant, function, policy, migration, Render setting,
+deployment, or `main` branch is changed by this work.
