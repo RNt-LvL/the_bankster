@@ -179,22 +179,22 @@ RESET ROLE;
 ROLLBACK;
 
 -- A transaction-local tenant GUC must not leak after rollback or commit.
-DO $
+DO $$
 BEGIN
   IF coalesce(current_setting('app.current_organization_id', true), '') <> '' THEN
     RAISE EXCEPTION 'Tenant context leaked after rollback';
   END IF;
 END;
-$;
+$$;
 
 BEGIN;
 SELECT set_config('app.current_organization_id', 'rls-committed-context', true);
 COMMIT;
 
-DO $
+DO $$
 BEGIN
   IF coalesce(current_setting('app.current_organization_id', true), '') <> '' THEN
     RAISE EXCEPTION 'Tenant context leaked after commit';
   END IF;
 END;
-$;
+$$;
