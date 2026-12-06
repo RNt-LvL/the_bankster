@@ -305,7 +305,7 @@ test("customer and invoice mutations re-check the actor role under a row lock", 
 });
 
 
-test("serializes invitation creation on the organization row before enforcing the active limit", async () => {
+test("serializes invitation creation with a tenant advisory lock before enforcing the active limit", async () => {
   const calls: Array<{ text: string; values: readonly unknown[] }> = [];
   let inTransaction = false;
   const sql: SqlExecutor = {
@@ -330,10 +330,11 @@ test("serializes invitation creation on the organization row before enforcing th
     "org_a", "owner_1", "owner", "viewer", "A".repeat(64), new Date("2026-12-10T00:00:00Z")
   );
   assert.equal(created.id, "invite_1");
-  const orgLockIndex = calls.findIndex(call => call.text.includes("SELECT id FROM organizations"));
+  const orgLockIndex = calls.findIndex(call => call.text.includes("pg_advisory_xact_lock"));
   const countIndex = calls.findIndex(call => call.text.includes("SELECT count(*)::text AS count"));
   const insertIndex = calls.findIndex(call => call.text.includes("INSERT INTO organization_invitations"));
   assert.ok(orgLockIndex >= 0);
+  assert.deepEqual(calls[orgLockIndex].values, ["org_a"]);
   assert.ok(countIndex > orgLockIndex);
   assert.ok(insertIndex > countIndex);
   assert.deepEqual(calls[orgLockIndex].values, ["org_a"]);
