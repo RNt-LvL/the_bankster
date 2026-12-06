@@ -1,0 +1,94 @@
+# PostgreSQL RLS query inventory
+
+This inventory is based on `lib/postgres-b2b-repository.ts` and the current
+B2B route/authentication flow. It is a planning artifact: no policies are
+enabled by this document.
+
+## Tenant-context operations
+
+The following repository methods have an organization ID available at the
+method boundary and must execute every tenant-table statement inside one
+transaction using `withPostgresOrganizationContext` (or an equivalent
+transaction-local setter):
+
+| Repository method | Tables touched | Notes |
+| --- | --- | --- |
+| `findMembershipRole(organizationId, userId)` | `organization_memberships` | Authorization lookup must be scoped before the role is trusted |
+| `updateMemberRole(...)` | `organization_memberships`, `app_users`, `organization_audit_events` | Lock/re-check actor and target; audit write stays atomic |
+| `createOrganizationInvitation(...)` | `organization_memberships`, `organizations`, `organization_invitations`, `organization_audit_events` | Organization row lock serializes the active-invite cap |
+| `listOrganizationInvitations(organizationId)` | `organization_invitations` | Read-only tenant list |
+| `revokeOrganizationInvitation(...)` | `organization_memberships`, `organization_invitations`, `organization_audit_events` | Actor re-check, invite lock and audit write stay atomic |
+| `listMembers(organizationId)` | `organization_memberships`, `app_users` | User profile visibility must be limited to members of this organization |
+| `listAuditEvents(organizationId)` | `organization_audit_events` | Tenant read |
+| `listCustomers(organizationId)` | `business_customers` | Tenant read |
+| `createCustomer(organizationId, ...)` | `organization_memberships`, `business_customers`, `organization_audit_events` | Role check, insert and audit in one transaction |
+| `listInvoices(organizationId)` | `business_invoices` | Tenant read |
+| `createInvoice(organizationId, ...)` | `organization_memberships`, `business_customers`, `business_invoices`, `organization_audit_events` | Verify customer belongs to same tenant; insert and audit atomically |
+| `voidInvoice(organizationId, ...)` | `organization_memberships`, `business_invoices`, `organization_audit_events` | Role check, invoice lock, state transition and audit atomically |
+
+Do not set context on the pool connection and then issue a query through the
+pool. Every statement in a scoped operation must use the transaction executor.
+
+## Bootstrap and identity operations (no normal tenant context initially)
+
+These paths cannot be handled by a blanket tenant policy. They need explicit,
+least-privilege policy design and dedicated integration tests:
+
+| Repository method | Tables touched | Required design decision |
+| --- | --- | --- |
+| `findAppUserIdByAuthSubject(subject)` | `app_users` | Resolve only the authenticated Telegram subject; decide whether this table is kept outside RLS or protected by a narrowly scoped identity policy |
+| `listUserOrganizations(telegramUserId)` | `app_users`, `organization_memberships`, `organizations` | Return only memberships for the authenticated subject; no client-supplied user ID may become authority |
+| `ensureTelegramWorkspace(telegramUserId)` | `app_users`, `organization_memberships`, `organizations` | Atomic workspace bootstrap; explicitly handle a user with an existing invitation membership |
+| `acceptOrganizationInvitation(telegramUserId, tokenHash)` | `organization_invitations`, `app_users`, `organization_memberships`, `organization_audit_events` | Resolve a one-time token before tenant context exists, then bind all writes to the invitation's organization in the same transaction |
+| `createAuthSessionFromInitData(...)`, `createAuthSession(...)`, `isAuthSessionActive(...)`, `revokeAuthSession(...)` | `telegram_auth_sessions`, `telegram_initdata_replays` | Authentication-system data; not tenant data. Protect separately from organization GUC policies |
+
+The invitation-acceptance flow is especially sensitive: a global permissive
+policy on invitations would expose other tenants' invitations. Prefer a
+carefully reviewed token-lookup path that reveals only whether the submitted
+one-time token is valid, then sets the organization context before any
+tenant-owned writes. Do not solve this with a broad `USING (true)` policy.
+
+## Tables and policy dependencies
+
+- `business_customers`, `business_invoices`, and
+  `organization_audit_events` are directly tenant-owned.
+- `organization_invitations` is tenant-owned, but token acceptance starts
+  without an organization ID.
+- `organizations` and `organization_memberships` are both tenant data and
+  authorization/bootstrap infrastructure. Their policy must support normal
+  tenant-scoped reads without allowing a caller to enumerate other tenants.
+- `app_users` contains identity/profile data shared across memberships.
+  `listMembers` needs a policy that exposes only profiles associated with
+  the current organization.
+- `telegram_auth_sessions` and `telegram_initdata_replays` are global
+  authentication-system tables and should not inherit the tenant GUC policy.
+
+The deferred owner-invariant triggers in migration
+`0002_enforce_organization_owner.sql` must be tested with RLS enabled and
+with the actual runtime role. Verify organization creation, owner membership
+creation, ownership invariants, and invitation acceptance in real PostgreSQL.
+
+## Mandatory implementation gates
+
+1. Convert every method in the tenant-context table above to scoped
+   transactions, including authorization reads. Keep multi-statement writes
+   in one transaction.
+2. Refactor bootstrap/authentication paths separately; do not grant them
+   unrestricted access to tenant tables.
+3. Add policies with fail-closed behavior when the tenant setting is absent.
+4. Test two organizations using the non-owner runtime role: isolation for
+   SELECT/INSERT/UPDATE/DELETE, authorization reads, invitation acceptance,
+   owner triggers, commit/rollback cleanup, and concurrent pooled requests.
+5. Inspect the target database role/ownership/grants with the read-only
+   preflight. RLS is not effective against a superuser, `BYPASSRLS` role, or
+   table owner unless the ownership/force-RLS model is deliberately addressed.
+6. Only after all gates pass should a separately reviewed migration enable RLS.
+   Applying it to any live database requires separate explicit approval.
+
+## Security model caveat
+
+The tenant setting is supplied by the application. A role that can execute
+arbitrary SQL can generally set another tenant ID, so this design is defense
+in depth against omitted tenant predicates, not an identity boundary against
+a compromised application/runtime role. Keep application authorization,
+parameterized SQL, and database constraints.
