@@ -146,5 +146,22 @@ INSERT INTO organization_memberships (organization_id, user_id, role, joined_at)
 VALUES ('rls-org-c', 'rls-user-b', 'owner', now());
 SET CONSTRAINTS ALL IMMEDIATE;
 
+-- Bootstrap caveat: the representative app_users membership policy cannot
+-- create a brand-new identity before that identity has a membership. This is
+-- expected to be denied and is a required design gate for invitation acceptance
+-- and first-workspace creation; do not weaken the policy with USING (true).
+SELECT set_config('app.current_organization_id', 'rls-org-a', true);
+DO $
+BEGIN
+  BEGIN
+    INSERT INTO app_users (id, auth_subject, email)
+    VALUES ('rls-bootstrap-user', 'rls-bootstrap-subject', 'bootstrap@example.test');
+    RAISE EXCEPTION 'Bootstrap app_users INSERT unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END;
+$;
+
 RESET ROLE;
 ROLLBACK;
