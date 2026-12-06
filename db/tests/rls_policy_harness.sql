@@ -151,7 +151,7 @@ SET CONSTRAINTS ALL IMMEDIATE;
 -- expected to be denied and is a required design gate for invitation acceptance
 -- and first-workspace creation; do not weaken the policy with USING (true).
 SELECT set_config('app.current_organization_id', 'rls-org-a', true);
-DO $
+DO $$
 BEGIN
   BEGIN
     INSERT INTO app_users (id, auth_subject, email)
@@ -161,7 +161,7 @@ BEGIN
     NULL;
   END;
 END;
-$;
+$$;
 
 RESET ROLE;
 ROLLBACK;
