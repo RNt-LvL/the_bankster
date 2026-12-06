@@ -14,7 +14,7 @@ transaction-local `set_config(..., true)`:
 | `findAppUserIdByAuthSubject(subject, organizationId)` | `app_users` | Identity is visible only inside the requested organization context |
 | `findMembershipRole(organizationId, userId)` | `organization_memberships` | Authorization lookup is scoped before the role is trusted |
 | `updateMemberRole(...)` | `organization_memberships`, `app_users`, `organization_audit_events` | Lock/re-check actor and target; audit write stays atomic |
-| `createOrganizationInvitation(...)` | `organization_memberships`, `organizations`, `organization_invitations`, `organization_audit_events` | Organization row lock serializes the active-invite cap |
+| `createOrganizationInvitation(...)` | `organization_memberships`, `organization_invitations`, `organization_audit_events` | Transaction advisory lock serializes the active-invite cap without UPDATE access to organizations |
 | `listOrganizationInvitations(organizationId)` | `organization_invitations` | Read-only tenant list |
 | `revokeOrganizationInvitation(...)` | `organization_memberships`, `organization_invitations`, `organization_audit_events` | Actor re-check, invite lock and audit write stay atomic |
 | `listMembers(organizationId)` | `organization_memberships`, `app_users` | Profile visibility is limited to the selected organization |
@@ -36,6 +36,8 @@ permissive tenant policy:
 | `list_telegram_user_organizations(telegramUserId)` / `listUserOrganizations` | `app_users`, `organization_memberships`, `organizations` | Returns only memberships for the server-verified Telegram identity |
 | `accept_organization_invitation(telegramUserId, tokenHash)` / `acceptOrganizationInvitation` | `organization_invitations`, `app_users`, `organization_memberships`, `organization_audit_events` | Locks one token digest, sets context, creates membership, consumes invite and writes audit atomically |
 | `findAppUserIdByAuthSubject(subject, organizationId)` | `app_users` | Uses normal tenant-context helper; no global identity lookup |
+
+Migration 0006 also makes the deferred owner-invariant trigger function a fixed-search-path `SECURITY DEFINER` function owned by the same restricted role; this lets it lock and inspect organization rows under FORCE RLS without granting UPDATE on organizations to the runtime role.
 
 The three SQL functions are `SECURITY DEFINER`, owned by the dedicated
 `bankster_rls_definer` role. That role is `NOLOGIN NOINHERIT NOSUPERUSER
@@ -68,16 +70,14 @@ them.
   authorization infrastructure.
 - `app_users` contains shared identity/profile data; a membership-based
   policy must expose only users associated with the current organization.
-- The sample policy harness uses fail-closed behavior when the organization
-  GUC is absent. It is representative; it is not the final production policy
-  migration.
+- Migration `0007_enable_tenant_rls.sql` installs fail-closed policies when the organization GUC is absent and applies ENABLE + FORCE RLS to these seven tables. It stops if any existing policy is found, because permissive policies combine with OR.
 - The deferred owner-invariant triggers in migration
   `0002_enforce_organization_owner.sql` must run with tenant context visible
   to the role that fires the deferred trigger.
 
 ## CI coverage and remaining gates
 
-Current disposable CI coverage includes:
+Current disposable CI coverage includes a temporary two-tenant policy harness before migration 0007, then applies migration 0007 and exercises the installed policies with a restricted runtime role. Coverage includes:
 
 1. Two-tenant SELECT/INSERT/UPDATE/DELETE isolation under a non-owner,
    non-superuser, non-`BYPASSRLS` role.
