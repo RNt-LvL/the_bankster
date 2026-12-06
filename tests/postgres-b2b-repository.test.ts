@@ -107,6 +107,7 @@ test("preserves an invited user's existing organization instead of creating a de
   assert.deepEqual(calls[0].values, ["tg_42", "telegram:42"]);
   assert.deepEqual(calls[1].values, ["tg_42"]);
   assert.match(calls[1].text, /ORDER BY joined_at DESC NULLS LAST, created_at DESC/);
+  assert.equal(calls.some((call) => call.text.includes("set_config('app.current_organization_id'")), false);
   assert.equal(calls.some((call) => call.text.includes("INSERT INTO organizations")), false);
   assert.equal(calls.some((call) => call.text.includes("INSERT INTO organization_memberships")), false);
 });
@@ -136,7 +137,10 @@ test("creates a default organization only when the Telegram user has no membersh
     userId: "tg_43",
     organizationId: "org_tg_43"
   });
-  assert.ok(calls.some((text) => text.includes("INSERT INTO organizations")));
+  const contextIndex = calls.findIndex((text) => text.includes("set_config('app.current_organization_id'"));
+  const organizationInsertIndex = calls.findIndex((text) => text.includes("INSERT INTO organizations"));
+  assert.ok(contextIndex >= 0);
+  assert.ok(organizationInsertIndex > contextIndex);
   assert.ok(calls.some((text) => text.includes("INSERT INTO organization_memberships")));
   assert.equal(membershipLookupCount, 2);
 });
