@@ -39,26 +39,55 @@ or granted broad tenant bypass.
 ## Rollout gates
 
 1. Run `db/diagnostics/rls_preflight.sql` against the exact database using the
-   application's runtime role. Record current_user, role attributes, schema,
-   table owners, grants, RLS flags and policies. Do not expose connection URLs
-   or secrets in logs.
-2. Confirm the runtime role is not a superuser, table owner, or a role with
-   `BYPASSRLS`. If it owns tables, use a separate non-owner runtime role and
-   grant only required privileges; do not assume `FORCE ROW LEVEL SECURITY`
-   alone solves every operational concern.
-3. Refactor every tenant-owned read/write path to use one transaction and its
+   live application's runtime role. Record current_user, role attributes,
+   memberships, table owners, grants, RLS flags and policies. Do not expose
+   connection URLs or secrets in logs.
+2. Migration 0006 creates `bankster_runtime` as a non-login,
+   non-superuser, non-owner, `NOBYPASSRLS` role with explicit least-privilege
+   table grants and EXECUTE on the fixed-purpose bootstrap functions. CI
+   exercises this exact role. It remains NOLOGIN until a production credential
+   is provisioned out-of-band.
+3. Provision a login credential for `bankster_runtime` outside source control,
+   switch Render's `DATABASE_URL` only in an approved deployment window, and
+   verify a live application connection reports `current_user =
+   bankster_runtime`. Do not use the Neon owner role as the application role.
+4. Refactor every tenant-owned read/write path to use one transaction and its
    scoped executor. This includes authorization lookups, invitation listing,
    role changes, customer/invoice operations and audit reads.
-4. Define policies per table and operation. Avoid a permissive policy that
+5. Define policies per table and operation. Avoid a permissive policy that
    treats a missing tenant setting as unrestricted. Decide explicitly how
    organization membership and invitation acceptance bootstrap work.
-5. Add real PostgreSQL integration tests for two tenants: cross-tenant SELECT
+6. Keep global Telegram session/replay tables outside tenant RLS until their
+   separate access model is reviewed. Their CRUD grants are explicit.
+7. Add real PostgreSQL integration tests for two tenants: cross-tenant SELECT
    returns no rows; cross-tenant INSERT/UPDATE/DELETE is rejected; transaction
    context disappears after commit and rollback; parallel pooled requests do
    not leak context; runtime role cannot bypass RLS.
-6. Apply migrations first to a disposable database, then staging. Verify
+8. Apply migrations first to a disposable database, then staging. Verify
    health/auth/invitation flows. Production migration requires separate
    explicit approval.
+
+## Live preflight snapshot (2026-12-07)
+
+Read-only inspection found a Neon project named THE BANKSTER on the Free plan,
+with a PostgreSQL 18 production branch and the seven existing B2B tables.
+All seven tables are currently owned by `neondb_owner`; RLS and FORCE RLS are
+off, and no policies are installed. The production branch currently has only
+one PostgreSQL role, `neondb_owner`, whose catalog attributes include
+`BYPASSRLS`, `CREATEROLE`, and `CREATEDB`. The definer and runtime roles
+from migration 0006 do not yet exist. The two global Telegram session/replay
+tables from migrations 0004/0005 are also absent.
+
+Render's `the-bankster-preview` service has a `DATABASE_URL` key, but its
+secret value was not read; therefore the exact Neon endpoint and application
+login role cannot be asserted from that variable. No Render application
+connection was visible in `pg_stat_activity` during this inspection. The
+Render service is configured to deploy branch `feat/b2b-b2c-dashboard`, while
+the RLS work is on a separate stacked feature branch. This branch composition
+must be reconciled before any deployment.
+
+This snapshot is diagnostic evidence only. No production database, Render
+setting, environment variable, deploy, or main branch was changed.
 
 ## Important limitation
 
