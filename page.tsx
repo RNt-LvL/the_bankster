@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { TonConnectButton, useTonAddress, useTonWallet } from "@tonconnect/ui-react";
+import { B2BWorkspace } from "../components/B2BWorkspace";
 
 type Organization = {
   organizationId: string;
@@ -223,6 +224,8 @@ export default function Home() {
         )}
         {authError && <p className="workspace-error" role="alert">{authError}</p>}
       </section>
+
+      {selectedOrganization && <B2BWorkspace organizationId={selectedOrganization.organizationId} role={selectedOrganization.role} />}
 
       <section className="balance-card">
         <div className="card-head"><span>TON wallet</span><span className="live-pill">● {wallet ? "WALLET CONNECTED" : "PREVIEW MODE"}</span></div>
