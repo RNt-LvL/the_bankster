@@ -80,6 +80,29 @@ async function sessionFor(request: Request, secret: string, repository: RouteOpt
   }
 }
 
+function csvCell(value: string): string {
+  const safe = /^[\\t\\r ]*[=+\\-@]/.test(value) ? "'" + value : value;
+  return '"' + safe.replace(/"/g, '""') + '"';
+}
+
+function auditCsvResponse(events: Array<{ id: string; actorUserId: string | null; eventType: string; subjectType: string; subjectId: string | null; createdAt: string }>): Response {
+  const rows = [
+    ["Event ID", "Occurred at (UTC)", "Event type", "Actor", "Subject type", "Subject ID"],
+    ...events.map((event) => [event.id, event.createdAt, event.eventType, event.actorUserId ? "Telegram member" : "System", event.subjectType, event.subjectId ?? ""])
+  ];
+  const csv = "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  const filename = "the-bankster-audit-" + new Date().toISOString().slice(0, 10) + ".csv";
+  return new Response(csv, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": 'attachment; filename="' + filename + '"',
+      "Cache-Control": "no-store, max-age=0",
+      Pragma: "no-cache",
+      Vary: "Cookie"
+    }
+  });
+}
 function resultResponse(result: { ok: true; value: unknown } | { ok: false; status: number; reason: string }, created = false): Response {
   return result.ok ? json({ data: result.value }, created ? 201 : 200) : json({ error: result.reason }, result.status);
 }
@@ -102,14 +125,15 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
     const session = sessionLookup.session;
     if (request.method === "GET") {
       try {
+        const auditCsv = kind === "audit" && url.searchParams.get("format") === "csv";
         const result = kind === "customers"
           ? await listOrganizationCustomers(session, organizationId, repository)
           : kind === "invoices"
             ? await listOrganizationInvoices(session, organizationId, repository)
             : kind === "audit"
-              ? await listOrganizationAuditEvents(session, organizationId, repository)
+              ? await listOrganizationAuditEvents(session, organizationId, repository, auditCsv ? 1000 : 100)
               : await listOrganizationMembers(session, organizationId, repository);
-        return resultResponse(result);
+        return auditCsv && result.ok ? auditCsvResponse(result.value as Array<{ id: string; actorUserId: string | null; eventType: string; subjectType: string; subjectId: string | null; createdAt: string }>) : resultResponse(result);
       } catch {
         return json({ error: "service_unavailable" }, 503);
       }
