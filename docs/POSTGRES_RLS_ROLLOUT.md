@@ -71,23 +71,37 @@ or granted broad tenant bypass.
 
 Read-only inspection found a Neon project named THE BANKSTER on the Free plan,
 with a PostgreSQL 18 production branch and the seven existing B2B tables.
-All seven tables are currently owned by `neondb_owner`; RLS and FORCE RLS are
-off, and no policies are installed. The production branch currently has only
-one PostgreSQL role, `neondb_owner`, whose catalog attributes include
-`BYPASSRLS`, `CREATEROLE`, and `CREATEDB`. The definer and runtime roles
-from migration 0006 do not yet exist. The two global Telegram session/replay
-tables from migrations 0004/0005 are also absent.
+All seven tables are owned by `neondb_owner`; RLS and FORCE RLS are off, and
+no policies are installed. The app-specific role `neondb_owner` is
+non-superuser but has `BYPASSRLS`, `CREATEROLE`, and `CREATEDB`. Neon
+platform-managed roles are also present. The `bankster_runtime` and
+`bankster_rls_definer` roles from migration 0006 do not yet exist.
+
+The two global Telegram session/replay tables from migrations 0004/0005 are
+absent, as are common migration-ledger tables (`schema_migrations` and
+`drizzle_migrations`). The existing B2B data has one app user, organization,
+membership, customer, and invitation; there are no invoices. The deferred
+organization-owner invariant currently passes. This confirms that migrations
+0004/0005 must precede 0006; the schema alone cannot prove the exact historical
+migration sequence because no migration ledger was found.
 
 Render's `the-bankster-preview` service has a `DATABASE_URL` key, but its
 secret value was not read; therefore the exact Neon endpoint and application
-login role cannot be asserted from that variable. No Render application
-connection was visible in `pg_stat_activity` during this inspection. The
-Render service is configured to deploy branch `feat/b2b-b2c-dashboard`.
-The current RLS feature head is a descendant of the deployed commit
-`0e23489245e71236b51d8d1582e0f4c945914f6a` (281 commits ahead, 0 behind),
-so the histories are aligned. Render is still configured to deploy the older
-branch, however, and will not pick up the RLS work until an explicitly
+login role cannot be asserted from that variable. The inspected
+`pg_stat_activity` sessions were reported as `pgbouncer` under
+`neondb_owner`; that metadata does not identify whether a connection belongs
+to Render. The Render service is configured to deploy branch
+`feat/b2b-b2c-dashboard`. The RLS feature head is a descendant of deployed
+commit `0e23489245e71236b51d8d1582e0f4c945914f6a` (296 commits ahead,
+0 behind), so the Git histories are aligned. Render is still configured to
+deploy the older branch and will not pick up RLS work until an explicitly
 approved branch switch or integration is performed.
+
+The migration 0006 CI coverage now includes a separate disposable PostgreSQL
+job that executes it as a non-superuser schema/table owner with CREATEROLE and
+BYPASSRLS, then checks function ownership, ACLs, runtime-role separation, and
+removal of temporary definer privileges. This supplements—but does not replace—
+a provider-specific preflight on the actual Neon migration principal.
 
 This snapshot is diagnostic evidence only. No production database, Render
 setting, environment variable, deploy, or main branch was changed.
