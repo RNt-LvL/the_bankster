@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { getDatabaseConnectionString } from "../../../../lib/database-url";
 import { verifyTelegramWebAppInitData } from "../../../../lib/telegram-auth";
 import { createTelegramSessionCookie, createTelegramSessionToken, verifyTelegramSessionToken } from "../../../../lib/telegram-session";
 import { readBoundedJson } from "../../../../lib/bounded-json";
@@ -49,7 +50,7 @@ export async function POST(request: NextRequest) {
 
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   const sessionSecret = process.env.AUTH_SESSION_SECRET;
-  if (!botToken || !sessionSecret || !process.env.DATABASE_URL) {
+  if (!botToken || !sessionSecret || !getDatabaseConnectionString()) {
     return errorResponse("Telegram authentication is not configured on this server.", 503);
   }
 
