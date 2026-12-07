@@ -8,11 +8,25 @@ write/deploy gate is explicitly approved.
 
 - Neon project: THE BANKSTER, Free plan, PostgreSQL 18, branch `production`.
 - Existing B2B tables: seven tables from migrations 0001-0003.
-- RLS and FORCE RLS are off; there are no policies.
-- `telegram_auth_sessions` and `telegram_initdata_replays` are absent.
-- `bankster_runtime` and `bankster_rls_definer` are absent.
+- Migrations 0004 and 0005 were applied on 2026-12-07. The global
+  `telegram_auth_sessions` and `telegram_initdata_replays` tables and their
+  indexes are present; neither table has RLS enabled.
+- Migration 0006 was applied on 2026-12-07. The fixed-purpose bootstrap
+  functions are owned by `bankster_rls_definer`, use
+  `SECURITY DEFINER` with `search_path=pg_catalog`, and have no PUBLIC
+  EXECUTE grants. The role has NOLOGIN and BYPASSRLS as required for these
+  narrowly scoped functions.
+- `bankster_runtime` exists with NOLOGIN, NOINHERIT, NOSUPERUSER and
+  NOBYPASSRLS. It has only the explicit application table/column grants and
+  EXECUTE on the three bootstrap functions. It is not yet a login and has not
+  been configured in Render.
+- Migration 0007 has NOT been applied. All seven tenant tables still have
+  RLS and FORCE RLS disabled; no tenant policies exist.
 - `neondb_owner` has `BYPASSRLS`, `CREATEROLE`, and `CREATEDB`. It must
   not remain the application's runtime identity after RLS activation.
+- A Neon branch named `pre-rls-backup-2026-12-07` was created before the
+  production schema changes. The Free plan does not permit branch protection;
+  this is a branch copy, not a substitute for an independent provider backup.
 - Render currently deploys `feat/b2b-b2c-dashboard`, not the RLS feature
   branch. The current RLS PR is draft and unmerged.
 - The Render `DATABASE_URL` value has not been read. Its login role is not
@@ -47,8 +61,10 @@ write/deploy gate is explicitly approved.
 4. **Provision the application login**
    - Provision a login for `bankster_runtime` using a fresh credential that is
      never committed, logged, or pasted into chat.
-   - Configure Render's server-only `DATABASE_URL` to connect as
-     `bankster_runtime`. Do not use `neondb_owner` for application traffic.
+   - Configure Render's server-only `BANKSTER_DATABASE_URL` to connect as
+     `bankster_runtime`. The app prefers this variable while retaining the
+     existing `DATABASE_URL` unchanged as a rollback fallback. Do not use
+     `neondb_owner` for application traffic.
    - Verify a live connection reports `current_user = bankster_runtime` and
      that the role has no superuser, CREATEROLE, CREATEDB, REPLICATION or
      BYPASSRLS attribute and no membership in privileged roles.

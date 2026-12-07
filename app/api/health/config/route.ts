@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getDatabaseConnectionString } from "../../../../lib/database-url.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,7 +11,8 @@ export async function GET() {
     {
       telegramBotTokenConfigured: Boolean(process.env.TELEGRAM_BOT_TOKEN),
       authSessionSecretConfigured: Boolean(process.env.AUTH_SESSION_SECRET),
-      databaseUrlConfigured: Boolean(process.env.DATABASE_URL)
+      databaseUrlConfigured: Boolean(getDatabaseConnectionString()),
+      banksterRuntimeDatabaseUrlConfigured: Boolean(process.env.BANKSTER_DATABASE_URL)
     },
     {
       headers: {
