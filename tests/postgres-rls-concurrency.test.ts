@@ -11,23 +11,60 @@ type PgExecutor = {
   end(): Promise<void>;
 };
 
-function wrap(client: PgExecutor): SqlExecutor {
+function wrap(client: PgExecutor, asRuntimeRole = false): SqlExecutor {
   return {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []) {
-      const rows = await client.unsafe(text, [...values]) as Row[];
+      if (!asRuntimeRole) {
+        const rows = await client.unsafe(text, [...values]) as Row[];
+        return { rows };
+      }
+      const rows = await client.begin(async (transaction) => {
+        await transaction.unsafe("SET LOCAL ROLE bankster_runtime");
+        return await transaction.unsafe(text, [...values]) as Row[];
+      });
       return { rows };
     },
     transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>) {
-      return client.begin((transaction) => callback(wrap(transaction)));
+      return client.begin(async (transaction) => {
+        if (asRuntimeRole) await transaction.unsafe("SET LOCAL ROLE bankster_runtime");
+        return callback(wrap(transaction));
+      });
     }
   };
 }
 
 const enabled = process.env.BANKSTER_RUN_POSTGRES_INTEGRATION === "1" && Boolean(process.env.DATABASE_URL);
 
+test("PostgreSQL session creation, replay rejection and revocation work under bankster_runtime", { skip: !enabled }, async () => {
+  const client = postgres(process.env.DATABASE_URL!, { max: 4, prepare: false }) as unknown as PgExecutor;
+  const repo = createPostgresB2BRepository(wrap(client, true));
+  const telegramUserId = randomInt(1_000_000_000, 2_000_000_000);
+  const sessionId = randomUUID();
+  const signatureHash = createHash("sha256").update(randomUUID()).digest("hex");
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+  const replayExpiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
+  try {
+    assert.equal(await repo.createAuthSessionFromInitData(
+      signatureHash, sessionId, telegramUserId, expiresAt, replayExpiresAt
+    ), true);
+    assert.equal(await repo.createAuthSessionFromInitData(
+      signatureHash, randomUUID(), telegramUserId, expiresAt, replayExpiresAt
+    ), false);
+    assert.equal(await repo.isAuthSessionActive(sessionId, telegramUserId), true);
+    await repo.revokeAuthSession(sessionId);
+    assert.equal(await repo.isAuthSessionActive(sessionId, telegramUserId), false);
+  } finally {
+    await client.begin(async (tx) => {
+      await tx`DELETE FROM public.telegram_auth_sessions WHERE session_id = ${sessionId}`;
+      await tx`DELETE FROM public.telegram_initdata_replays WHERE signature_hash = ${signatureHash}`;
+    });
+    await client.end();
+  }
+});
 test("PostgreSQL serializes concurrent first-login workspace creation", { skip: !enabled }, async () => {
   const client = postgres(process.env.DATABASE_URL!, { max: 12, prepare: false }) as unknown as PgExecutor;
-  const repo = createPostgresB2BRepository(wrap(client));
+  const repo = createPostgresB2BRepository(wrap(client, true));
   const telegramUserId = randomInt(1_000_000_000, 2_000_000_000);
   const userId = `tg_${telegramUserId}`;
   const organizationId = `org_${userId}`;
