@@ -43,7 +43,8 @@ SELECT
   rolcreaterole,
   rolcreatedb
 FROM pg_roles
-WHERE rolname = 'bankster_rls_definer';
+WHERE rolname IN ('bankster_runtime', 'bankster_rls_definer')
+ORDER BY rolname;
 
 SELECT
   parent.rolname AS granted_role,
@@ -54,8 +55,8 @@ FROM pg_auth_members AS am
 JOIN pg_roles AS parent ON parent.oid = am.roleid
 JOIN pg_roles AS member ON member.oid = am.member
 JOIN pg_roles AS grantor ON grantor.oid = am.grantor
-WHERE parent.rolname = 'bankster_rls_definer'
-   OR member.rolname IN (current_user, session_user)
+WHERE parent.rolname IN ('bankster_runtime', 'bankster_rls_definer')
+   OR member.rolname IN (current_user, session_user, 'bankster_runtime')
 ORDER BY parent.rolname, member.rolname;
 
 SELECT
