@@ -89,6 +89,14 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Runtime role must not inherit or assume a privileged role';
   END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_class AS relation
+    WHERE relation.relowner = 'bankster_runtime'::pg_catalog.regrole
+      AND relation.relkind IN ('r', 'p')
+  ) THEN
+    RAISE EXCEPTION 'Runtime role must not own application tables';
+  END IF;
   IF NOT pg_catalog.has_table_privilege('bankster_runtime', 'public.app_users', 'SELECT')
      OR NOT pg_catalog.has_table_privilege('bankster_runtime', 'public.organizations', 'SELECT')
      OR pg_catalog.has_table_privilege('bankster_runtime', 'public.app_users', 'INSERT')
