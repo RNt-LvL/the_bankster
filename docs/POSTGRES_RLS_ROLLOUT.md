@@ -111,6 +111,9 @@ preflight on the actual Neon migration principal.
 This snapshot is diagnostic evidence only. No production database, Render
 setting, environment variable, deploy, or main branch was changed.
 
+The staged live procedure is documented in
+[`POSTGRES_RLS_PRODUCTION_RUNBOOK.md`](./POSTGRES_RLS_PRODUCTION_RUNBOOK.md).
+
 ## Important limitation
 
 A tenant GUC is application-provided context, not an identity proof by itself.
