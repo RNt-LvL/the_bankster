@@ -616,7 +616,7 @@ test("member removal locks actor and target, blocks admins removing admins, and 
   assert.ok(deletion);
   assert.match(deletion.text, /organization_id = \$1 AND user_id = \$2 AND role <> 'owner'/);
   assert.deepEqual(deletion.values, ["org_a", "member_2"]);
-  const audit = calls.find((call) => call.text.includes("member.removed"));
+  const audit = calls.find((call) => call.text.includes("INSERT INTO organization_audit_events") && call.values[3] === "member.removed");
   assert.ok(audit?.inTransaction);
   assert.deepEqual(audit.values.slice(1), ["org_a", "owner_1", "member.removed", "membership", "member_2"]);
 
@@ -649,12 +649,12 @@ test("customer deletion locks the customer, refuses linked invoices, and writes 
   };
   const repo = createPostgresB2BRepository(sql);
   assert.equal(await repo.deleteCustomer("org_a", "owner_1", "c1"), true);
-  assert.deepEqual(calls.find((call) => call.text.includes("FOR UPDATE"))?.values, ["org_a", "c1"]);
+  assert.deepEqual(calls.find((call) => call.text.includes("FROM business_customers") && call.text.includes("FOR UPDATE"))?.values, ["org_a", "c1"]);
   assert.deepEqual(calls.find((call) => call.text.includes("FROM business_invoices"))?.values, ["org_a", "c1"]);
   const deletion = calls.find((call) => call.text.includes("DELETE FROM business_customers"));
   assert.ok(deletion);
   assert.deepEqual(deletion.values, ["org_a", "c1"]);
-  const audit = calls.find((call) => call.text.includes("customer.deleted"));
+  const audit = calls.find((call) => call.text.includes("INSERT INTO organization_audit_events") && call.values[3] === "customer.deleted");
   assert.ok(audit?.inTransaction);
   assert.deepEqual(audit.values.slice(1), ["org_a", "owner_1", "customer.deleted", "customer", "c1"]);
 
