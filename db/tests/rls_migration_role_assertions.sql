@@ -4,6 +4,7 @@ DECLARE
   function_record RECORD;
   runtime_role RECORD;
   definer_role RECORD;
+  checked_functions INTEGER := 0;
 BEGIN
   SELECT rolsuper, rolbypassrls, rolcreaterole, rolcanlogin
     INTO runtime_role FROM pg_catalog.pg_roles WHERE rolname = 'bankster_runtime';
@@ -28,7 +29,7 @@ BEGIN
   END IF;
 
   FOR function_record IN
-    SELECT p.oid, p.proowner, p.prosecdef, p.proconfig
+    SELECT p.oid, p.proowner, p.prosecdef, p.proconfig, p.proacl
     FROM pg_catalog.pg_proc AS p
     JOIN pg_catalog.pg_namespace AS n ON n.oid = p.pronamespace
     WHERE n.nspname = 'public'
@@ -39,6 +40,7 @@ BEGIN
         'accept_organization_invitation'
       )
   LOOP
+    checked_functions := checked_functions + 1;
     IF pg_catalog.pg_get_userbyid(function_record.proowner) <> 'bankster_rls_definer'
        OR NOT function_record.prosecdef
        OR NOT (function_record.proconfig @> ARRAY['search_path=pg_catalog']) THEN
@@ -47,13 +49,16 @@ BEGIN
     IF EXISTS (
       SELECT 1
       FROM pg_catalog.aclexplode(
-        COALESCE(function_record.proconfig::text[]::aclitem[], '{}'::aclitem[])
+        COALESCE(function_record.proacl, pg_catalog.acldefault('f', function_record.proowner))
       ) AS acl
       WHERE acl.grantee = 0 AND acl.privilege_type = 'EXECUTE'
     ) THEN
       RAISE EXCEPTION 'Unexpected PUBLIC EXECUTE grant';
     END IF;
   END LOOP;
+  IF checked_functions <> 4 THEN
+    RAISE EXCEPTION 'Expected four SECURITY DEFINER functions, found %', checked_functions;
+  END IF;
 
   IF NOT pg_catalog.has_function_privilege('bankster_runtime', 'public.ensure_telegram_workspace(pg_catalog.int8)', 'EXECUTE')
      OR NOT pg_catalog.has_function_privilege('bankster_runtime', 'public.list_telegram_user_organizations(pg_catalog.int8)', 'EXECUTE')
