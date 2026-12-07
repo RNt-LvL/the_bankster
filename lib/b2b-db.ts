@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { getDatabaseConnectionString } from "./database-url.ts";
 import { createPostgresB2BRepository, type PostgresB2BRepository, type SqlExecutor } from "./postgres-b2b-repository.ts";
 
 type Driver = {
@@ -22,7 +23,7 @@ function executor(driver: Driver): SqlExecutor {
 
 /** Lazily creates a server-only PostgreSQL pool. Never import this module into client components. */
 export function getB2BRepository(): PostgresB2BRepository {
-  const connectionString = process.env.DATABASE_URL;
+  const connectionString = getDatabaseConnectionString();
   if (!connectionString) throw new Error("B2B_DATABASE_NOT_CONFIGURED");
   if (!repository) {
     const client = postgres(connectionString, {
