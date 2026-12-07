@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { TonConnectButton, useTonAddress, useTonWallet } from "@tonconnect/ui-react";
-import { B2BWorkspace } from "../components/B2BWorkspace";
+import { B2BWorkspace } from "./components/B2BWorkspace";
 
 type Organization = {
   organizationId: string;
