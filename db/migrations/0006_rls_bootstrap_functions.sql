@@ -10,7 +10,7 @@ DO $$
 DECLARE
   existing_role RECORD;
 BEGIN
-  SELECT rolcanlogin, rolinherit, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb
+  SELECT rolcanlogin, rolinherit, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication
     INTO existing_role
     FROM pg_catalog.pg_roles
     WHERE rolname = 'bankster_rls_definer';
@@ -22,7 +22,8 @@ BEGIN
      OR existing_role.rolsuper
      OR NOT existing_role.rolbypassrls
      OR existing_role.rolcreaterole
-     OR existing_role.rolcreatedb THEN
+     OR existing_role.rolcreatedb
+     OR existing_role.rolreplication THEN
     RAISE EXCEPTION 'Existing bankster_rls_definer role does not match the required least-privilege attributes';
   END IF;
 END;
@@ -36,18 +37,20 @@ DO $$
 DECLARE
   runtime_role RECORD;
 BEGIN
-  SELECT rolcanlogin, rolinherit, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb
+  SELECT rolcanlogin, rolinherit, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication
     INTO runtime_role
     FROM pg_catalog.pg_roles
     WHERE rolname = 'bankster_runtime';
 
   IF NOT FOUND THEN
     EXECUTE 'CREATE ROLE bankster_runtime NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE';
-  ELSIF runtime_role.rolinherit
+  ELSIF runtime_role.rolcanlogin
+     OR runtime_role.rolinherit
      OR runtime_role.rolsuper
      OR runtime_role.rolbypassrls
      OR runtime_role.rolcreaterole
-     OR runtime_role.rolcreatedb THEN
+     OR runtime_role.rolcreatedb
+     OR runtime_role.rolreplication THEN
     RAISE EXCEPTION 'Existing bankster_runtime role does not match the required least-privilege attributes';
   END IF;
 
@@ -63,6 +66,30 @@ BEGIN
 
   IF pg_catalog.pg_has_role('bankster_runtime', 'bankster_rls_definer', 'MEMBER') THEN
     RAISE EXCEPTION 'bankster_runtime must not be a member of bankster_rls_definer';
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_auth_members AS membership
+    WHERE membership.member = 'bankster_runtime'::pg_catalog.regrole
+  ) THEN
+    RAISE EXCEPTION 'bankster_runtime must not inherit or assume any other role';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_auth_members AS membership
+    WHERE membership.member = 'bankster_rls_definer'::pg_catalog.regrole
+  ) THEN
+    RAISE EXCEPTION 'bankster_rls_definer must not be a member of another role';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_auth_members AS membership
+    WHERE membership.roleid = 'bankster_rls_definer'::pg_catalog.regrole
+      AND membership.member <> current_user::pg_catalog.regrole
+  ) THEN
+    RAISE EXCEPTION 'Unexpected members of bankster_rls_definer exist';
   END IF;
 
   IF EXISTS (
