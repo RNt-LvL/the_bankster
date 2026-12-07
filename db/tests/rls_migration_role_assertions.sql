@@ -6,17 +6,17 @@ DECLARE
   definer_role RECORD;
   checked_functions INTEGER := 0;
 BEGIN
-  SELECT rolsuper, rolbypassrls, rolcreaterole, rolcanlogin
+  SELECT rolsuper, rolbypassrls, rolcreaterole, rolcanlogin, rolreplication
     INTO runtime_role FROM pg_catalog.pg_roles WHERE rolname = 'bankster_runtime';
   IF NOT FOUND OR runtime_role.rolsuper OR runtime_role.rolbypassrls
-     OR runtime_role.rolcreaterole OR runtime_role.rolcanlogin THEN
+     OR runtime_role.rolcreaterole OR runtime_role.rolcanlogin OR runtime_role.rolreplication THEN
     RAISE EXCEPTION 'bankster_runtime role has unexpected attributes';
   END IF;
 
-  SELECT rolsuper, rolbypassrls, rolcreaterole, rolcanlogin
+  SELECT rolsuper, rolbypassrls, rolcreaterole, rolcanlogin, rolreplication
     INTO definer_role FROM pg_catalog.pg_roles WHERE rolname = 'bankster_rls_definer';
   IF NOT FOUND OR definer_role.rolsuper OR NOT definer_role.rolbypassrls
-     OR definer_role.rolcreaterole OR definer_role.rolcanlogin THEN
+     OR definer_role.rolcreaterole OR definer_role.rolcanlogin OR definer_role.rolreplication THEN
     RAISE EXCEPTION 'bankster_rls_definer role has unexpected attributes';
   END IF;
 
@@ -26,6 +26,18 @@ BEGIN
   END IF;
   IF pg_catalog.pg_has_role('bankster_runtime', 'bankster_rls_definer', 'MEMBER') THEN
     RAISE EXCEPTION 'Runtime role must not be a member of the definer role';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_auth_members
+    WHERE member = 'bankster_runtime'::pg_catalog.regrole
+  ) THEN
+    RAISE EXCEPTION 'Runtime role unexpectedly has role memberships';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_auth_members
+    WHERE member = 'bankster_rls_definer'::pg_catalog.regrole
+  ) THEN
+    RAISE EXCEPTION 'Definer role unexpectedly inherits another role';
   END IF;
 
   FOR function_record IN
