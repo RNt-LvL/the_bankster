@@ -76,6 +76,7 @@ The application supports a standard PostgreSQL connection. A current zero-cost o
    - `db/migrations/0003_organization_invitations.sql`
    - `db/migrations/0004_revocable_telegram_sessions.sql`
    - `db/migrations/0005_telegram_initdata_replay_protection.sql`
+   - For a new environment only: apply `0006_rls_bootstrap_functions.sql` and `0007_enable_tenant_rls.sql` after completing `db/diagnostics/rls_preflight.sql`, provisioning the dedicated migration owner and restricted runtime login, and validating the exact grants/ownership plan. Verify tenant isolation using the restricted runtime login before exposing the app. The existing preview has already completed and passed this rollout; do not rerun it as part of routine deployment.
 4. Save the Render environment changes and wait for the existing Free service to redeploy. Open the app inside the configured Telegram Mini App. After a valid Telegram sign-in, `GET /api/b2b/workspace` provisions the first organization and owner membership automatically.
 5. Verify that `/api/b2b/workspace` returns an organization ID, add a test customer, reload the Mini App, and confirm the record remains.
 
