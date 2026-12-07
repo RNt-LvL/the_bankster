@@ -36,6 +36,13 @@ function fixture(role: "owner" | "admin" | "accountant" | "viewer" | null = "own
       customers.push(record);
       return record;
     },
+    async updateCustomer(org, user, customerId, input) {
+      calls.push("update-customer:" + org + ":" + user + ":" + customerId);
+      const record = customers.find((item) => item.id === customerId);
+      if (!record) return null;
+      Object.assign(record, input);
+      return record;
+    },
     async listInvoices(org) { calls.push("list-invoices:" + org); return invoices; },
     async createInvoice(org, user, input) {
       calls.push("create-invoice:" + org + ":" + user);

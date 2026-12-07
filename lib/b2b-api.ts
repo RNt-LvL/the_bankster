@@ -1,5 +1,6 @@
 import {
   createOrganizationCustomer,
+  updateOrganizationCustomer,
   createOrganizationInvoice,
   voidOrganizationInvoice,
   listOrganizationAuditEvents,
@@ -88,9 +89,9 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
   if (Buffer.byteLength(sessionSecret, "utf8") < 32) throw new Error("AUTH_SESSION_SECRET_TOO_WEAK");
 
   async function handle(request: Request, kind: "customers" | "invoices" | "audit" | "members"): Promise<Response> {
-    const allowedMethod = kind === "members" || kind === "invoices"
-      ? request.method === "GET" || request.method === "PATCH" || (kind === "invoices" && request.method === "POST")
-      : request.method === "GET" || (kind !== "audit" && request.method === "POST");
+    const allowedMethod = kind === "members" || kind === "invoices" || kind === "customers"
+      ? request.method === "GET" || request.method === "PATCH" || ((kind === "invoices" || kind === "customers") && request.method === "POST")
+      : request.method === "GET";
     if (!allowedMethod) return json({ error: "method_not_allowed" }, 405);
     if (request.method !== "GET" && !isSameOriginRequest(request)) return json({ error: "invalid_origin" }, 403);
 
@@ -127,9 +128,11 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
         ? await updateOrganizationMemberRole(session, organizationId, body, repository)
         : kind === "invoices" && request.method === "PATCH"
           ? await voidOrganizationInvoice(session, organizationId, (body as Record<string, unknown>).invoiceId, repository)
-          : kind === "customers"
-            ? await createOrganizationCustomer(session, organizationId, body, repository)
-            : await createOrganizationInvoice(session, organizationId, body, repository);
+          : kind === "customers" && request.method === "PATCH"
+            ? await updateOrganizationCustomer(session, organizationId, body, repository)
+            : kind === "customers"
+              ? await createOrganizationCustomer(session, organizationId, body, repository)
+              : await createOrganizationInvoice(session, organizationId, body, repository);
       return resultResponse(result, request.method === "POST" && result.ok);
     } catch {
       return json({ error: "service_unavailable" }, 503);

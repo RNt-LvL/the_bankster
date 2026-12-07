@@ -55,7 +55,7 @@ async function recordAuditEvent(
   tx: SqlExecutor,
   organizationId: string,
   actorUserId: string,
-  eventType: "customer.created" | "invoice.created",
+  eventType: "customer.created" | "customer.updated" | "invoice.created",
   subjectType: "customer" | "invoice",
   subjectId: string
 ) {
@@ -395,6 +395,26 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         const row = result.rows[0];
         if (!row) throw new Error("CUSTOMER_INSERT_FAILED");
         await recordAuditEvent(tx, organizationId, createdByUserId, "customer.created", "customer", row.id);
+        return customer(row);
+      });
+    },
+
+    async updateCustomer(organizationId, actorUserId, customerId, input) {
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        await requireActorRole(tx, organizationId, actorUserId, ["owner", "admin"], "INSUFFICIENT_CUSTOMER_ROLE");
+        const result = await tx.query<CustomerRow>(
+          "UPDATE business_customers SET name = $3, email = $4, updated_at = now() WHERE organization_id = $1 AND id = $2 RETURNING id, name, email, created_at",
+          [organizationId, customerId, input.name, input.email]
+        ).catch((error: unknown) => {
+          if (typeof error === "object" && error !== null && "code" in error && error.code === "23505") {
+            throw new Error("CUSTOMER_EMAIL_CONFLICT");
+          }
+          throw error;
+        });
+        const row = result.rows[0];
+        if (!row) return null;
+        await recordAuditEvent(tx, organizationId, actorUserId, "customer.updated", "customer", row.id);
         return customer(row);
       });
     },
