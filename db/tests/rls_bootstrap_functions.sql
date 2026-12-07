@@ -289,5 +289,114 @@ BEGIN
 END;
 $$;
 
+-- Exercise tenant-scoped application operations using the exact runtime
+-- role and the same transaction-local GUC set by the repository helper.
+SELECT pg_catalog.set_config('app.current_organization_id', 'rls-invite-org', true);
+
+DO $
+DECLARE
+  n BIGINT;
+BEGIN
+  SELECT count(*) INTO n FROM public.organizations;
+  IF n <> 1 THEN RAISE EXCEPTION 'Runtime role did not see exactly its selected organization'; END IF;
+  SELECT count(*) INTO n FROM public.organization_memberships;
+  IF n <> 2 THEN RAISE EXCEPTION 'Runtime role did not see only memberships in its selected organization'; END IF;
+  SELECT count(*) INTO n FROM public.organizations WHERE id = 'rls-other-org';
+  IF n <> 0 THEN RAISE EXCEPTION 'Runtime role read a cross-tenant organization'; END IF;
+  SELECT count(*) INTO n FROM public.organization_memberships WHERE organization_id = 'rls-other-org';
+  IF n <> 0 THEN RAISE EXCEPTION 'Runtime role read cross-tenant memberships'; END IF;
+END;
+$;
+
+-- A caller cannot write a row for another tenant under the selected context.
+DO $
+BEGIN
+  BEGIN
+    INSERT INTO public.business_customers (
+      id, organization_id, name, email, created_by_user_id
+    ) VALUES (
+      'rls-cross-tenant-customer', 'rls-other-org', 'Forbidden', 'forbidden@example.test', 'rls-other-owner'
+    );
+    RAISE EXCEPTION 'Cross-tenant customer INSERT unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END;
+$;
+
+-- Normal owner workflows succeed with the least-privilege runtime grants.
+INSERT INTO public.business_customers (
+  id, organization_id, name, email, created_by_user_id
+) VALUES (
+  'rls-runtime-customer', 'rls-invite-org', 'Runtime Customer', 'runtime@example.test', 'rls-bootstrap-owner'
+);
+
+INSERT INTO public.business_invoices (
+  id, organization_id, customer_id, amount, currency, created_by_user_id
+) VALUES (
+  'rls-runtime-invoice', 'rls-invite-org', 'rls-runtime-customer', 125.50, 'USDT', 'rls-bootstrap-owner'
+);
+
+UPDATE public.business_invoices
+SET status = 'void', updated_at = pg_catalog.now()
+WHERE organization_id = 'rls-invite-org' AND id = 'rls-runtime-invoice';
+
+UPDATE public.organization_memberships
+SET role = 'accountant'
+WHERE organization_id = 'rls-invite-org' AND user_id = 'tg_7002';
+
+INSERT INTO public.organization_audit_events (
+  id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata
+) VALUES (
+  'rls-runtime-audit', 'rls-invite-org', 'rls-bootstrap-owner',
+  'test.runtime_write', 'invoice', 'rls-runtime-invoice', '{}'::jsonb
+);
+
+INSERT INTO public.organization_invitations (
+  id, organization_id, token_hash, role, created_by_user_id, expires_at
+) VALUES (
+  'rls-runtime-invitation', 'rls-invite-org', repeat('a', 64), 'viewer',
+  'rls-bootstrap-owner', pg_catalog.now() + interval '1 day'
+);
+
+UPDATE public.organization_invitations
+SET revoked_at = pg_catalog.now()
+WHERE organization_id = 'rls-invite-org' AND id = 'rls-runtime-invitation';
+
+DO $
+DECLARE
+  n BIGINT;
+BEGIN
+  SELECT count(*) INTO n FROM public.business_customers
+    WHERE organization_id = 'rls-invite-org' AND id = 'rls-runtime-customer';
+  IF n <> 1 THEN RAISE EXCEPTION 'Runtime customer insert failed'; END IF;
+  SELECT count(*) INTO n FROM public.business_invoices
+    WHERE organization_id = 'rls-invite-org' AND id = 'rls-runtime-invoice' AND status = 'void';
+  IF n <> 1 THEN RAISE EXCEPTION 'Runtime invoice insert/update failed'; END IF;
+  SELECT count(*) INTO n FROM public.organization_memberships
+    WHERE organization_id = 'rls-invite-org' AND user_id = 'tg_7002' AND role = 'accountant';
+  IF n <> 1 THEN RAISE EXCEPTION 'Runtime membership role update failed'; END IF;
+  SELECT count(*) INTO n FROM public.organization_audit_events
+    WHERE organization_id = 'rls-invite-org' AND id = 'rls-runtime-audit';
+  IF n <> 1 THEN RAISE EXCEPTION 'Runtime audit insert failed'; END IF;
+  SELECT count(*) INTO n FROM public.organization_invitations
+    WHERE organization_id = 'rls-invite-org' AND id = 'rls-runtime-invitation'
+      AND revoked_at IS NOT NULL;
+  IF n <> 1 THEN RAISE EXCEPTION 'Runtime invitation insert/revoke failed'; END IF;
+END;
+$;
+
+-- Clearing the tenant context in the same transaction fails closed again.
+SELECT pg_catalog.set_config('app.current_organization_id', '', true);
+DO $
+DECLARE n BIGINT;
+BEGIN
+  SELECT count(*) INTO n FROM public.organizations;
+  IF n <> 0 THEN RAISE EXCEPTION 'Tenant context remained visible after clearing it'; END IF;
+  SELECT count(*) INTO n FROM public.business_customers;
+  IF n <> 0 THEN RAISE EXCEPTION 'Customer rows leaked after clearing tenant context'; END IF;
+END;
+$;
+
 RESET ROLE;
 ROLLBACK;
