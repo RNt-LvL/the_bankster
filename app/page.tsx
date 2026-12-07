@@ -5,6 +5,7 @@ import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react";
 
 import { buildCsv } from "../lib/csv.ts";
 import BrandMark from "../components/BrandMark";
+import { isTonAddress, parseTonAmountToNano } from "../lib/ton-transfer.ts";
 
 type TelegramMiniApp = { ready: () => void; expand: () => void; initData?: string };
 function getTelegramWebApp(): TelegramMiniApp | undefined {
@@ -73,6 +74,11 @@ export default function Home() {
   const [active, setActive] = useState("Accounts");
   const [copied, setCopied] = useState(false);
   const [receiveOpen, setReceiveOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
+  const [sendRecipient, setSendRecipient] = useState("");
+  const [sendAmount, setSendAmount] = useState("");
+  const [sendBusy, setSendBusy] = useState(false);
+  const [sendMessage, setSendMessage] = useState("");
   const [tonAccount, setTonAccount] = useState<TonAccount | null>(null);
   const [tonError, setTonError] = useState("");
   const [tonLoading, setTonLoading] = useState(false);
@@ -752,6 +758,49 @@ export default function Home() {
     }
   }
 
+  async function sendTon(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sendBusy) return;
+    if (!address) { setSendMessage(t("Connect a wallet before sending TON.")); return; }
+    if (tonConnectUI.account?.chain !== "-239") {
+      setSendMessage(t("Switch your connected wallet to TON mainnet before sending."));
+      return;
+    }
+    const recipient = sendRecipient.trim();
+    const amountNano = parseTonAmountToNano(sendAmount);
+    if (!isTonAddress(recipient)) { setSendMessage(t("Enter a valid TON address.")); return; }
+    if (amountNano === null) { setSendMessage(t("Enter an amount greater than zero with up to 9 decimal places.")); return; }
+    const balanceFetchedAt = tonAccount ? Date.parse(tonAccount.fetchedAt) : Number.NaN;
+    const balanceAge = Date.now() - balanceFetchedAt;
+    if (!tonAccount || !/^[0-9]+$/.test(tonAccount.balanceNano) || !Number.isFinite(balanceFetchedAt) || balanceAge < 0 || balanceAge > 120_000) {
+      setSendMessage(t("Unable to verify the current wallet balance. Refresh wallet data and try again."));
+      setRefreshKey((key) => key + 1);
+      return;
+    }
+    const balanceNano = BigInt(tonAccount.balanceNano);
+    const feeReserveNano = 100_000_000n;
+    if (balanceNano <= feeReserveNano || amountNano > balanceNano - feeReserveNano) {
+      setSendMessage(t("Insufficient TON balance. Keep at least 0.1 TON for network fees."));
+      return;
+    }
+    setSendBusy(true);
+    setSendMessage(t("Waiting for wallet…"));
+    try {
+      await tonConnectUI.sendTransaction({
+        validUntil: Math.floor(Date.now() / 1000) + 300,
+        messages: [{ address: recipient, amount: amountNano.toString() }]
+      });
+      setSendMessage(t("Wallet accepted the request. Check transaction history for on-chain confirmation."));
+      setSendAmount("");
+      setSendRecipient("");
+      setRefreshKey((key) => key + 1);
+    } catch {
+      setSendMessage(t("The wallet did not complete the transfer request. Check the wallet and try again."));
+    } finally {
+      setSendBusy(false);
+    }
+  }
+
   async function signOutTelegram() {
     try {
       const response = await fetch("/api/auth/logout", {
@@ -821,9 +870,19 @@ export default function Home() {
         {mode === "personal" && <section className="total-card">
           <div><p className="overline">{t("TOTAL WALLET ASSETS")}</p><div className="total-value">{tonBalance ?? "—"} <small>TON</small></div>{totalValueUsd !== null && <p className="usd-estimate">≈ {formatUsd(totalValueUsd)} {t("estimated portfolio value")}</p>}<p className="muted">{tonLoading ? t("Loading verified on-chain balance…") : tonError || (address ? t("Read-only data from TON mainnet.") : t("Connect a wallet to load your on-chain balance."))}</p></div>
           <div className="quick-actions">
-            <button type="button" disabled title={t("Fiat withdrawals are not integrated")}>↗ <span>{t("Withdraw")}</span></button>
-            <button type="button" disabled={!address} onClick={() => setReceiveOpen((value) => !value)} title={t("Show your TON receive address")}>＋ <span>{t("Receive")}</span></button>
+            <button type="button" disabled={!address} onClick={() => { setSendOpen((value) => !value); setReceiveOpen(false); setSendMessage(""); }} title={t("Send TON from your connected wallet")}>↗ <span>{t("Withdraw")}</span></button>
+            <button type="button" disabled={!address} onClick={() => { setReceiveOpen((value) => !value); setSendOpen(false); }} title={t("Show your TON receive address")}>＋ <span>{t("Receive")}</span></button>
           </div>
+        </section>}
+        {sendOpen && mode === "personal" && <section className="data-card wallet-action-panel">
+          <div className="card-heading"><div><span className="card-icon">↗</span><h2>{t("Send TON")}</h2></div><button type="button" className="export-button" onClick={() => setSendOpen(false)}>{t("Close")}</button></div>
+          {!address ? <p>{t("Connect a wallet before sending TON.")}</p> : <form className="b2b-form" onSubmit={sendTon}>
+            <input aria-label={t("Recipient TON address")} placeholder={t("Recipient TON address")} value={sendRecipient} onChange={(event) => setSendRecipient(event.target.value)} autoComplete="off" maxLength={128} required />
+            <input aria-label={t("Amount (TON)")} placeholder={t("Amount (TON)")} inputMode="decimal" value={sendAmount} onChange={(event) => setSendAmount(event.target.value)} maxLength={32} required />
+            <button type="submit" disabled={sendBusy || tonLoading || !tonAccount}>{sendBusy ? t("Waiting for wallet…") : t("Review in wallet")}</button>
+          </form>}
+          {sendMessage && <p className="workspace-notice" role="status">{sendMessage}</p>}
+          <p className="demo-disclaimer">{t("Keep at least 0.1 TON in your wallet for network fees. The connected wallet will show the final transaction for your approval. Sending is irreversible.")}</p>
         </section>}
         {receiveOpen && address && mode === "personal" && <section className="data-card wallet-action-panel">
           <div className="card-heading"><div><span className="card-icon">＋</span><h2>{t("Receive TON")}</h2></div><button type="button" className="export-button" onClick={() => setReceiveOpen(false)}>{t("Close")}</button></div>

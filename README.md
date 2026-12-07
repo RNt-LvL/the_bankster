@@ -1,13 +1,14 @@
 # THE BANKSTER
 
-Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides read-only account data from the user's connected wallet. It does not custody funds, construct or submit outgoing wallet transactions, or provide production financial services.
+Minimalist black-and-white B2C / B2B dashboard prototype for TON. It reads account data from the user's connected wallet and supports user-approved native TON transfers through TON Connect. It never custody-holds funds or wallet keys and is not a production financial service.
 
 ## Current functionality
 
 - Responsive B2C and B2B dashboard views.
 - TON Connect wallet connection; wallet keys remain in the user's wallet.
 - Read-only TON account balance and recent transaction activity through a server API route.
-- Connect a TON wallet in read-only mode to display and copy its public receive address, verified TON/USDT balances, and recent on-chain activity.
+- Non-custodial native TON transfers from the connected wallet: recipient and amount are validated locally, a fee reserve is retained, and the wallet must display and approve the transaction. The app never receives private keys.
+- Connect a TON wallet to display and copy its public receive address, verified TON/USDT balances, and recent on-chain activity; native TON sends require explicit approval in the connected wallet.
 - Read-only USDT jetton balance lookup using the configured official TON USDT master contract.
 - USD market-price lookup for TON and USDT when the external price provider is available.
 - Wallet data is cleared when the connected address changes or disconnects.
@@ -28,7 +29,7 @@ Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides re
 - Authenticated B2B routes require a server-only PostgreSQL connection and migrations `0001`–`0007`. `BANKSTER_DATABASE_URL` is preferred by the application and should point to the restricted runtime login; `DATABASE_URL` is retained as a fallback/recovery connection. The current Render preview is configured with the restricted runtime role and the RLS rollout has been validated. For a new environment, do not apply migrations `0006`/`0007` until the migration owner, restricted runtime role, grants, and RLS behavior have been verified.
 - KYC/AML workflows, compliance review, production monitoring, and independent security audit.
 
-The TON wallet integration is read-only: it displays the public receive address, verified balances, and recent activity. This application does not construct, sign, or submit outgoing wallet transactions. B2B operational analytics are calculated from the selected organization's PostgreSQL customer and invoice records; draft invoice values are not payments or revenue, and no payment processor is connected. External API prices and indexed account data may be delayed, rate-limited, or unavailable. The account route uses public TonAPI by default and can use TON Center when `TONCENTER_API_KEY` is configured. Uncached TON account requests pass a bounded process-local admission limiter and return HTTP 429 with `Retry-After` when its burst budget is exhausted. Outbound account-provider requests are serialized and rate-limited per provider host in each application process to reduce upstream HTTP 429 responses. Both controls are process-local safeguards, not distributed or edge-level rate limits; cached account responses do not consume the inbound budget. TON price lookup tries Coinbase, then CoinGecko and Kraken; USDT price lookup tries CoinGecko, then Coinbase and Kraken. Only TON and the recognized TON USDT jetton are currently supported by the account endpoint.
+Wallet balances and history are read-only account data. Receive displays the public address; native TON send requests are prepared client-side and submitted only through TON Connect after explicit approval in the user's wallet. The app never sees or stores wallet keys. USDT jetton transfers, fiat withdrawals, payment processing, and settlement remain unavailable. B2B operational analytics are calculated from the selected organization's PostgreSQL customer and invoice records; draft invoice values are not payments or revenue, and no payment processor is connected. External API prices and indexed account data may be delayed, rate-limited, or unavailable. The account route uses public TonAPI by default and can use TON Center when `TONCENTER_API_KEY` is configured. Uncached TON account requests pass a bounded process-local admission limiter and return HTTP 429 with `Retry-After` when its burst budget is exhausted. Outbound account-provider requests are serialized and rate-limited per provider host in each application process to reduce upstream HTTP 429 responses. Both controls are process-local safeguards, not distributed or edge-level rate limits; cached account responses do not consume the inbound budget. TON price lookup tries Coinbase, then CoinGecko and Kraken; USDT price lookup tries CoinGecko, then Coinbase and Kraken. Only TON and the recognized TON USDT jetton are currently supported by the account endpoint.
 
 **Never enter or share a seed phrase or private key with this application or anyone assisting with it.**
 
@@ -100,7 +101,7 @@ Telegram Mini App identity is validated server-side. `lib/telegram-auth.ts` veri
 - Keep signing and private keys in the user's wallet; never request or store seed phrases/private keys.
 - Validate all upstream API responses, handle rate limits, and communicate stale/unavailable data clearly.
 - Verify token master addresses against authoritative sources; never trust a token ticker alone.
-- If outgoing TON transfers are added in a future, separately reviewed feature, test wallet approval, address validation, fees, rejection, expiry, and post-confirmation history before enabling them.
+- Before treating native TON transfers as production-ready, complete end-to-end testing across supported wallets and clients for approval, fees, rejection, expiry, network switching, and on-chain confirmation/history. The current UI reports wallet acceptance, not final settlement.
 - Verify edge-level rate limiting, security headers, dependency scanning, and security monitoring in the deployment environment; the current TON API limiter is process-local defense-in-depth, not a distributed edge control.
 - Verify that the Render proxy overwrites/normalizes `X-Forwarded-Host` and `X-Forwarded-Proto` before relying on them in same-origin checks.
 - Complete independent security, legal, and compliance reviews before offering real-money services.
