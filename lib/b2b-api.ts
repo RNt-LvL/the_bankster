@@ -1,11 +1,13 @@
 import {
   createOrganizationCustomer,
   updateOrganizationCustomer,
+  deleteOrganizationCustomer,
   createOrganizationInvoice,
   voidOrganizationInvoice,
   listOrganizationAuditEvents,
   listOrganizationMembers,
   updateOrganizationMemberRole,
+  removeOrganizationMember,
   listOrganizationCustomers,
   listOrganizationInvoices,
   type OrganizationDataRepository
@@ -114,7 +116,7 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
 
   async function handle(request: Request, kind: "customers" | "invoices" | "audit" | "members"): Promise<Response> {
     const allowedMethod = kind === "members" || kind === "invoices" || kind === "customers"
-      ? request.method === "GET" || request.method === "PATCH" || ((kind === "invoices" || kind === "customers") && request.method === "POST")
+      ? request.method === "GET" || request.method === "PATCH" || ((kind === "invoices" || kind === "customers") && request.method === "POST") || ((kind === "customers" || kind === "members") && request.method === "DELETE")
       : request.method === "GET";
     if (!allowedMethod) return json({ error: "method_not_allowed" }, 405);
     if (request.method !== "GET" && !isSameOriginRequest(request)) return json({ error: "invalid_origin" }, 403);
@@ -149,9 +151,13 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
     }
     if (body === null) return json({ error: "invalid_json" }, 400);
     try {
-      const result = kind === "members"
-        ? await updateOrganizationMemberRole(session, organizationId, body, repository)
-        : kind === "invoices" && request.method === "PATCH"
+      const result = kind === "members" && request.method === "DELETE"
+        ? await removeOrganizationMember(session, organizationId, body, repository)
+        : kind === "members"
+          ? await updateOrganizationMemberRole(session, organizationId, body, repository)
+          : kind === "customers" && request.method === "DELETE"
+            ? await deleteOrganizationCustomer(session, organizationId, body, repository)
+            : kind === "invoices" && request.method === "PATCH"
           ? await voidOrganizationInvoice(session, organizationId, (body as Record<string, unknown>).invoiceId, repository)
           : kind === "customers" && request.method === "PATCH"
             ? await updateOrganizationCustomer(session, organizationId, body, repository)

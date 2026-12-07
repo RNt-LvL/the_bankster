@@ -57,9 +57,11 @@ export interface OrganizationDataRepository extends OrganizationAuthorizationRep
     actorRole: "owner" | "admin",
     role: "admin" | "accountant" | "viewer"
   ): Promise<OrganizationMember | null>;
+  removeMember(organizationId: string, targetUserId: string, actorUserId: string, actorRole: "owner" | "admin"): Promise<boolean>;
   listCustomers(organizationId: string): Promise<BusinessCustomer[]>;
   createCustomer(organizationId: string, createdByUserId: string, input: NewBusinessCustomer): Promise<BusinessCustomer>;
   updateCustomer(organizationId: string, actorUserId: string, customerId: string, input: NewBusinessCustomer): Promise<BusinessCustomer | null>;
+  deleteCustomer(organizationId: string, actorUserId: string, customerId: string): Promise<boolean>;
   listInvoices(organizationId: string): Promise<BusinessInvoice[]>;
   createInvoice(organizationId: string, createdByUserId: string, input: NewBusinessInvoice): Promise<BusinessInvoice>;
   voidInvoice(organizationId: string, actorUserId: string, invoiceId: string): Promise<BusinessInvoice | null>;
@@ -67,7 +69,7 @@ export interface OrganizationDataRepository extends OrganizationAuthorizationRep
 
 export type B2BResult<T> =
   | { ok: true; value: T }
-  | { ok: false; status: 400 | 401 | 403 | 404; reason: string };
+  | { ok: false; status: 400 | 401 | 403 | 404 | 409; reason: string };
 
 function invalid(reason: string): B2BResult<never> {
   return { ok: false, status: 400, reason };
@@ -157,6 +159,29 @@ export async function updateOrganizationMemberRole(
   }
 }
 
+export async function removeOrganizationMember(
+  session: TelegramSession | null,
+  organizationId: string,
+  input: unknown,
+  repository: OrganizationDataRepository
+): Promise<B2BResult<{ removed: true }>> {
+  const access = await authorize(session, organizationId, "manage_members", repository);
+  if (!access.allowed) return authFailure(access);
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return invalid("invalid_member");
+  const value = input as Record<string, unknown>;
+  if (Object.keys(value).some((key) => key !== "userId") ||
+      typeof value.userId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value.userId)) return invalid("invalid_member");
+  if (value.userId === access.userId) return { ok: false, status: 400, reason: "cannot_remove_self" };
+  if (access.role !== "owner" && access.role !== "admin") return { ok: false, status: 403, reason: "insufficient_role" };
+  try {
+    const removed = await repository.removeMember(access.organizationId, value.userId, access.userId, access.role);
+    return removed ? { ok: true, value: { removed: true } } : { ok: false, status: 404, reason: "member_not_found_or_not_removable" };
+  } catch (error) {
+    if (error instanceof Error && error.message === "INSUFFICIENT_MEMBER_ROLE") return { ok: false, status: 403, reason: "insufficient_role" };
+    throw error;
+  }
+}
+
 export async function listOrganizationMembers(
   session: TelegramSession | null,
   organizationId: string,
@@ -230,6 +255,28 @@ export async function updateOrganizationCustomer(
     return updated ? { ok: true, value: updated } : { ok: false, status: 404, reason: "customer_not_found" };
   } catch (error) {
     if (error instanceof Error && error.message === "CUSTOMER_EMAIL_CONFLICT") return { ok: false, status: 400, reason: "customer_email_conflict" };
+    if (error instanceof Error && error.message === "INSUFFICIENT_CUSTOMER_ROLE") return { ok: false, status: 403, reason: "insufficient_role" };
+    throw error;
+  }
+}
+
+export async function deleteOrganizationCustomer(
+  session: TelegramSession | null,
+  organizationId: string,
+  input: unknown,
+  repository: OrganizationDataRepository
+): Promise<B2BResult<{ deleted: true }>> {
+  const access = await authorize(session, organizationId, "manage_customers", repository);
+  if (!access.allowed) return authFailure(access);
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return invalid("invalid_customer");
+  const value = input as Record<string, unknown>;
+  if (Object.keys(value).some((key) => key !== "customerId") ||
+      typeof value.customerId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value.customerId)) return invalid("invalid_customer");
+  try {
+    const deleted = await repository.deleteCustomer(access.organizationId, access.userId, value.customerId);
+    return deleted ? { ok: true, value: { deleted: true } } : { ok: false, status: 404, reason: "customer_not_found" };
+  } catch (error) {
+    if (error instanceof Error && error.message === "CUSTOMER_HAS_INVOICES") return { ok: false, status: 409, reason: "customer_has_invoices" };
     if (error instanceof Error && error.message === "INSUFFICIENT_CUSTOMER_ROLE") return { ok: false, status: 403, reason: "insufficient_role" };
     throw error;
   }

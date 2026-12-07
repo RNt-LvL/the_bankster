@@ -13,9 +13,11 @@ function repository(): OrganizationDataRepository & { isAuthSessionActive?: (ses
     async listAuditEvents() { return []; },
     async listMembers() { return [{ userId: "user_77", displayName: null, email: null, role: "owner", joinedAt: null }]; },
     async updateMemberRole(_org, targetUserId, _actorUserId, _actorRole, role) { return { userId: targetUserId, displayName: null, email: null, role, joinedAt: null }; },
+    async removeMember() { return true; },
     async listCustomers(org) { return [{ id: org + "_c", name: "Acme", email: "a@b.co", createdAt: "2026-01-01T00:00:00.000Z" }]; },
     async createCustomer(org, user, input) { return { id: org + "_new", ...input, createdAt: "2026-01-01T00:00:00.000Z" }; },
     async updateCustomer(org, user, customerId, input) { return customerId === "org_a_c" ? { id: customerId, ...input, createdAt: "2026-01-01T00:00:00.000Z" } : null; },
+    async deleteCustomer(_org, _user, customerId) { if (customerId === "linked") throw new Error("CUSTOMER_HAS_INVOICES"); return customerId === "org_a_c"; },
     async listInvoices(org) { return [{ id: org + "_i", customerId: "c1", amount: "1.25", currency: "USDT", status: "draft", description: null, createdAt: "2026-01-01T00:00:00.000Z" }]; },
     async createInvoice(org, user, input) { return { id: org + "_new_i", ...input, status: "draft", description: input.description ?? null, createdAt: "2026-01-01T00:00:00.000Z" }; },
     async voidInvoice(org, user, invoiceId) { return { id: invoiceId, customerId: "c1", amount: "1.25", currency: "USDT", status: "void", description: null, createdAt: "2026-01-01T00:00:00.000Z" }; }
@@ -271,4 +273,43 @@ test("audit CSV export is authenticated, tenant-scoped, bounded and formula-safe
   assert.ok(csv.includes("'" + "=HYPERLINK"));
   assert.match(csv, /Telegram member/);
   assert.doesNotMatch(csv, /private-internal-user-id/);
+});
+
+
+test("customer DELETE is authenticated, same-origin and refuses customers with invoices", async () => {
+  const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret });
+  const denied = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a", {
+    method: "DELETE", headers: { origin: "https://bankster.test", "content-type": "application/json" }, body: JSON.stringify({ customerId: "org_a_c" })
+  }));
+  assert.equal(denied.status, 401);
+
+  const crossOrigin = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a", {
+    method: "DELETE", headers: { cookie: await authCookie(), origin: "https://evil.test", "content-type": "application/json" }, body: JSON.stringify({ customerId: "org_a_c" })
+  }));
+  assert.equal(crossOrigin.status, 403);
+
+  const deleted = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a", {
+    method: "DELETE", headers: { cookie: await authCookie(), origin: "https://bankster.test", "content-type": "application/json" }, body: JSON.stringify({ customerId: "org_a_c" })
+  }));
+  assert.equal(deleted.status, 200);
+  assert.deepEqual(await deleted.json(), { data: { deleted: true } });
+
+  const linked = await handlers.customers(new Request("https://bankster.test/api/b2b/customers?organizationId=org_a", {
+    method: "DELETE", headers: { cookie: await authCookie(), origin: "https://bankster.test", "content-type": "application/json" }, body: JSON.stringify({ customerId: "linked" })
+  }));
+  assert.equal(linked.status, 409);
+  assert.deepEqual(await linked.json(), { error: "customer_has_invoices" });
+});
+
+test("member DELETE requires same-origin owner/admin access", async () => {
+  const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret });
+  const denied = await handlers.members(new Request("https://bankster.test/api/b2b/members?organizationId=org_a", {
+    method: "DELETE", headers: { origin: "https://bankster.test", "content-type": "application/json" }, body: JSON.stringify({ userId: "member_2" })
+  }));
+  assert.equal(denied.status, 401);
+  const removed = await handlers.members(new Request("https://bankster.test/api/b2b/members?organizationId=org_a", {
+    method: "DELETE", headers: { cookie: await authCookie(), origin: "https://bankster.test", "content-type": "application/json" }, body: JSON.stringify({ userId: "member_2" })
+  }));
+  assert.equal(removed.status, 200);
+  assert.deepEqual(await removed.json(), { data: { removed: true } });
 });

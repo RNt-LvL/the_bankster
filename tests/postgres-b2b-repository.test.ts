@@ -588,3 +588,84 @@ test("rejects malformed invitation digests before starting a transaction", async
   assert.equal(transactionCalls, 0);
   assert.equal(databaseCalls, 0);
 });
+
+
+test("member removal locks actor and target, blocks admins removing admins, and preserves audit atomically", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[]; inTransaction: boolean }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values, inTransaction });
+      if (text.includes("SELECT role FROM organization_memberships")) {
+        const role = values[1] === "owner_1" ? "owner" : "viewer";
+        return { rows: [{ role } as unknown as Row] };
+      }
+      if (text.includes("DELETE FROM organization_memberships")) return { rows: [{ user_id: "member_2" } as unknown as Row] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.equal(await repo.removeMember("org_a", "member_2", "owner_1", "owner"), true);
+  const locks = calls.filter((call) => call.text.includes("FOR UPDATE"));
+  assert.deepEqual(locks.map((call) => call.values), [["org_a", "owner_1"], ["org_a", "member_2"]]);
+  const deletion = calls.find((call) => call.text.includes("DELETE FROM organization_memberships"));
+  assert.ok(deletion);
+  assert.match(deletion.text, /organization_id = \$1 AND user_id = \$2 AND role <> 'owner'/);
+  assert.deepEqual(deletion.values, ["org_a", "member_2"]);
+  const audit = calls.find((call) => call.text.includes("INSERT INTO organization_audit_events") && call.values[3] === "member.removed");
+  assert.ok(audit?.inTransaction);
+  assert.deepEqual(audit.values.slice(1), ["org_a", "owner_1", "member.removed", "membership", "member_2"]);
+
+  const adminSql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "admin" } as unknown as Row] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> { return callback(adminSql); }
+  };
+  await assert.rejects(createPostgresB2BRepository(adminSql).removeMember("org_a", "admin_2", "admin_1", "admin"), /INSUFFICIENT_MEMBER_ROLE/);
+});
+
+test("customer deletion locks the customer, refuses linked invoices, and writes an audit event atomically", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[]; inTransaction: boolean }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values, inTransaction });
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
+      if (text.includes("SELECT id FROM business_customers")) return { rows: [{ id: "c1" } as unknown as Row] };
+      if (text.includes("SELECT id FROM business_invoices")) return { rows: [] as Row[] };
+      if (text.includes("DELETE FROM business_customers")) return { rows: [{ id: "c1" } as unknown as Row] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.equal(await repo.deleteCustomer("org_a", "owner_1", "c1"), true);
+  assert.deepEqual(calls.find((call) => call.text.includes("FROM business_customers") && call.text.includes("FOR UPDATE"))?.values, ["org_a", "c1"]);
+  assert.deepEqual(calls.find((call) => call.text.includes("FROM business_invoices"))?.values, ["org_a", "c1"]);
+  const deletion = calls.find((call) => call.text.includes("DELETE FROM business_customers"));
+  assert.ok(deletion);
+  assert.deepEqual(deletion.values, ["org_a", "c1"]);
+  const audit = calls.find((call) => call.text.includes("INSERT INTO organization_audit_events") && call.values[3] === "customer.deleted");
+  assert.ok(audit?.inTransaction);
+  assert.deepEqual(audit.values.slice(1), ["org_a", "owner_1", "customer.deleted", "customer", "c1"]);
+
+  const linkedSql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string): Promise<{ rows: Row[] }> {
+      if (text.includes("SELECT role FROM organization_memberships")) return { rows: [{ role: "owner" } as unknown as Row] };
+      if (text.includes("SELECT id FROM business_customers")) return { rows: [{ id: "c1" } as unknown as Row] };
+      if (text.includes("SELECT id FROM business_invoices")) return { rows: [{ id: "i1" } as unknown as Row] };
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> { return callback(linkedSql); }
+  };
+  await assert.rejects(createPostgresB2BRepository(linkedSql).deleteCustomer("org_a", "owner_1", "c1"), /CUSTOMER_HAS_INVOICES/);
+});

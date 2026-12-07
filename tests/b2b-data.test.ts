@@ -5,6 +5,8 @@ import {
   createOrganizationInvoice,
   voidOrganizationInvoice,
   updateOrganizationMemberRole,
+  removeOrganizationMember,
+  deleteOrganizationCustomer,
   listOrganizationCustomers,
   listOrganizationInvoices,
   type BusinessCustomer,
@@ -29,6 +31,10 @@ function fixture(role: "owner" | "admin" | "accountant" | "viewer" | null = "own
       calls.push("update-member:" + org + ":" + targetUserId + ":" + actorUserId + ":" + actorRole + ":" + nextRole);
       return { userId: targetUserId, displayName: null, email: null, role: nextRole, joinedAt: null };
     },
+    async removeMember(org, targetUserId, actorUserId, actorRole) {
+      calls.push("remove-member:" + org + ":" + targetUserId + ":" + actorUserId + ":" + actorRole);
+      return targetUserId !== "missing" && targetUserId !== "owner";
+    },
     async listCustomers(org) { calls.push("list-customers:" + org); return customers; },
     async createCustomer(org, user, input) {
       calls.push("create-customer:" + org + ":" + user);
@@ -42,6 +48,14 @@ function fixture(role: "owner" | "admin" | "accountant" | "viewer" | null = "own
       if (!record) return null;
       Object.assign(record, input);
       return record;
+    },
+    async deleteCustomer(org, user, customerId) {
+      calls.push("delete-customer:" + org + ":" + user + ":" + customerId);
+      if (invoices.some((invoice) => invoice.customerId === customerId)) throw new Error("CUSTOMER_HAS_INVOICES");
+      const index = customers.findIndex((item) => item.id === customerId);
+      if (index < 0) return false;
+      customers.splice(index, 1);
+      return true;
     },
     async listInvoices(org) { calls.push("list-invoices:" + org); return invoices; },
     async createInvoice(org, user, input) {
@@ -184,5 +198,53 @@ test("only owner/admin can update another member role; self and owner role chang
   });
   assert.deepEqual(await updateOrganizationMemberRole(session, "org_a", { userId: "member_2", role: "owner" }, owner.repository), {
     ok: false, status: 400, reason: "invalid_member_role"
+  });
+});
+
+
+test("member removal is restricted to owners/admins, blocks self-removal, and protects owners/admin peers", async () => {
+  const owner = fixture("owner");
+  assert.deepEqual(await removeOrganizationMember(session, "org_a", { userId: "member_2" }, owner.repository), {
+    ok: true, value: { removed: true }
+  });
+  assert.ok(owner.calls.includes("remove-member:org_a:member_2:internal-user:owner"));
+  assert.deepEqual(await removeOrganizationMember(session, "org_a", { userId: "internal-user" }, owner.repository), {
+    ok: false, status: 400, reason: "cannot_remove_self"
+  });
+  assert.deepEqual(await removeOrganizationMember(session, "org_a", { userId: "owner" }, owner.repository), {
+    ok: false, status: 404, reason: "member_not_found_or_not_removable"
+  });
+
+  const admin = fixture("admin");
+  admin.repository.removeMember = async () => { throw new Error("INSUFFICIENT_MEMBER_ROLE"); };
+  assert.deepEqual(await removeOrganizationMember(session, "org_a", { userId: "member_2" }, admin.repository), {
+    ok: false, status: 403, reason: "insufficient_role"
+  });
+  assert.deepEqual(await removeOrganizationMember(session, "org_a", { userId: "member_2" }, fixture("viewer").repository), {
+    ok: false, status: 403, reason: "insufficient_role"
+  });
+  assert.deepEqual(await removeOrganizationMember(session, "org_a", { userId: "../other" }, owner.repository), {
+    ok: false, status: 400, reason: "invalid_member"
+  });
+});
+
+test("customer deletion is tenant-authorized and blocked when invoices exist", async () => {
+  const owner = fixture("owner");
+  owner.customers.push({ id: "customer_1", name: "Acme", email: "a@b.co", createdAt: new Date().toISOString() });
+  assert.deepEqual(await deleteOrganizationCustomer(session, "org_a", { customerId: "customer_1" }, owner.repository), {
+    ok: true, value: { deleted: true }
+  });
+  assert.ok(owner.calls.includes("delete-customer:org_a:internal-user:customer_1"));
+
+  const linked = fixture("admin");
+  linked.invoices.push({ id: "invoice_1", customerId: "customer_1", amount: "1", currency: "TON", status: "draft", description: null, createdAt: new Date().toISOString() });
+  assert.deepEqual(await deleteOrganizationCustomer(session, "org_a", { customerId: "customer_1" }, linked.repository), {
+    ok: false, status: 409, reason: "customer_has_invoices"
+  });
+  assert.deepEqual(await deleteOrganizationCustomer(session, "org_a", { customerId: "../other" }, owner.repository), {
+    ok: false, status: 400, reason: "invalid_customer"
+  });
+  assert.deepEqual(await deleteOrganizationCustomer(session, "org_a", { customerId: "customer_1" }, fixture("viewer").repository), {
+    ok: false, status: 403, reason: "insufficient_role"
   });
 });

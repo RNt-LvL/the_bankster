@@ -55,8 +55,8 @@ async function recordAuditEvent(
   tx: SqlExecutor,
   organizationId: string,
   actorUserId: string,
-  eventType: "customer.created" | "customer.updated" | "invoice.created",
-  subjectType: "customer" | "invoice",
+  eventType: "customer.created" | "customer.updated" | "customer.deleted" | "member.removed" | "invoice.created",
+  subjectType: "customer" | "membership" | "invoice",
   subjectId: string
 ) {
   await tx.query(
@@ -221,6 +221,33 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
           role: row.role,
           joinedAt: row.joined_at === null ? null : new Date(row.joined_at).toISOString()
         };
+      });
+    },
+
+    async removeMember(organizationId, targetUserId, actorUserId, actorRole) {
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const actor = await tx.query<{ role: "owner" | "admin" | "accountant" | "viewer" }>(
+          "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 FOR UPDATE",
+          [organizationId, actorUserId]
+        );
+        if (actor.rows[0]?.role !== actorRole || (actorRole !== "owner" && actorRole !== "admin")) {
+          throw new Error("INSUFFICIENT_MEMBER_ROLE");
+        }
+        const target = await tx.query<{ role: "owner" | "admin" | "accountant" | "viewer" }>(
+          "SELECT role FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 FOR UPDATE",
+          [organizationId, targetUserId]
+        );
+        const previousRole = target.rows[0]?.role;
+        if (!previousRole || previousRole === "owner") return false;
+        if (actorRole === "admin" && previousRole === "admin") throw new Error("INSUFFICIENT_MEMBER_ROLE");
+        const removed = await tx.query<{ user_id: string }>(
+          "DELETE FROM organization_memberships WHERE organization_id = $1 AND user_id = $2 AND role <> 'owner' RETURNING user_id",
+          [organizationId, targetUserId]
+        );
+        if (!removed.rows[0]) return false;
+        await recordAuditEvent(tx, organizationId, actorUserId, "member.removed", "membership", targetUserId);
+        return true;
       });
     },
 
@@ -416,6 +443,35 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         if (!row) return null;
         await recordAuditEvent(tx, organizationId, actorUserId, "customer.updated", "customer", row.id);
         return customer(row);
+      });
+    },
+
+    async deleteCustomer(organizationId, actorUserId, customerId) {
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        await requireActorRole(tx, organizationId, actorUserId, ["owner", "admin"], "INSUFFICIENT_CUSTOMER_ROLE");
+        const current = await tx.query<{ id: string }>(
+          "SELECT id FROM business_customers WHERE organization_id = $1 AND id = $2 FOR UPDATE",
+          [organizationId, customerId]
+        );
+        if (!current.rows[0]) return false;
+        const linkedInvoices = await tx.query<{ id: string }>(
+          "SELECT id FROM business_invoices WHERE organization_id = $1 AND customer_id = $2 LIMIT 1",
+          [organizationId, customerId]
+        );
+        if (linkedInvoices.rows[0]) throw new Error("CUSTOMER_HAS_INVOICES");
+        const deleted = await tx.query<{ id: string }>(
+          "DELETE FROM business_customers WHERE organization_id = $1 AND id = $2 RETURNING id",
+          [organizationId, customerId]
+        ).catch((error: unknown) => {
+          if (typeof error === "object" && error !== null && "code" in error && error.code === "23503") {
+            throw new Error("CUSTOMER_HAS_INVOICES");
+          }
+          throw error;
+        });
+        if (!deleted.rows[0]) return false;
+        await recordAuditEvent(tx, organizationId, actorUserId, "customer.deleted", "customer", customerId);
+        return true;
       });
     },
 
