@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import postgres from "postgres";
+import { getDatabaseConnectionString } from "../../../../lib/database-url.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -7,7 +8,7 @@ export const revalidate = 0;
 
 /** Checks database connectivity without exposing credentials or application data. */
 export async function GET() {
-  const connectionString = process.env.DATABASE_URL;
+  const connectionString = getDatabaseConnectionString();
   const headers = { "Cache-Control": "no-store, max-age=0" };
 
   if (!connectionString) {
