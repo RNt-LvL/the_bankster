@@ -110,6 +110,7 @@ export default function Home() {
   const [memberRoleDrafts, setMemberRoleDrafts] = useState<Record<string, "admin" | "accountant" | "viewer">>({});
   const [memberSavingId, setMemberSavingId] = useState<string | null>(null);
   const [memberRemovingId, setMemberRemovingId] = useState<string | null>(null);
+  const [memberTransferId, setMemberTransferId] = useState<string | null>(null);
   const [customerDeletingId, setCustomerDeletingId] = useState<string | null>(null);
   const [memberMessage, setMemberMessage] = useState("");
   const [invitationRole, setInvitationRole] = useState<"admin" | "accountant" | "viewer">("viewer");
@@ -385,6 +386,36 @@ export default function Home() {
       if (workspaceEpochRef.current === requestEpoch && organizationId === requestOrganizationId) setMemberMessage(t("Could not update member role."));
     } finally {
       if (workspaceEpochRef.current === requestEpoch && organizationId === requestOrganizationId) setMemberSavingId(null);
+    }
+  }
+
+  async function transferTeamOwnership(userId: string) {
+    if (!organizationId || memberTransferId || !window.confirm(t("Transfer ownership to this member? Your role will become Administrator."))) return;
+    const requestEpoch = workspaceEpochRef.current;
+    const requestOrganizationId = organizationId;
+    setMemberTransferId(userId);
+    setMemberMessage("");
+    try {
+      const response = await fetch("/api/b2b/ownership/transfer?organizationId=" + encodeURIComponent(organizationId), {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetUserId: userId })
+      });
+      const payload = await response.json();
+      if (workspaceEpochRef.current !== requestEpoch || organizationId !== requestOrganizationId) return;
+      if (!response.ok || payload.data?.transferred !== true) throw new Error("OWNERSHIP_TRANSFER_FAILED");
+      setOrganizationMembers((current) => current.map((member) =>
+        member.userId === userId ? { ...member, role: "owner" } :
+        member.userId === `tg_${telegramUserId}` ? { ...member, role: "admin" } : member
+      ));
+      setOrganizations((current) => current.map((organization) =>
+        organization.organizationId === requestOrganizationId ? { ...organization, role: "admin" } : organization
+      ));
+      setMemberMessage(t("Ownership transferred. You are now an Administrator."));
+    } catch {
+      if (workspaceEpochRef.current === requestEpoch && organizationId === requestOrganizationId) setMemberMessage(t("Could not transfer ownership."));
+    } finally {
+      if (workspaceEpochRef.current === requestEpoch && organizationId === requestOrganizationId) setMemberTransferId(null);
     }
   }
 
@@ -1051,6 +1082,7 @@ export default function Home() {
               const editable = canManage && member.role !== "owner" && member.userId !== currentMember?.userId && !(currentMember?.role === "admin" && member.role === "admin");
               return <div className="demo-record" key={member.userId}>
                 <span><b>{member.displayName || member.email || t("Telegram account")}</b><small>{t("Member ID")}: {member.userId}</small>{member.joinedAt && <small>{t("Joined")}: {new Date(member.joinedAt).toLocaleDateString(locale)}</small>}</span>
+                {currentMember?.role === "owner" && member.role !== "owner" && <button type="button" className="export-button" disabled={memberTransferId !== null || memberRemovingId !== null || memberSavingId !== null} onClick={() => void transferTeamOwnership(member.userId)}>{t(memberTransferId === member.userId ? "Transferring…" : "Transfer ownership")}</button>}
                 {editable ? <span className="member-role-controls">
                   <select aria-label={t("Change role")} value={memberRoleDrafts[member.userId] ?? member.role} onChange={(event) => setMemberRoleDrafts((current) => ({ ...current, [member.userId]: event.target.value as "admin" | "accountant" | "viewer" }))}>
                     {currentMember?.role === "owner" && <option value="admin">{t("Administrator")}</option>}
