@@ -25,14 +25,54 @@ BEGIN
     RAISE EXCEPTION 'Existing bankster_rls_definer role does not match the required least-privilege attributes';
   END IF;
 END;
-$$;
+$;
+
+-- A dedicated application role is separate from both the table owner and
+-- the BYPASSRLS SECURITY DEFINER owner. It starts NOLOGIN; production login
+-- credentials must be provisioned separately and DATABASE_URL switched only
+-- after the role grants and deployment plan have been reviewed.
+DO $
+DECLARE
+  runtime_role RECORD;
+BEGIN
+  SELECT rolcanlogin, rolinherit, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb
+    INTO runtime_role
+    FROM pg_catalog.pg_roles
+    WHERE rolname = 'bankster_runtime';
+
+  IF NOT FOUND THEN
+    EXECUTE 'CREATE ROLE bankster_runtime NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE';
+  ELSIF runtime_role.rolinherit
+     OR runtime_role.rolsuper
+     OR runtime_role.rolbypassrls
+     OR runtime_role.rolcreaterole
+     OR runtime_role.rolcreatedb THEN
+    RAISE EXCEPTION 'Existing bankster_runtime role does not match the required least-privilege attributes';
+  END IF;
+END;
+$;
 
 GRANT USAGE ON SCHEMA public TO bankster_rls_definer;
+GRANT USAGE ON SCHEMA public TO bankster_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.app_users TO bankster_rls_definer;
 GRANT SELECT, INSERT, UPDATE ON public.organizations TO bankster_rls_definer;
 GRANT SELECT, INSERT ON public.organization_memberships TO bankster_rls_definer;
 GRANT SELECT, UPDATE ON public.organization_invitations TO bankster_rls_definer;
 GRANT INSERT ON public.organization_audit_events TO bankster_rls_definer;
+
+-- Runtime privileges are intentionally narrower than the function-owner
+-- privileges. Identity creation and invitation acceptance go through the
+-- fixed-purpose SECURITY DEFINER functions below.
+GRANT SELECT ON public.app_users TO bankster_runtime;
+GRANT SELECT, UPDATE ON public.organization_memberships TO bankster_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.organization_invitations TO bankster_runtime;
+GRANT SELECT, INSERT ON public.business_customers TO bankster_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.business_invoices TO bankster_runtime;
+GRANT SELECT, INSERT ON public.organization_audit_events TO bankster_runtime;
+-- Global auth tables are not tenant-scoped; grant only the CRUD operations
+-- required by session validation, revocation and expiry/replay cleanup.
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.telegram_auth_sessions TO bankster_runtime;
+GRANT SELECT, INSERT, DELETE ON public.telegram_initdata_replays TO bankster_runtime;
 
 -- The deferred owner invariant must see the complete organization even
 -- when the triggering runtime role is subject to RLS. Keep this trigger
@@ -321,5 +361,9 @@ REVOKE ALL ON FUNCTION public.enforce_organization_owner_membership() FROM PUBLI
 REVOKE ALL ON FUNCTION public.ensure_telegram_workspace(pg_catalog.int8) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.accept_organization_invitation(pg_catalog.int8, pg_catalog.text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.list_telegram_user_organizations(pg_catalog.int8) FROM PUBLIC;
+
+GRANT EXECUTE ON FUNCTION public.ensure_telegram_workspace(pg_catalog.int8) TO bankster_runtime;
+GRANT EXECUTE ON FUNCTION public.list_telegram_user_organizations(pg_catalog.int8) TO bankster_runtime;
+GRANT EXECUTE ON FUNCTION public.accept_organization_invitation(pg_catalog.int8, pg_catalog.text) TO bankster_runtime;
 
 COMMIT;
