@@ -1,15 +1,24 @@
 /**
- * Compare Origin against the externally visible host behind Render's proxy.
- * NextRequest.url may use an internal scheme, which is not the browser origin.
+ * Compare Origin against the request Host.
+ *
+ * Render terminates public TLS at its edge and forwards HTTP to the service.
+ * Do not use X-Forwarded-Host here: it is not needed for this check and may
+ * contain client-supplied values unless the proxy explicitly sanitizes it.
  */
 export function isSameOriginRequest(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return false;
 
-  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const host = forwardedHost || request.headers.get("host") || new URL(request.url).host;
+  // Host is the authority for the incoming request. On Render, HTTPS is
+  // terminated at the edge; X-Forwarded-Proto communicates the public scheme.
+  // Never let X-Forwarded-Host override Host for a security decision.
+  const host = request.headers.get("host") || new URL(request.url).host;
   const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  const protocol = forwardedProto || (request.headers.get("host") || forwardedHost ? "https" : new URL(request.url).protocol.replace(":", ""));
+  const protocol =
+    forwardedProto ||
+    (request.headers.get("host")
+      ? "https"
+      : new URL(request.url).protocol.replace(":", ""));
 
   if (!host || (protocol !== "https" && protocol !== "http")) return false;
   try {
