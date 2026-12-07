@@ -179,9 +179,14 @@ BEGIN
 
   INSERT INTO public.app_users (id, auth_subject)
   VALUES ('tg_' || p_telegram_user_id::pg_catalog.text, v_auth_subject)
-  ON CONFLICT (auth_subject)
-  DO UPDATE SET updated_at = pg_catalog.now()
+  ON CONFLICT DO UPDATE
+    SET updated_at = pg_catalog.now()
+    WHERE public.app_users.auth_subject = EXCLUDED.auth_subject
   RETURNING id INTO v_user_id;
+
+  IF v_user_id IS NULL THEN
+    RAISE EXCEPTION 'TELEGRAM_IDENTITY_CONFLICT' USING ERRCODE = '23505';
+  END IF;
 
   -- Existing memberships are resolved only inside this fixed-purpose,
   -- non-login, BYPASSRLS function. The caller never receives other users' rows.
@@ -324,10 +329,14 @@ BEGIN
   ELSE
     INSERT INTO public.app_users (id, auth_subject)
     VALUES ('tg_' || p_telegram_user_id::pg_catalog.text, v_auth_subject)
-    ON CONFLICT (auth_subject)
-    DO UPDATE SET updated_at = pg_catalog.now()
+    ON CONFLICT DO UPDATE
+      SET updated_at = pg_catalog.now()
+      WHERE public.app_users.auth_subject = EXCLUDED.auth_subject
     RETURNING id INTO v_inserted_user_id;
     v_user_id := v_inserted_user_id;
+    IF v_user_id IS NULL THEN
+      RAISE EXCEPTION 'TELEGRAM_IDENTITY_CONFLICT' USING ERRCODE = '23505';
+    END IF;
   END IF;
 
   INSERT INTO public.organization_memberships (
