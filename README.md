@@ -1,66 +1,127 @@
-# the bankster — Telegram Mini App starter
+# THE BANKSTER
 
-Dark-theme, non-custodial TON wallet interface prototype.
+Minimalist black-and-white B2C / B2B dashboard prototype for TON. It provides read-only account data from the user's connected wallet. It does not custody funds, construct or submit outgoing wallet transactions, or provide production financial services.
 
-## Included now
-- Next.js app shell and responsive dark UI
-- TON Connect wallet connection button (`@tonconnect/ui-react`)
-- Connected wallet address display and copy
-- Telegram Mini App `ready()` / `expand()` hooks
-- Clearly marked placeholders for balances, USDT, transfers and activity
+## Current functionality
 
-## Not implemented yet
-- Live TON / USDT balance indexing
-- Transaction history and verified transaction status
-- Send/receive flows
-- Backend, database, admin panel, analytics
-- Authentication validation for Telegram `initData`
-- Production monitoring, audit, legal/compliance review
+- Responsive B2C and B2B dashboard views.
+- TON Connect wallet connection; wallet keys remain in the user's wallet.
+- Read-only TON account balance and recent transaction activity through a server API route.
+- Connect a TON wallet in read-only mode to display and copy its public receive address, verified TON/USDT balances, and recent on-chain activity.
+- Read-only USDT jetton balance lookup using the configured official TON USDT master contract.
+- USD market-price lookup for TON and USDT when the external price provider is available.
+- Wallet data is cleared when the connected address changes or disconnects.
+- B2B customers and draft invoices load from a tenant-scoped PostgreSQL API; invoice managers can atomically void draft invoices, with an audit event recorded in the same transaction.
+- Organization audit log displays the latest 100 customer, invoice, and member-role events without exposing customer PII.
+- Team screen lists organization members and roles; owners/admins can change roles of existing non-owner members under server-side permission checks.
+- Owners/admins can create, list, and revoke active one-time Telegram team invitations for permitted roles; the Team screen shows role, creation/expiry dates, and invitation status. Invitees accept from their own authenticated Mini App session. Invitation codes are shared manually and shown once.
+- Members can switch between organizations they belong to; the organization list and every selected workspace are resolved and validated against server-side Telegram membership.
+- Dynamic TON Connect manifest served by the application.
 
-Do not present placeholders as live financial data. This starter does not hold keys or custody user funds.
+## Not connected / not production-ready
+
+- Fiat withdrawals, fiat deposits, and fiat on/off ramps.
+- Sending assets other than TON (including USDT jetton transfers).
+- Payment processing, settlement, payment-volume reporting, fiat rails, card payments, exchange functionality, or company treasury.
+- Member removal, customer deletion, ownership transfer, and audit-log filtering/export.
+- PostgreSQL row-level security (RLS) is not enabled in the live database. This feature branch prepares migrations 0006/0007 and CI coverage, but they must not be applied to production until the actual Render runtime/migration roles are verified, a dedicated least-privilege runtime login is provisioned, and the staged rollout is explicitly approved. Until then, live tenant isolation depends on application-level authorization, tenant-scoped queries, and database constraints.
+- Authenticated B2B routes require a server-only `DATABASE_URL` and migrations 0001–0005 on a persistent database. Migrations 0006/0007 are a separate RLS rollout and must not be run until the role/ownership preflight and runtime-login cutover plan are complete. The active preview configuration has not been re-verified in this change; confirm database connectivity and health endpoints before relying on it.
+- KYC/AML workflows, compliance review, production monitoring, and independent security audit.
+
+The TON wallet integration is read-only: it displays the public receive address, verified balances, and recent activity. This application does not construct, sign, or submit outgoing wallet transactions. B2B demo metrics are not live financial data. External API prices and indexed account data may be delayed, rate-limited, or unavailable. The account route uses public TonAPI by default and can use TON Center when `TONCENTER_API_KEY` is configured. Uncached TON account requests pass a bounded process-local admission limiter and return HTTP 429 with `Retry-After` when its burst budget is exhausted. Outbound account-provider requests are serialized and rate-limited per provider host in each application process to reduce upstream HTTP 429 responses. Both controls are process-local safeguards, not distributed or edge-level rate limits; cached account responses do not consume the inbound budget. TON price lookup tries Coinbase, then CoinGecko and Kraken; USDT price lookup tries CoinGecko, then Coinbase and Kraken. Only TON and the recognized TON USDT jetton are currently supported by the account endpoint.
+
+**Never enter or share a seed phrase or private key with this application or anyone assisting with it.**
+
+## B2B data foundation
+
+The PostgreSQL migrations define users linked to an external auth subject, organizations, organization memberships (owner/admin/accountant/viewer), tenant-scoped customers and draft invoices, and an organization audit log. Composite keys prevent an invoice from referencing a customer in another organization. Customer email uniqueness is scoped to each organization. A deferred constraint trigger ensures each organization has exactly one `owner` membership and that it matches `organizations.owner_user_id`, including during atomic ownership transfers. The deferred owner constraint locks the organization row before validating membership consistency, serializing concurrent owner changes. PostgreSQL integration checks in `db/tests/b2b_invariants.sql` cover owner creation, duplicate-owner rejection, owner-removal rejection, atomic transfer, and cross-organization invoice rejection; CI runs these against a disposable PostgreSQL 16 service.
+
+The application now exposes authenticated B2B routes backed by the PostgreSQL adapter. On first authenticated access, it transactionally creates an internal user, a default organization, and the matching owner membership. Customer and invoice reads/writes resolve the signed Telegram session, map it to the internal user, check membership and role for the requested organization, and execute parameterized tenant-scoped SQL. The database is never exposed to the browser. The adapter uses the `postgres` Node.js driver with a small server-side pool and disables prepared statements for compatibility with pooled PostgreSQL endpoints. The README records a previously configured Neon Free preview, but its current connectivity and Telegram flows must be re-verified before release. Keep `DATABASE_URL` server-only; never expose it to the browser. `lib/organization-authz.ts` provides a tested server-side authorization boundary: it maps a verified Telegram session to the internal app user via the `telegram:<id>` auth subject, then loads the role for the requested organization from a repository lookup keyed by both organization and user. The policy grants viewers read-only access, accountants invoice access, admins customer/invoice/member management, and only owners ownership transfer. `lib/b2b-data.ts` adds a tenant-scoped service contract for customer and invoice reads/writes. It re-checks membership and role for every operation, derives the internal actor ID from the verified session, rejects client-supplied tenant/user fields, validates customer fields and exact decimal invoice amounts, and keeps invoices in draft state. Tests cover role-specific access, tenant scoping, malformed inputs, and safe handling of missing customer / duplicate-email conflicts. The service contract is implemented by `lib/postgres-b2b-repository.ts`; `lib/b2b-db.ts` creates the server-only PostgreSQL connection from `DATABASE_URL`. API endpoints are `/api/b2b/workspace`, `/api/b2b/customers`, `/api/b2b/invoices`, `/api/b2b/audit`, `/api/b2b/members`, `/api/b2b/invitations`, and `/api/b2b/invitations/accept`. Audit reads and member reads require organization membership. Member role updates use same-origin PATCH requests, derive the actor from the verified Telegram session, prevent self/owner changes, limit admin permissions, and record a role-change audit event in the same PostgreSQL transaction. Customer/invoice operations are tenant-scoped and parameterized. The workspace endpoint creates a default organization for the verified Telegram identity in a single transaction. Organization invitations use random 256-bit one-time tokens; only SHA-256 digests are stored in PostgreSQL. Owners and admins can create invitations for roles they are allowed to grant (admins cannot invite another admin); invitations expire after seven days and are accepted only by an authenticated Telegram session. Existing members cannot consume an invitation, and membership creation, invitation consumption, and the acceptance audit event occur in one transaction. The raw invitation code is returned once to the inviter for manual sharing; no email/SMS/bot delivery integration is configured. The preview database setup was documented previously; current connectivity and end-to-end flows still require verification. This is still a prototype: use test data only until the remaining security and operational release gates are addressed. The database must not be exposed directly to the browser. Invoice records remain drafts; no payment or settlement state is implemented.
+
+## Zero-budget operating model
+
+The prototype is designed to run without paid APIs, a paid database, or paid add-ons. TON account data uses public read-only providers by default; optional API keys are not required to start. Market prices use public provider endpoints and may be rate-limited. B2B records are designed for a free persistent PostgreSQL database; the database is not provisioned automatically by this repository. The current preview uses a free hosting tier, which may sleep when idle and is subject to the host's free-tier limits; do not enable paid resources or services for this project without explicit approval.
 
 ## Run locally
-Requirements: Node.js 20+ and npm.
+
+Requirements: Node.js 22+ and npm (the test command uses Node's built-in TypeScript stripping).
 
 ```bash
-npm install
+npm ci
 cp .env.example .env.local
 npm run dev
 ```
 
 Open http://localhost:3000.
 
-## Connect Telegram
-1. Create a bot using Telegram's official BotFather.
-2. Deploy this web app to an HTTPS host.
-3. Set `public/tonconnect-manifest.json` `url` and `iconUrl` to the deployed domain.
-4. Set the same deployed URL in `app/providers.tsx` only if you want a fixed manifest URL; otherwise its current origin-based URL works.
-5. Configure the bot's Mini App URL / menu button in BotFather.
-6. Test from Telegram clients on iOS, Android and Desktop.
+## Environment configuration
 
-## Security requirements before real-money launch
-- Use TON Connect for wallet connection and transaction signing. Never request or store seed phrases/private keys.
-- Validate Telegram `initData` on the backend; never trust client-provided user IDs.
-- Read balances and transaction state from a reputable TON indexer/API; handle stale data and rate limits.
-- For USDT, verify the official TON jetton master address from authoritative Tether/TON sources before enabling display or transfers. Never trust a token ticker alone.
-- Build transaction previews, destination/amount validation, network checks, fee disclosure and explicit wallet confirmation.
-- Add rate limiting, secure headers, dependency scanning, logging without secrets, and an independent security review.
-- Get legal advice before offering exchange, custody, fiat on/off ramps, cards or financial services in any country.
+Optional API credentials can be supplied in `.env.local`:
 
-## Suggested next milestones
-1. Add TON mainnet balance and verified USDT jetton balance.
-2. Add receive QR/address and transaction history.
-3. Add send flow with wallet-side confirmation and testnet QA.
-4. Add authenticated backend + database only for non-secret app data.
-5. Review Telegram financial-service declarations and relevant legal requirements before public release.
+- `TONCENTER_API_KEY` — optional TON Center API access; when absent, the account endpoint uses public TonAPI.
+- `TONAPI_KEY` — optional TonAPI bearer token for managed API access / higher quotas.
+- `COINGECKO_DEMO_API_KEY` — optional CoinGecko Demo API access for market prices.
+
+The application has public/read-only TON data dependencies. Missing credentials or upstream outages may limit data availability; they do not enable payment functionality. `DATABASE_URL` is required for B2B persistence and must remain server-only (never use a `NEXT_PUBLIC_` prefix).
+
+## Enable persistent B2B storage (zero budget)
+
+The application supports a standard PostgreSQL connection. A current zero-cost option is the [Neon Free plan](https://console.neon.tech/app/projects). Create a project on the **Free** plan only; do not select a paid plan or enable paid usage. Free compute can sleep while idle, but PostgreSQL storage persists.
+
+1. Create a PostgreSQL project in Neon and copy its pooled connection string (the hostname usually contains `-pooler`). Keep it private.
+2. In the existing [Render service environment settings](https://dashboard.render.com/web/srv-dc829cflot8c73f8ccb0), set `DATABASE_URL` to that connection string. Also ensure `TELEGRAM_BOT_TOKEN` and a random `AUTH_SESSION_SECRET` (at least 32 UTF-8 bytes) are configured as server-only variables. Do not assume these values are currently configured; verify the existing environment before making changes.
+3. In the Neon SQL Editor, run these repository migrations **in order**:
+   - `db/migrations/0001_b2b_foundation.sql`
+   - `db/migrations/0002_enforce_organization_owner.sql`
+   - `db/migrations/0003_organization_invitations.sql`
+   - `db/migrations/0004_revocable_telegram_sessions.sql`
+   - `db/migrations/0005_telegram_initdata_replay_protection.sql`
+4. Save the Render environment changes and wait for the existing Free service to redeploy. Open the app inside the configured Telegram Mini App. After a valid Telegram sign-in, `GET /api/b2b/workspace` provisions the first organization and owner membership automatically.
+5. Verify that `/api/b2b/workspace` returns an organization ID, add a test customer, reload the Mini App, and confirm the record remains.
+
+Never paste the database connection string, bot token, or session secret into chat, GitHub source files, or a `NEXT_PUBLIC_` variable. If the Free database quota is exhausted, writes may stop until the next reset; do not upgrade or enable billing for this project.
+
+## TON Connect and Telegram
+
+The TON Connect manifest is served dynamically at `/tonconnect-manifest.json` and derives its application URL from the current origin.
+
+To use the app as a Telegram Mini App:
+
+1. Create a bot with Telegram's official BotFather.
+2. Deploy the application to an HTTPS host.
+3. Configure the Mini App URL / menu button in BotFather.
+4. Open and test the app in Telegram clients on iOS, Android, and Desktop.
+
+Telegram Mini App identity is validated server-side. `lib/telegram-auth.ts` verifies Telegram's HMAC and five-minute freshness window. `lib/telegram-session.ts` creates a short-lived HMAC-signed token containing a random session ID; PostgreSQL migrations `0004_revocable_telegram_sessions.sql` and `0005_telegram_initdata_replay_protection.sql` store revocable session records and one-time Telegram initData signature hashes. Login consumes the validated initData signature atomically before persisting a session and issuing the Secure, HttpOnly, SameSite=Lax cookie. Protected B2B routes, the session endpoint and workspace/invitation routes check the server-side session record; logout revokes that record before clearing the cookie. Replayed initData signatures are rejected, and authenticated requests fail closed if PostgreSQL is unavailable. The official Telegram Mini App SDK is loaded by the root layout; inside Telegram the dashboard submits `initData`, checks the session, and offers a sign-out control. Configure server-only `TELEGRAM_BOT_TOKEN`, `DATABASE_URL`, and a random `AUTH_SESSION_SECRET` of at least 32 UTF-8 bytes. Do not prefix either secret with `NEXT_PUBLIC_`, trust client-provided Telegram user IDs, or expose secrets to the browser.
+
+## Security requirements before launch
+
+- Keep signing and private keys in the user's wallet; never request or store seed phrases/private keys.
+- Validate all upstream API responses, handle rate limits, and communicate stale/unavailable data clearly.
+- Verify token master addresses against authoritative sources; never trust a token ticker alone.
+- If outgoing TON transfers are added in a future, separately reviewed feature, test wallet approval, address validation, fees, rejection, expiry, and post-confirmation history before enabling them.
+- Verify edge-level rate limiting, security headers, dependency scanning, and security monitoring in the deployment environment; the current TON API limiter is process-local defense-in-depth, not a distributed edge control.
+- Verify that the Render proxy overwrites/normalizes `X-Forwarded-Host` and `X-Forwarded-Proto` before relying on them in same-origin checks.
+- Complete independent security, legal, and compliance reviews before offering real-money services.
+- Obtain jurisdiction-specific legal advice before offering exchange, custody, fiat on/off ramps, cards, or other regulated financial services.
 
 ## Architecture
+
 ```text
-Telegram client
-  └─ Mini App (Next.js / React)
-       ├─ TON Connect UI ── user's TON wallet (keys stay in wallet)
-       ├─ Telegram WebApp SDK
-       └─ Read-only API layer (planned)
-             ├─ TON indexer / RPC provider
-             └─ PostgreSQL (planned: app settings, audit metadata; no secrets)
+Browser / Telegram Mini App
+  └─ Next.js application
+       ├─ B2C / B2B dashboard
+       ├─ TON Connect UI
+       │    └─ User-controlled TON wallet
+       ├─ Dynamic TON Connect manifest
+       └─ Read-only account API
+            ├─ TonAPI by default (balance, history, and USDT jetton lookup)
+            ├─ TON Center when configured (with cross-provider fallback)
+            └─ Coinbase / CoinGecko / Kraken (USD price fallbacks)
 ```
+
+## Current development status
+
+The B2B foundation and access-control work is split across reviewable branches: [PR #1](https://github.com/RNt-LvL/the_bankster/pull/1) proposes the main B2B dashboard foundation; [PR #4](https://github.com/RNt-LvL/the_bankster/pull/4) adds viewer/access-control tests; [PR #7](https://github.com/RNt-LvL/the_bankster/pull/7) adds invitation management, revocable Telegram sessions, initData replay protection, and bounded TON account admission control; and [PR #11](https://github.com/RNt-LvL/the_bankster/pull/11) prepares transaction-local tenant context, fixed-purpose bootstrap functions, and fail-closed PostgreSQL RLS policies with disposable CI coverage. These pull requests remain drafts and unmerged. PR #11 does not change the live database or Render service. Do not commit directly to `main` or merge/deploy without explicit approval.
+
+A successful build/CI run does not replace live wallet testing, security review, or production readiness checks.
