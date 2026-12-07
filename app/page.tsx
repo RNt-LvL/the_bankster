@@ -793,7 +793,7 @@ export default function Home() {
           <div className="heading-right"><span className="demo-pill"><i /> {mode === "business" ? (storageWarning ? t("NOT CONNECTED") : storageReady ? t("SERVER DATABASE") : t("Loading…")) : t("DEMO MODE")}</span>{mode === "personal" && <div className="connect"><button type="button" className="connect-wallet-button" onClick={() => { void tonConnectUI.openModal(); }}>{address ? t("Wallet connected") : t("Connect Wallet")}</button></div>}</div>
         </div>
 
-        <div className="tabs"><button className={active !== "Activity" ? "tab-active" : ""} onClick={() => setActive("Accounts")}>{t("Balances")}</button><button className={active === "Activity" ? "tab-active" : ""} onClick={() => setActive("Activity")}>{t("History")}</button></div>
+        {mode === "personal" && <div className="tabs"><button className={active !== "Activity" ? "tab-active" : ""} onClick={() => setActive("Accounts")}>{t("Balances")}</button><button className={active === "Activity" ? "tab-active" : ""} onClick={() => setActive("Activity")}>{t("History")}</button></div>}
         {mode === "business" && <p className="demo-disclaimer" role="status">{telegramDebug}{storageWarning ? ` · ${storageWarning}` : ""}</p>}
 
         <section className="total-card">
