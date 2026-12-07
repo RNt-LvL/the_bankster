@@ -57,6 +57,70 @@ test("PostgreSQL serializes concurrent first-login workspace creation", { skip: 
   }
 });
 
+test("PostgreSQL upserts one Telegram identity across concurrent invitations to different organizations", { skip: !enabled }, async () => {
+  const client = postgres(process.env.DATABASE_URL!, { max: 8, prepare: false }) as unknown as PgExecutor;
+  const repo = createPostgresB2BRepository(wrap(client));
+  const suffix = randomUUID().replace(/-/g, "");
+  const ownerA = `owner_a_${suffix}`;
+  const ownerB = `owner_b_${suffix}`;
+  const organizationA = `org_a_${suffix}`;
+  const organizationB = `org_b_${suffix}`;
+  const invitationA = randomUUID();
+  const invitationB = randomUUID();
+  const tokenHashA = createHash("sha256").update(randomUUID()).digest("hex");
+  const tokenHashB = createHash("sha256").update(randomUUID()).digest("hex");
+  const telegramUserId = randomInt(1_000_000_000, 2_000_000_000);
+  const userId = `tg_${telegramUserId}`;
+
+  try {
+    await client.begin(async (tx) => {
+      await tx`INSERT INTO public.app_users (id, auth_subject) VALUES
+        (${ownerA}, ${`test:a:${suffix}`}),
+        (${ownerB}, ${`test:b:${suffix}`})`;
+      await tx`INSERT INTO public.organizations (id, name, owner_user_id) VALUES
+        (${organizationA}, 'Concurrent invite A', ${ownerA}),
+        (${organizationB}, 'Concurrent invite B', ${ownerB})`;
+      await tx`INSERT INTO public.organization_memberships (organization_id, user_id, role, joined_at) VALUES
+        (${organizationA}, ${ownerA}, 'owner', now()),
+        (${organizationB}, ${ownerB}, 'owner', now())`;
+      await tx`
+        INSERT INTO public.organization_invitations
+          (id, organization_id, token_hash, role, created_by_user_id, expires_at)
+        VALUES
+          (${invitationA}, ${organizationA}, ${tokenHashA}, 'viewer', ${ownerA}, now() + interval '1 day'),
+          (${invitationB}, ${organizationB}, ${tokenHashB}, 'accountant', ${ownerB}, now() + interval '1 day')
+      `;
+    });
+
+    const [acceptedA, acceptedB] = await Promise.all([
+      repo.acceptOrganizationInvitation(telegramUserId, tokenHashA),
+      repo.acceptOrganizationInvitation(telegramUserId, tokenHashB)
+    ]);
+    assert.equal(acceptedA?.organizationId, organizationA);
+    assert.equal(acceptedA?.role, "viewer");
+    assert.equal(acceptedB?.organizationId, organizationB);
+    assert.equal(acceptedB?.role, "accountant");
+
+    const counts = await client`
+      SELECT
+        (SELECT count(*) FROM public.app_users WHERE id = ${userId} AND auth_subject = ${`telegram:${telegramUserId}`})::int AS users,
+        (SELECT count(*) FROM public.organization_memberships WHERE user_id = ${userId} AND organization_id IN (${organizationA}, ${organizationB}))::int AS memberships,
+        (SELECT count(*) FROM public.organization_invitations WHERE id IN (${invitationA}, ${invitationB}) AND accepted_at IS NOT NULL)::int AS consumed,
+        (SELECT count(*) FROM public.organization_audit_events WHERE organization_id IN (${organizationA}, ${organizationB}) AND event_type = 'member.invitation_accepted')::int AS audit_events
+    `;
+    assert.deepEqual(counts[0], { users: 1, memberships: 2, consumed: 2, audit_events: 2 });
+  } finally {
+    await client.begin(async (tx) => {
+      await tx`DELETE FROM public.organization_audit_events WHERE organization_id IN (${organizationA}, ${organizationB})`;
+      await tx`DELETE FROM public.organization_invitations WHERE organization_id IN (${organizationA}, ${organizationB})`;
+      await tx`DELETE FROM public.organization_memberships WHERE organization_id IN (${organizationA}, ${organizationB})`;
+      await tx`DELETE FROM public.organizations WHERE id IN (${organizationA}, ${organizationB})`;
+      await tx`DELETE FROM public.app_users WHERE id IN (${ownerA}, ${ownerB}, ${userId})`;
+    });
+    await client.end();
+  }
+});
+
 test("PostgreSQL consumes a single invitation once under concurrent acceptance", { skip: !enabled }, async () => {
   const client = postgres(process.env.DATABASE_URL!, { max: 12, prepare: false }) as unknown as PgExecutor;
   const repo = createPostgresB2BRepository(wrap(client));
