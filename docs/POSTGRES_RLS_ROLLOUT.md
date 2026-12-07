@@ -92,7 +92,7 @@ login role cannot be asserted from that variable. The inspected
 `neondb_owner`; that metadata does not identify whether a connection belongs
 to Render. The Render service is configured to deploy branch
 `feat/b2b-b2c-dashboard`. The RLS feature head is a descendant of deployed
-commit `0e23489245e71236b51d8d1582e0f4c945914f6a` (296 commits ahead,
+commit `0e23489245e71236b51d8d1582e0f4c945914f6a` (300 commits ahead,
 0 behind), so the Git histories are aligned. Render is still configured to
 deploy the older branch and will not pick up RLS work until an explicitly
 approved branch switch or integration is performed.
