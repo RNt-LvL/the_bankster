@@ -72,7 +72,7 @@ export function B2BWorkspace({ organizationId, role }: { organizationId: string;
       setMembers(m.data);
       setEvents(a.data);
       setInvitations(inv.data);
-      setInvoiceCustomer((current) => current || c.data[0]?.id || "");
+      setInvoiceCustomer(c.data[0]?.id ?? "");
     } catch (e) {
       setError(messageFor(e));
     } finally {
