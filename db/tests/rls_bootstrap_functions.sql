@@ -293,7 +293,7 @@ $$;
 -- role and the same transaction-local GUC set by the repository helper.
 SELECT pg_catalog.set_config('app.current_organization_id', 'rls-invite-org', true);
 
-DO $
+DO $$
 DECLARE
   n BIGINT;
 BEGIN
@@ -306,10 +306,10 @@ BEGIN
   SELECT count(*) INTO n FROM public.organization_memberships WHERE organization_id = 'rls-other-org';
   IF n <> 0 THEN RAISE EXCEPTION 'Runtime role read cross-tenant memberships'; END IF;
 END;
-$;
+$$;
 
 -- A caller cannot write a row for another tenant under the selected context.
-DO $
+DO $$
 BEGIN
   BEGIN
     INSERT INTO public.business_customers (
@@ -322,7 +322,7 @@ BEGIN
     NULL;
   END;
 END;
-$;
+$$;
 
 -- Normal owner workflows succeed with the least-privilege runtime grants.
 INSERT INTO public.business_customers (
@@ -363,7 +363,7 @@ UPDATE public.organization_invitations
 SET revoked_at = pg_catalog.now()
 WHERE organization_id = 'rls-invite-org' AND id = 'rls-runtime-invitation';
 
-DO $
+DO $$
 DECLARE
   n BIGINT;
 BEGIN
@@ -394,11 +394,11 @@ BEGIN
     WHERE organization_id = 'rls-invite-org' AND id = 'rls-runtime-invitation'
     FOR UPDATE;
 END;
-$;
+$$;
 
 -- Clearing the tenant context in the same transaction fails closed again.
 SELECT pg_catalog.set_config('app.current_organization_id', '', true);
-DO $
+DO $$
 DECLARE n BIGINT;
 BEGIN
   SELECT count(*) INTO n FROM public.organizations;
@@ -406,7 +406,7 @@ BEGIN
   SELECT count(*) INTO n FROM public.business_customers;
   IF n <> 0 THEN RAISE EXCEPTION 'Customer rows leaked after clearing tenant context'; END IF;
 END;
-$;
+$$;
 
 RESET ROLE;
 ROLLBACK;
