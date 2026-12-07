@@ -349,7 +349,7 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     },
 
     async listAuditEvents(organizationId, limit = 100) {
-      const safeLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
+      const safeLimit = Math.min(1000, Math.max(1, Math.trunc(limit)));
       return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
         const result = await tx.query<{
         id: string; actor_user_id: string | null; event_type: string;
