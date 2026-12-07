@@ -12,7 +12,7 @@ CREATE OR REPLACE FUNCTION public.transfer_organization_ownership(
   p_actor_user_id pg_catalog.text,
   p_target_user_id pg_catalog.text
 )
-RETURNS pg_catalog.boolean
+RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog
