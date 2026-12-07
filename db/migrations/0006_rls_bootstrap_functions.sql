@@ -177,15 +177,30 @@ BEGIN
 
   v_auth_subject := 'telegram:' || p_telegram_user_id::pg_catalog.text;
 
-  INSERT INTO public.app_users (id, auth_subject)
-  VALUES ('tg_' || p_telegram_user_id::pg_catalog.text, v_auth_subject)
-  ON CONFLICT DO UPDATE
-    SET updated_at = pg_catalog.now()
-    WHERE public.app_users.auth_subject = EXCLUDED.auth_subject
-  RETURNING id INTO v_user_id;
+  -- Serialize every bootstrap path for this Telegram identity. This closes
+  -- the no-row gap between SELECT and INSERT for concurrent first logins and
+  -- concurrent invitation acceptances.
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('bankster:telegram:' || p_telegram_user_id::pg_catalog.text, 0)
+  );
+
+  SELECT u.id
+    INTO v_user_id
+    FROM public.app_users AS u
+    WHERE u.auth_subject = v_auth_subject
+    FOR UPDATE;
 
   IF v_user_id IS NULL THEN
-    RAISE EXCEPTION 'TELEGRAM_IDENTITY_CONFLICT' USING ERRCODE = '23505';
+    INSERT INTO public.app_users (id, auth_subject)
+    VALUES ('tg_' || p_telegram_user_id::pg_catalog.text, v_auth_subject)
+    ON CONFLICT (id) DO UPDATE
+      SET updated_at = pg_catalog.now()
+      WHERE public.app_users.auth_subject = EXCLUDED.auth_subject
+    RETURNING id INTO v_user_id;
+
+    IF v_user_id IS NULL THEN
+      RAISE EXCEPTION 'TELEGRAM_IDENTITY_CONFLICT' USING ERRCODE = '23505';
+    END IF;
   END IF;
 
   -- Existing memberships are resolved only inside this fixed-purpose,
@@ -276,7 +291,6 @@ DECLARE
   v_invitation public.organization_invitations%ROWTYPE;
   v_auth_subject pg_catalog.text;
   v_user_id pg_catalog.text;
-  v_inserted_user_id pg_catalog.text;
   v_membership_user_id pg_catalog.text;
   v_updated_invitation_id pg_catalog.text;
 BEGIN
@@ -309,8 +323,12 @@ BEGIN
 
   v_auth_subject := 'telegram:' || p_telegram_user_id::pg_catalog.text;
 
-  -- Lock an existing identity before checking membership. Concurrent first
-  -- logins/acceptances serialize on the unique auth_subject upsert below.
+  -- Share the same identity lock as ensure_telegram_workspace so concurrent
+  -- first logins and accepts for different invitations cannot race on app_users.
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('bankster:telegram:' || p_telegram_user_id::pg_catalog.text, 0)
+  );
+
   SELECT u.id
     INTO v_user_id
     FROM public.app_users AS u
@@ -329,11 +347,10 @@ BEGIN
   ELSE
     INSERT INTO public.app_users (id, auth_subject)
     VALUES ('tg_' || p_telegram_user_id::pg_catalog.text, v_auth_subject)
-    ON CONFLICT DO UPDATE
+    ON CONFLICT (id) DO UPDATE
       SET updated_at = pg_catalog.now()
       WHERE public.app_users.auth_subject = EXCLUDED.auth_subject
-    RETURNING id INTO v_inserted_user_id;
-    v_user_id := v_inserted_user_id;
+    RETURNING id INTO v_user_id;
     IF v_user_id IS NULL THEN
       RAISE EXCEPTION 'TELEGRAM_IDENTITY_CONFLICT' USING ERRCODE = '23505';
     END IF;
