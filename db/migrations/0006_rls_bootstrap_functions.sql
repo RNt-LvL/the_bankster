@@ -402,13 +402,37 @@ BEGIN
 END;
 $function$;
 
--- Transfer ownership to the dedicated non-login role. CREATE is temporary:
--- PostgreSQL requires the new owner to have CREATE on the containing schema.
+-- Transfer ownership to the dedicated non-login role. PostgreSQL requires
+-- both CREATE on the target schema and SET ROLE to the new owner. A non-superuser
+-- CREATEROLE principal receives ADMIN OPTION on roles it creates, but that
+-- automatic membership deliberately has SET FALSE. Add a temporary, non-inheriting
+-- SET grant for this migration session, then revoke only that temporary grant.
 GRANT CREATE ON SCHEMA public TO bankster_rls_definer;
-ALTER FUNCTION public.enforce_organization_owner_membership() OWNER TO bankster_rls_definer;
-ALTER FUNCTION public.ensure_telegram_workspace(pg_catalog.int8) OWNER TO bankster_rls_definer;
-ALTER FUNCTION public.accept_organization_invitation(pg_catalog.int8, pg_catalog.text) OWNER TO bankster_rls_definer;
-ALTER FUNCTION public.list_telegram_user_organizations(pg_catalog.int8) OWNER TO bankster_rls_definer;
+DO $
+DECLARE
+  temporary_set_grant boolean := false;
+BEGIN
+  IF NOT pg_catalog.pg_has_role(current_user, 'bankster_rls_definer', 'SET') THEN
+    EXECUTE pg_catalog.format(
+      'GRANT bankster_rls_definer TO %I WITH SET TRUE, INHERIT FALSE',
+      current_user
+    );
+    temporary_set_grant := true;
+  END IF;
+
+  EXECUTE 'ALTER FUNCTION public.enforce_organization_owner_membership() OWNER TO bankster_rls_definer';
+  EXECUTE 'ALTER FUNCTION public.ensure_telegram_workspace(pg_catalog.int8) OWNER TO bankster_rls_definer';
+  EXECUTE 'ALTER FUNCTION public.accept_organization_invitation(pg_catalog.int8, pg_catalog.text) OWNER TO bankster_rls_definer';
+  EXECUTE 'ALTER FUNCTION public.list_telegram_user_organizations(pg_catalog.int8) OWNER TO bankster_rls_definer';
+
+  IF temporary_set_grant THEN
+    EXECUTE pg_catalog.format(
+      'REVOKE bankster_rls_definer FROM %I',
+      current_user
+    );
+  END IF;
+END;
+$;
 REVOKE CREATE ON SCHEMA public FROM bankster_rls_definer;
 
 REVOKE ALL ON FUNCTION public.enforce_organization_owner_membership() FROM PUBLIC;
