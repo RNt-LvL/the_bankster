@@ -744,7 +744,7 @@ export default function Home() {
 
   const nav = mode === "personal"
     ? ["Home", "Analytics", "Accounts", "Cards", "Activity", "Settings"]
-    : ["Overview", "Analytics", "Accounts", "Invoices", "Customers", "Team", "Audit log", "Settings"];
+    : ["Overview", "Analytics", "Invoices", "Customers", "Team", "Audit log", "Settings"];
 
   return (
     <main className="app-shell" dir={language === "ar" ? "rtl" : "ltr"}>
