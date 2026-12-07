@@ -63,7 +63,7 @@ GRANT INSERT ON public.organization_audit_events TO bankster_rls_definer;
 -- Runtime privileges are intentionally narrower than the function-owner
 -- privileges. Identity creation and invitation acceptance go through the
 -- fixed-purpose SECURITY DEFINER functions below.
-GRANT SELECT ON public.app_users TO bankster_runtime;
+GRANT SELECT ON public.app_users, public.organizations TO bankster_runtime;
 GRANT SELECT, UPDATE ON public.organization_memberships TO bankster_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.organization_invitations TO bankster_runtime;
 GRANT SELECT, INSERT ON public.business_customers TO bankster_runtime;
