@@ -3,19 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react";
 
-declare global {
-  interface Window {
-    Telegram?: {
-      WebApp?: {
-        ready: () => void;
-        expand: () => void;
-        initData?: string;
-      };
-    };
-  }
-}
 import { buildCsv } from "../lib/csv.ts";
 import BrandMark from "../components/BrandMark";
+
+type TelegramMiniApp = { ready: () => void; expand: () => void; initData?: string };
+function getTelegramWebApp(): TelegramMiniApp | undefined {
+  return (window as unknown as { Telegram?: { WebApp?: TelegramMiniApp } }).Telegram?.WebApp;
+}
 
 type Mode = "personal" | "business";
 type TonTransaction = {
@@ -591,21 +585,21 @@ export default function Home() {
 
   useEffect(() => {
     setTelegramDebug("Страница открылась. Проверяю Telegram WebApp SDK…");
-    window.Telegram?.WebApp?.ready();
-    window.Telegram?.WebApp?.expand();
-    setTelegramDebug(window.Telegram?.WebApp ? "Telegram SDK найден. Ожидаю данные безопасного входа…" : "Telegram SDK пока не найден. Проверяю повторно…");
+    getTelegramWebApp()?.ready();
+    getTelegramWebApp()?.expand();
+    setTelegramDebug(getTelegramWebApp() ? "Telegram SDK найден. Ожидаю данные безопасного входа…" : "Telegram SDK пока не найден. Проверяю повторно…");
 
     const controller = new AbortController();
     const loadSession = async () => {
       // Telegram's WebApp bridge can become available just after the page hydrates.
       // Wait briefly for the signed initData instead of permanently disabling B2B.
-      let initData = window.Telegram?.WebApp?.initData ?? "";
+      let initData = getTelegramWebApp()?.initData ?? "";
       for (let attempt = 0; !initData && attempt < 20 && !controller.signal.aborted; attempt += 1) {
         await new Promise<void>((resolve) => window.setTimeout(resolve, 150));
-        initData = window.Telegram?.WebApp?.initData ?? "";
+        initData = getTelegramWebApp()?.initData ?? "";
       }
       if (controller.signal.aborted) return;
-      setTelegramDebug(initData ? "Данные Telegram получены. Проверяю подпись на сервере…" : (window.Telegram?.WebApp ? "Telegram SDK есть, но initData не пришёл за 3 секунды." : "Telegram SDK не загрузился. Откройте приложение через меню бота."));
+      setTelegramDebug(initData ? "Данные Telegram получены. Проверяю подпись на сервере…" : (getTelegramWebApp() ? "Telegram SDK есть, но initData не пришёл за 3 секунды." : "Telegram SDK не загрузился. Откройте приложение через меню бота."));
       if (initData) {
         const loginResponse = await fetch("/api/auth/telegram", {
           method: "POST",
