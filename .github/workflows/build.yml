@@ -49,7 +49,7 @@ jobs:
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           SET ROLE bankster_migrator;
-          \\i db/migrations/0006_rls_bootstrap_functions.sql
+          \i db/migrations/0006_rls_bootstrap_functions.sql
           RESET ROLE;
           SQL
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/rls_migration_role_assertions.sql
