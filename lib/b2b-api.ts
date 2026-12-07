@@ -81,7 +81,8 @@ async function sessionFor(request: Request, secret: string, repository: RouteOpt
 }
 
 function csvCell(value: string): string {
-  const safe = /^[\\t\\r ]*[=+\\-@]/.test(value) ? "'" + value : value;
+  const first = value.trimStart()[0];
+  const safe = first && "=+-@".includes(first) ? "'" + value : value;
   return '"' + safe.replace(/"/g, '""') + '"';
 }
 
