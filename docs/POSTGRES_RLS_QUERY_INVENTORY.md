@@ -43,9 +43,16 @@ The three SQL functions are `SECURITY DEFINER`, owned by the dedicated
 `bankster_rls_definer` role. That role is `NOLOGIN NOINHERIT NOSUPERUSER
 NOBYPASSRLS` except that it intentionally has `BYPASSRLS`; it receives
 only the required table privileges. Function execution is revoked from
-`PUBLIC`. The CI harness grants EXECUTE to a disposable runtime role and
-rolls that grant back. The actual runtime role has not yet been identified,
-so no production runtime grant is included.
+`PUBLIC`.
+
+Migration 0006 also creates a separate `bankster_runtime` role with
+`NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`.
+It receives only the direct table privileges needed by the repository and
+explicit EXECUTE on the three bootstrap functions. It is not a member of the
+definer role and owns no application tables. CI now exercises this exact role
+rather than inventing a separately granted test role. The role deliberately
+remains NOLOGIN until a production credential is provisioned out-of-band;
+never put a database password in the repository or chat.
 
 Telegram authentication is validated in the server route before these
 functions are called. They are never exposed to the browser. The functions
@@ -102,7 +109,11 @@ Still required before production rollout:
   table owners, grants and existing policies.
 - Confirm the hosting provider permits the dedicated `BYPASSRLS` role and
   ownership transfer.
-- Grant EXECUTE only to the verified runtime role.
+- Provision a login credential for `bankster_runtime` outside source control,
+  switch Render's `DATABASE_URL` only during an approved deployment window,
+  and verify the live connection reports `current_user = bankster_runtime`.
+- Confirm the runtime role is not a member of `bankster_rls_definer` and
+  cannot assume any BYPASSRLS role.
 - Apply a separately reviewed migration that enables and forces RLS only
   after all prior gates pass. Existing permissive policies must cause the
   migration to stop rather than be combined with new permissive policies.
