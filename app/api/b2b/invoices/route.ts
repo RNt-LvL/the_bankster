@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getDatabaseConnectionString } from "../../../../lib/database-url";
 import { createB2BRouteHandlers } from "../../../../lib/b2b-api";
 import { getB2BRepository } from "../../../../lib/b2b-db";
 
@@ -8,7 +9,7 @@ export const revalidate = 0;
 
 function handlers() {
   const secret = process.env.AUTH_SESSION_SECRET;
-  if (!secret || !process.env.DATABASE_URL) return null;
+  if (!secret || !getDatabaseConnectionString()) return null;
   return createB2BRouteHandlers({ repository: getB2BRepository(), sessionSecret: secret });
 }
 function unavailable() {
