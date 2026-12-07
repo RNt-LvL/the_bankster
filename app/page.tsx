@@ -47,7 +47,6 @@ export default function Home() {
   const [languageLoaded, setLanguageLoaded] = useState(false);
   const [telegramUserId, setTelegramUserId] = useState<number | null>(null);
   const [telegramAuthWarning, setTelegramAuthWarning] = useState("");
-  const [telegramDebug, setTelegramDebug] = useState("Проверяю подключение Telegram…");
   const t = (value: string) => TRANSLATIONS[language][value] ?? value;
   const locale = ({ en: "en-US", zh: "zh-CN", hi: "hi-IN", es: "es-ES", ar: "ar", ru: "ru-RU", tt: "tt-RU" } as Record<Language, string>)[language];
   useEffect(() => {
@@ -584,10 +583,8 @@ export default function Home() {
   }
 
   useEffect(() => {
-    setTelegramDebug("Страница открылась. Проверяю Telegram WebApp SDK…");
     getTelegramWebApp()?.ready();
     getTelegramWebApp()?.expand();
-    setTelegramDebug(getTelegramWebApp() ? "Telegram SDK найден. Ожидаю данные безопасного входа…" : "Telegram SDK пока не найден. Проверяю повторно…");
 
     const controller = new AbortController();
     const loadSession = async () => {
@@ -599,7 +596,6 @@ export default function Home() {
         initData = getTelegramWebApp()?.initData ?? "";
       }
       if (controller.signal.aborted) return;
-      setTelegramDebug(initData ? "Данные Telegram получены. Проверяю подпись на сервере…" : (getTelegramWebApp() ? "Telegram SDK есть, но initData не пришёл за 3 секунды." : "Telegram SDK не загрузился. Откройте приложение через меню бота."));
       if (initData) {
         const loginResponse = await fetch("/api/auth/telegram", {
           method: "POST",
@@ -610,7 +606,6 @@ export default function Home() {
         });
         if (!loginResponse.ok) {
           const loginError = await loginResponse.json().catch(() => ({})) as { error?: string };
-          setTelegramDebug(`Сервер авторизации ответил: HTTP ${loginResponse.status}.`);
           setTelegramAuthWarning(
             loginResponse.status === 503
               ? "На Render не настроен вход Telegram: нужны TELEGRAM_BOT_TOKEN и AUTH_SESSION_SECRET."
@@ -645,10 +640,8 @@ export default function Home() {
         sessionData.telegramUserId > 0
       ) {
         setTelegramAuthWarning("");
-        setTelegramDebug("Вход Telegram подтверждён. Загружаю бизнес-пространство…");
         setTelegramUserId(sessionData.telegramUserId);
       } else {
-        setTelegramDebug("Сервер ответил, но активная Telegram-сессия не подтверждена.");
         setTelegramAuthWarning((current) => current || "Вход Telegram не подтверждён. Откройте Mini App через кнопку меню в чате бота.");
       }
     };
@@ -656,7 +649,6 @@ export default function Home() {
     loadSession().catch((error: unknown) => {
       if (!controller.signal.aborted) {
         console.warn("[telegram-auth] session initialization failed", error instanceof Error ? error.name : "unknown");
-        setTelegramDebug(`Ошибка запроса: ${error instanceof Error ? error.name : "неизвестно"}.`);
         setTelegramAuthWarning("Не удалось связаться с сервером авторизации. Проверьте интернет и заново откройте Mini App через меню бота.");
       }
     });
@@ -840,7 +832,6 @@ export default function Home() {
         </section>}
         {mode === "business" && active === "Customers" && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">♙</span><h2>{t("Customers")}</h2></div><div className="demo-heading-actions"><span className="count">{t("SERVER DATABASE")}</span><button type="button" className="export-button" onClick={exportCustomers} disabled={!demoCustomers.length}>{t("Export CSV ↓")}</button></div></div>
-          <p className="demo-disclaimer" role="status">{telegramDebug}</p>
           {canManageCustomers && <form className="demo-form" onSubmit={addDemoCustomer}>
             <label>{t("Customer name")}<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder={t("Company or person")} maxLength={80} required /></label>
             <label>{t("Email address")}<input type="email" value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} placeholder="name@example.com" maxLength={120} required /></label>
