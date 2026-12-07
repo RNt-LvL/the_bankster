@@ -102,12 +102,6 @@ async function fetchJson(provider: string, url: string, init: RequestInit, timeo
   const key = `${provider}:${url}`;
   return dedupeProviderRequest(key, async () => {
     try {
-      const signal = AbortSignal.timeout(timeoutMs);
-      const execute = () => fetch(url, {
-        ...init,
-        cache: "no-store",
-        signal
-      });
       const host = new URL(url).hostname;
       // Anonymous TonAPI allows one request per four seconds; TonCenter allows
       // one request per second. Keep keyed traffic conservative as well.
@@ -116,8 +110,19 @@ async function fetchJson(provider: string, url: string, init: RequestInit, timeo
         : host === "toncenter.com"
           ? (process.env.TONCENTER_API_KEY ? 120 : 1100)
           : 0;
+
+      // Queue waiting is not provider response time. Give queued work a bounded
+      // admission window, then start a fresh timeout only when its slot opens.
+      // Otherwise later requests in a serialized queue can time out before
+      // they are even sent to the upstream provider.
+      const queueSignal = AbortSignal.timeout(timeoutMs + (minimumIntervalMs > 0 ? 30_000 : 0));
+      const execute = () => fetch(url, {
+        ...init,
+        cache: "no-store",
+        signal: AbortSignal.timeout(timeoutMs)
+      });
       const response = minimumIntervalMs > 0
-        ? await withProviderRateLimit(host, minimumIntervalMs, execute, signal)
+        ? await withProviderRateLimit(host, minimumIntervalMs, execute, queueSignal)
         : await execute();
       if (!response.ok) {
         console.warn("[ton-account] provider returned an error", { provider, status: response.status });
