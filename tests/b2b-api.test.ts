@@ -208,3 +208,18 @@ test("B2B handlers fail closed with 503 when session revocation checks are not c
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "service_unavailable" });
 });
+
+test("invoice creation preserves TON currency and optional description", async () => {
+  const handlers = createB2BRouteHandlers({ repository: repository(), sessionSecret: secret });
+  const response = await handlers.invoices(new Request("https://bankster.test/api/b2b/invoices?organizationId=org_a", {
+    method: "POST",
+    headers: { cookie: await authCookie(), origin: "https://bankster.test", "content-type": "application/json" },
+    body: JSON.stringify({ customerId: "c1", amount: "1.250000001", currency: "TON", description: "  Consulting milestone 1  " })
+  }));
+  assert.equal(response.status, 201);
+  const payload = await response.json() as { data: { currency: string; amount: string; description: string; status: string } };
+  assert.equal(payload.data.currency, "TON");
+  assert.equal(payload.data.amount, "1.250000001");
+  assert.equal(payload.data.description, "Consulting milestone 1");
+  assert.equal(payload.data.status, "draft");
+});
