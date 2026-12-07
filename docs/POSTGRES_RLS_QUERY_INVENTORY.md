@@ -40,8 +40,8 @@ permissive tenant policy:
 Migration 0006 also makes the deferred owner-invariant trigger function a fixed-search-path `SECURITY DEFINER` function owned by the same restricted role; this lets it lock and inspect organization rows under FORCE RLS without granting UPDATE on organizations to the runtime role.
 
 The three SQL functions are `SECURITY DEFINER`, owned by the dedicated
-`bankster_rls_definer` role. That role is `NOLOGIN NOINHERIT NOSUPERUSER
-NOBYPASSRLS` except that it intentionally has `BYPASSRLS`; it receives
+`bankster_rls_definer` role. That role is `NOLOGIN NOINHERIT NOSUPERUSER BYPASSRLS
+NOCREATEDB NOCREATEROLE`; it receives
 only the required table privileges. Function execution is revoked from
 `PUBLIC`.
 
@@ -49,8 +49,7 @@ Migration 0006 also creates a separate `bankster_runtime` role with
 `NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`.
 It receives only the direct table privileges needed by the repository and
 explicit EXECUTE on the three bootstrap functions. It is not a member of the
-definer role and owns no application tables. CI now exercises this exact role
-rather than inventing a separately granted test role. The role deliberately
+definer role and owns no application tables. CI exercises this exact role rather than inventing a separately granted test role. The post-0007 test now executes tenant reads and writes as `bankster_runtime`, including customer/invoice creation, invoice voiding, membership role updates, audit writes, invitation create/revoke, row locks, cross-tenant read/write denial, and cleared-context fail-closed behavior. The role deliberately
 remains NOLOGIN until a production credential is provisioned out-of-band;
 never put a database password in the repository or chat.
 
@@ -98,6 +97,7 @@ Current disposable CI coverage includes a temporary two-tenant policy harness be
    rejection of already-member, expired, revoked, malformed and unknown
    invitations.
 9. Tenant GUC does not leak after transaction commit or rollback.
+10. The exact `bankster_runtime` role can perform the intended tenant CRUD paths with only its granted table/column privileges, including the `FOR UPDATE` locks used by repository mutations.
 
 Still required before production rollout:
 
