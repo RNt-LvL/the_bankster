@@ -261,13 +261,13 @@ test("audit CSV export is authenticated, tenant-scoped, bounded and formula-safe
     headers: { cookie: await authCookie() }
   }));
   assert.equal(response.status, 200);
-  assert.match(response.headers.get("content-type") ?? "", /text\\/csv/);
+  assert.ok((response.headers.get("content-type") ?? "").includes("text/csv"));
   assert.match(response.headers.get("content-disposition") ?? "", /attachment; filename="the-bankster-audit-/);
   assert.match(response.headers.get("cache-control") ?? "", /no-store/);
   const csv = await response.text();
   assert.ok(csv.startsWith("\uFEFF"));
   assert.match(csv, /Event ID/);
-  assert.match(csv, /'\\=HYPERLINK/);
+  assert.ok(csv.includes("'" + "=HYPERLINK"));
   assert.match(csv, /Telegram member/);
   assert.doesNotMatch(csv, /private-internal-user-id/);
 });
