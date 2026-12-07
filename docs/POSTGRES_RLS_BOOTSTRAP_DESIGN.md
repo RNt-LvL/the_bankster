@@ -32,10 +32,10 @@ organization context.
 
 **This is implemented in the feature branch and tested in the disposable CI
 database only. It is not applied to production.** The migration revokes
-function execution from `PUBLIC` and deliberately does not grant execution
-to an unknown application role. Until the actual runtime role is identified
-and explicitly granted EXECUTE, the new application calls must not be deployed
-against a database with migration 0006 applied.
+function execution from `PUBLIC` and grants EXECUTE only to the dedicated
+`bankster_runtime` role created by the same migration. That role starts
+NOLOGIN and must not be used by the app until a separate credential has been
+provisioned and the live Render connection is verified as that exact role.
 
 ## Privilege model
 
@@ -62,12 +62,13 @@ provider does not permit that, stop and choose another least-privilege
 architecture. Do not silently fall back to a function owned by the runtime
 role, a broad table grant, or a permissive policy.
 
-The eventual application runtime role must be separate from the function
-owner, non-owner for the protected tables, non-superuser, and
-non-`BYPASSRLS`. It must not be able to `SET ROLE bankster_rls_definer`,
-alter the functions, or grant itself function privileges. Its exact name and
-role memberships must be established by the read-only database preflight
-before granting EXECUTE.
+`bankster_runtime` is the intended application role. Migration 0006 creates
+it as NOLOGIN, NOINHERIT, NOSUPERUSER, NOBYPASSRLS, NOCREATEDB and
+NOCREATEROLE, grants only the repository's required table operations, and
+grants EXECUTE on the three fixed-purpose functions. It is not a table owner
+or a member of the function-owner role or any superuser/BYPASSRLS role.
+Production must provision its login credential out-of-band and verify the
+live connection before switching Render's DATABASE_URL.
 
 ## Application boundary
 
@@ -89,9 +90,10 @@ compromised runtime role.
 
 ## PostgreSQL integration coverage
 
-The disposable CI harness now runs migration 0006, enables representative
-fail-closed policies inside a transaction, and switches to a non-owner,
-non-superuser, non-`BYPASSRLS` runtime role. It verifies:
+The disposable CI harness now runs migrations 0006/0007 and switches to the
+exact `bankster_runtime` role created by migration 0006. It verifies the
+role's non-login/non-owner/non-superuser/non-`BYPASSRLS` attributes and
+least-privilege table grants. It verifies:
 
 1. Direct reads of identity and invitation rows without tenant context expose
    no rows; direct first-time `app_users` insertion is denied.
@@ -122,10 +124,10 @@ races. The disposable CI harness also asserts definer ownership, SECURITY
 DEFINER, fixed search_path, PUBLIC execute revocation, explicit runtime grants,
 and inability to assume the definer role.
 
-**Still outstanding:** inspect the actual hosted database role/ACL model,
-confirm provider support for the dedicated role, grant EXECUTE to the verified
-runtime role, and perform end-to-end testing against the deployed PostgreSQL
-provider. Disposable CI does not prove production readiness. Unit tests and disposable CI tests do not
+**Still outstanding:** provision a login credential for `bankster_runtime`
+outside source control, verify the live Render connection uses that role,
+reconcile the feature branch with Render's configured deployment branch, and
+perform end-to-end testing against the deployed PostgreSQL provider. Disposable CI does not prove production readiness. Unit tests and disposable CI tests do not
 prove production readiness.
 
 ## Rollout gate
@@ -142,9 +144,11 @@ read-only preflight against the actual database and identify:
 - whether the runtime role can be given EXECUTE on only the three functions
   without becoming a member of the function-owner role.
 
-Then explicitly grant EXECUTE to the verified runtime role, and only after
-that apply a separately reviewed migration that enables and forces RLS on
-the tenant tables. The migration must fail if unexpected permissive policies
+After applying migration 0006, provision the dedicated `bankster_runtime`
+login credential and verify the live application connection. Only after the
+app is running on that role and all tenant queries use transaction-local
+context should a separately reviewed migration enable and force RLS on the
+tenant tables. The migration must fail if unexpected permissive policies
 already exist. Authentication session/replay tables are global auth-system
 data and require a separate policy/grant design; do not attach organization
 GUC policies to them.
