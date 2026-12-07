@@ -81,6 +81,7 @@ BEGIN
     RAISE EXCEPTION 'Runtime role must not be a member of the function-owner role';
   END IF;
   IF NOT pg_catalog.has_table_privilege('bankster_runtime', 'public.app_users', 'SELECT')
+     OR NOT pg_catalog.has_table_privilege('bankster_runtime', 'public.organizations', 'SELECT')
      OR pg_catalog.has_table_privilege('bankster_runtime', 'public.app_users', 'INSERT')
      OR NOT pg_catalog.has_table_privilege('bankster_runtime', 'public.organization_memberships', 'UPDATE')
      OR NOT pg_catalog.has_table_privilege('bankster_runtime', 'public.organization_invitations', 'INSERT')
