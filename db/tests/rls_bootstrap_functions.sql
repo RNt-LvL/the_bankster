@@ -383,6 +383,16 @@ BEGIN
     WHERE organization_id = 'rls-invite-org' AND id = 'rls-runtime-invitation'
       AND revoked_at IS NOT NULL;
   IF n <> 1 THEN RAISE EXCEPTION 'Runtime invitation insert/revoke failed'; END IF;
+  -- Verify row-lock privileges used by repository authorization/mutation paths.
+  PERFORM 1 FROM public.organization_memberships
+    WHERE organization_id = 'rls-invite-org' AND user_id = 'rls-bootstrap-owner'
+    FOR UPDATE;
+  PERFORM 1 FROM public.business_invoices
+    WHERE organization_id = 'rls-invite-org' AND id = 'rls-runtime-invoice'
+    FOR UPDATE;
+  PERFORM 1 FROM public.organization_invitations
+    WHERE organization_id = 'rls-invite-org' AND id = 'rls-runtime-invitation'
+    FOR UPDATE;
 END;
 $;
 
