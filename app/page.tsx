@@ -770,7 +770,7 @@ export default function Home() {
     const amountNano = parseTonAmountToNano(sendAmount);
     if (!isTonAddress(recipient)) { setSendMessage(t("Enter a valid TON address.")); return; }
     if (amountNano === null) { setSendMessage(t("Enter an amount greater than zero with up to 9 decimal places.")); return; }
-    if (!tonAccount || !/^\\d+$/.test(tonAccount.balanceNano) || Date.now() - Date.parse(tonAccount.fetchedAt) > 120_000) {
+    if (!tonAccount || !/^[0-9]+$/.test(tonAccount.balanceNano) || Date.now() - Date.parse(tonAccount.fetchedAt) > 120_000) {
       setSendMessage(t("Unable to verify the current wallet balance. Refresh wallet data and try again."));
       setRefreshKey((key) => key + 1);
       return;
@@ -870,7 +870,7 @@ export default function Home() {
           <div className="quick-actions">
             <button type="button" disabled title={t("Fiat withdrawals are not integrated")}>↗ <span>{t("Withdraw")}</span></button>
             <button type="button" disabled={!address} onClick={() => { setSendOpen((value) => !value); setReceiveOpen(false); setSendMessage(""); }} title={t("Send TON from your connected wallet")}>↗ <span>{t("Send TON")}</span></button>
-            <button type="button" disabled={!address} onClick={() => setReceiveOpen((value) => !value)} title={t("Show your TON receive address")}>＋ <span>{t("Receive")}</span></button>
+            <button type="button" disabled={!address} onClick={() => { setReceiveOpen((value) => !value); setSendOpen(false); }} title={t("Show your TON receive address")}>＋ <span>{t("Receive")}</span></button>
           </div>
         </section>}
         {sendOpen && mode === "personal" && <section className="data-card wallet-action-panel">
