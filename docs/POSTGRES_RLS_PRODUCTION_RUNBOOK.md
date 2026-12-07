@@ -47,8 +47,10 @@ write/deploy gate is explicitly approved.
 4. **Provision the application login**
    - Provision a login for `bankster_runtime` using a fresh credential that is
      never committed, logged, or pasted into chat.
-   - Configure Render's server-only `DATABASE_URL` to connect as
-     `bankster_runtime`. Do not use `neondb_owner` for application traffic.
+   - Configure Render's server-only `BANKSTER_DATABASE_URL` to connect as
+     `bankster_runtime`. The app prefers this variable while retaining the
+     existing `DATABASE_URL` unchanged as a rollback fallback. Do not use
+     `neondb_owner` for application traffic.
    - Verify a live connection reports `current_user = bankster_runtime` and
      that the role has no superuser, CREATEROLE, CREATEDB, REPLICATION or
      BYPASSRLS attribute and no membership in privileged roles.
