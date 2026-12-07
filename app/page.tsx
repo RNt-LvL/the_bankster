@@ -47,7 +47,6 @@ export default function Home() {
   const [languageLoaded, setLanguageLoaded] = useState(false);
   const [telegramUserId, setTelegramUserId] = useState<number | null>(null);
   const [telegramAuthWarning, setTelegramAuthWarning] = useState("");
-  const [telegramDebug, setTelegramDebug] = useState("Проверяю подключение Telegram…");
   const t = (value: string) => TRANSLATIONS[language][value] ?? value;
   const locale = ({ en: "en-US", zh: "zh-CN", hi: "hi-IN", es: "es-ES", ar: "ar", ru: "ru-RU", tt: "tt-RU" } as Record<Language, string>)[language];
   useEffect(() => {
@@ -584,10 +583,8 @@ export default function Home() {
   }
 
   useEffect(() => {
-    setTelegramDebug("Страница открылась. Проверяю Telegram WebApp SDK…");
     getTelegramWebApp()?.ready();
     getTelegramWebApp()?.expand();
-    setTelegramDebug(getTelegramWebApp() ? "Telegram SDK найден. Ожидаю данные безопасного входа…" : "Telegram SDK пока не найден. Проверяю повторно…");
 
     const controller = new AbortController();
     const loadSession = async () => {
@@ -599,7 +596,6 @@ export default function Home() {
         initData = getTelegramWebApp()?.initData ?? "";
       }
       if (controller.signal.aborted) return;
-      setTelegramDebug(initData ? "Данные Telegram получены. Проверяю подпись на сервере…" : (getTelegramWebApp() ? "Telegram SDK есть, но initData не пришёл за 3 секунды." : "Telegram SDK не загрузился. Откройте приложение через меню бота."));
       if (initData) {
         const loginResponse = await fetch("/api/auth/telegram", {
           method: "POST",
@@ -610,7 +606,6 @@ export default function Home() {
         });
         if (!loginResponse.ok) {
           const loginError = await loginResponse.json().catch(() => ({})) as { error?: string };
-          setTelegramDebug(`Сервер авторизации ответил: HTTP ${loginResponse.status}.`);
           setTelegramAuthWarning(
             loginResponse.status === 503
               ? "На Render не настроен вход Telegram: нужны TELEGRAM_BOT_TOKEN и AUTH_SESSION_SECRET."
@@ -645,10 +640,8 @@ export default function Home() {
         sessionData.telegramUserId > 0
       ) {
         setTelegramAuthWarning("");
-        setTelegramDebug("Вход Telegram подтверждён. Загружаю бизнес-пространство…");
         setTelegramUserId(sessionData.telegramUserId);
       } else {
-        setTelegramDebug("Сервер ответил, но активная Telegram-сессия не подтверждена.");
         setTelegramAuthWarning((current) => current || "Вход Telegram не подтверждён. Откройте Mini App через кнопку меню в чате бота.");
       }
     };
@@ -656,7 +649,6 @@ export default function Home() {
     loadSession().catch((error: unknown) => {
       if (!controller.signal.aborted) {
         console.warn("[telegram-auth] session initialization failed", error instanceof Error ? error.name : "unknown");
-        setTelegramDebug(`Ошибка запроса: ${error instanceof Error ? error.name : "неизвестно"}.`);
         setTelegramAuthWarning("Не удалось связаться с сервером авторизации. Проверьте интернет и заново откройте Mini App через меню бота.");
       }
     });
@@ -743,7 +735,7 @@ export default function Home() {
 
   const nav = mode === "personal"
     ? ["Home", "Analytics", "Accounts", "Cards", "Activity", "Settings"]
-    : ["Overview", "Analytics", "Accounts", "Invoices", "Customers", "Team", "Audit log", "Settings"];
+    : ["Overview", "Analytics", "Invoices", "Customers", "Team", "Audit log", "Settings"];
 
   return (
     <main className="app-shell" dir={language === "ar" ? "rtl" : "ltr"}>
@@ -789,20 +781,19 @@ export default function Home() {
         </div>
         <div className="page-heading">
           <div><p className="overline">{t(mode === "personal" ? "PERSONAL FINANCE" : "BUSINESS FINANCE")}</p><h1>{t(active)} <span>/</span> <small>{t(mode === "personal" ? "Primary Account" : "Company Account")}</small></h1></div>
-          <div className="heading-right"><span className="demo-pill"><i /> {mode === "business" ? (storageWarning ? t("NOT CONNECTED") : storageReady ? t("SERVER DATABASE") : t("Loading…")) : t("DEMO MODE")}</span><div className="connect"><button type="button" className="connect-wallet-button" onClick={() => { void tonConnectUI.openModal(); }}>{address ? t("Wallet connected") : t("Connect Wallet")}</button></div></div>
+          <div className="heading-right"><span className="demo-pill"><i /> {mode === "business" ? (storageWarning ? t("NOT CONNECTED") : storageReady ? t("SERVER DATABASE") : t("Loading…")) : t("DEMO MODE")}</span>{mode === "personal" && <div className="connect"><button type="button" className="connect-wallet-button" onClick={() => { void tonConnectUI.openModal(); }}>{address ? t("Wallet connected") : t("Connect Wallet")}</button></div>}</div>
         </div>
 
-        <div className="tabs"><button className={active !== "Activity" ? "tab-active" : ""} onClick={() => setActive("Accounts")}>{t("Balances")}</button><button className={active === "Activity" ? "tab-active" : ""} onClick={() => setActive("Activity")}>{t("History")}</button></div>
-        {mode === "business" && <p className="demo-disclaimer" role="status">{telegramDebug}{storageWarning ? ` · ${storageWarning}` : ""}</p>}
+        {mode === "personal" && <div className="tabs"><button className={active !== "Activity" ? "tab-active" : ""} onClick={() => setActive("Accounts")}>{t("Balances")}</button><button className={active === "Activity" ? "tab-active" : ""} onClick={() => setActive("Activity")}>{t("History")}</button></div>}
+        
 
-        <section className="total-card">
-          <div><p className="overline">{t(mode === "personal" ? "TOTAL WALLET ASSETS" : "CONNECTED WALLET BALANCE · DEMO")}</p><div className="total-value">{tonBalance ?? "—"} <small>TON</small></div>{totalValueUsd !== null && <p className="usd-estimate">≈ {formatUsd(totalValueUsd)} {t("estimated portfolio value")}</p>}<p className="muted">{mode === "business" ? t("Demo only — this is the connected wallet, not a company treasury.") : tonLoading ? t("Loading verified on-chain balance…") : tonError || (address ? t("Read-only data from TON mainnet.") : t("Connect a wallet to load your on-chain balance."))}</p></div>
+        {mode === "personal" && <section className="total-card">
+          <div><p className="overline">{t("TOTAL WALLET ASSETS")}</p><div className="total-value">{tonBalance ?? "—"} <small>TON</small></div>{totalValueUsd !== null && <p className="usd-estimate">≈ {formatUsd(totalValueUsd)} {t("estimated portfolio value")}</p>}<p className="muted">{tonLoading ? t("Loading verified on-chain balance…") : tonError || (address ? t("Read-only data from TON mainnet.") : t("Connect a wallet to load your on-chain balance."))}</p></div>
           <div className="quick-actions">
             <button type="button" disabled title={t("Fiat withdrawals are not integrated")}>↗ <span>{t("Withdraw")}</span></button>
-            <button type="button" disabled={!address || mode === "business"} onClick={() => setReceiveOpen((value) => !value)} title={t("Show your TON receive address")}>＋ <span>{t("Receive")}</span></button>
-            {mode === "business" && canManageInvoices && <button className="primary-action" type="button" disabled={!storageReady} onClick={() => setActive("Invoices")} title={t("Create invoice")}>＋ <span>{t("Create invoice")}</span></button>}
+            <button type="button" disabled={!address} onClick={() => setReceiveOpen((value) => !value)} title={t("Show your TON receive address")}>＋ <span>{t("Receive")}</span></button>
           </div>
-        </section>
+        </section>}
         {receiveOpen && address && mode === "personal" && <section className="data-card wallet-action-panel">
           <div className="card-heading"><div><span className="card-icon">＋</span><h2>{t("Receive TON")}</h2></div><button type="button" className="export-button" onClick={() => setReceiveOpen(false)}>{t("Close")}</button></div>
           <p>{t("Share this public TON address to receive TON on TON mainnet. Only send assets supported by this wallet.")}</p>
@@ -811,15 +802,15 @@ export default function Home() {
           <p className="demo-disclaimer">{t("Always verify the network and address in the sending wallet. This app never needs your recovery phrase.")}</p>
         </section>}
         {mode === "business" && active === "Overview" && <section className="business-overview">
-          <div className="business-overview-heading"><div><p className="overline">{t("BUSINESS WORKSPACE")}</p><h2>{t("Company operations")}</h2>{organizations.length > 1 && <label className="organization-switcher">{t("Organization")}<select value={selectedOrganizationId ?? organizationId ?? ""} disabled={!storageReady} onChange={(event) => setSelectedOrganizationId(event.target.value)}>{organizations.map((organization) => <option key={organization.organizationId} value={organization.organizationId}>{organization.name} · {t(organization.role === "owner" ? "Owner" : organization.role === "admin" ? "Administrator" : organization.role === "accountant" ? "Accountant" : "Viewer")}</option>)}</select></label>}</div><div className="demo-heading-actions"><span className="setup-status">{t("SERVER DATABASE")}</span><button type="button" className="export-button" onClick={exportWorkspaceBackup}>{t("Backup ↓")}</button></div></div>
+          <div className="business-overview-heading"><div><p className="overline">{t("BUSINESS WORKSPACE")}</p><h2>{t("Company operations")}</h2>{organizations.length > 1 && <label className="organization-switcher">{t("Organization")}<select value={selectedOrganizationId ?? organizationId ?? ""} disabled={!storageReady} onChange={(event) => setSelectedOrganizationId(event.target.value)}>{organizations.map((organization) => <option key={organization.organizationId} value={organization.organizationId}>{organization.name} · {t(organization.role === "owner" ? "Owner" : organization.role === "admin" ? "Administrator" : organization.role === "accountant" ? "Accountant" : "Viewer")}</option>)}</select></label>}</div><div className="demo-heading-actions"><span className="setup-status">{storageWarning ? t("NOT CONNECTED") : storageReady ? t("SERVER DATABASE") : t("Loading…")}</span><button type="button" className="export-button" onClick={exportWorkspaceBackup} disabled={!storageReady}>{t("Backup ↓")}</button></div></div>
           <div className="business-metrics">
-            <div><small>{t("DRAFT INVOICES")}</small><b>{demoInvoices.length}</b><span>{t("Saved in organization database")}</span></div>
+            <div><small>{t("DRAFT INVOICES")}</small><b>{demoInvoices.filter((invoice) => invoice.status === "Draft").length}</b><span>{t("Saved in organization database")}</span></div>
             <div><small>{t("CUSTOMERS")}</small><b>{demoCustomers.length}</b><span>{t("Server records")}</span></div>
             <div><small>{t("PAYMENT VOLUME")}</small><b>—</b><span>{t("No payment processor connected")}</span></div>
           </div>
-          <p className="business-note">{t("Business data is stored in your organization’s server database. Customer records and draft invoices are loaded from PostgreSQL; payments are not collected.")}</p>{(storageWarning || backupMessage) && <p className="demo-disclaimer" role="status">{storageWarning || backupMessage}</p>}
+          <p className="business-note">{t("Business data is stored in your organization’s server database. Customer records and draft invoices are loaded from PostgreSQL; payments are not collected.")}</p><div className="business-shortcuts" aria-label={t("Business sections")}><button type="button" onClick={() => setActive("Customers")}><span>♙</span><b>{t("Customers")}</b><small>{t("Manage customers")}</small></button><button type="button" onClick={() => setActive("Invoices")}><span>▧</span><b>{t("Invoices")}</b><small>{t("Create and review drafts")}</small></button><button type="button" onClick={() => setActive("Team")}><span>♧</span><b>{t("Team")}</b><small>{t("Members and invitations")}</small></button><button type="button" onClick={() => setActive("Audit log")}><span>≡</span><b>{t("Audit log")}</b><small>{t("Review organization activity")}</small></button></div>{(storageWarning || backupMessage) && <p className="demo-disclaimer" role={storageWarning ? "alert" : "status"}>{storageWarning || backupMessage}</p>}
         </section>}
-        {(active === "Accounts" || active === "Home" || active === "Overview") && <div className="content-grid">
+        {mode === "personal" && (active === "Accounts" || active === "Home") && <div className="content-grid">
           <section className="data-card asset-card">
             <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? t("My assets") : t("Connected wallet")}</h2></div><div className="asset-card-actions"><span className="count">{tonAccount ? (usdtAmount !== null ? `2 ${t("ASSETS")}` : `1 ${t("ASSET")}`) : `0 ${t("ASSETS")}`}</span>{address && <button className="refresh-button" onClick={() => setRefreshKey((key) => key + 1)} disabled={tonLoading}>{tonLoading ? t("Refreshing…") : t("Refresh ↻")}</button>}</div></div>
             <div className="asset-filters"><span className="filter-active">{t("All")}</span><span>{t("Stablecoins")}</span><span>{t("Crypto")}</span><span className="filter-note">{t("Verified data only")}</span></div>
@@ -840,7 +831,6 @@ export default function Home() {
         </section>}
         {mode === "business" && active === "Customers" && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">♙</span><h2>{t("Customers")}</h2></div><div className="demo-heading-actions"><span className="count">{t("SERVER DATABASE")}</span><button type="button" className="export-button" onClick={exportCustomers} disabled={!demoCustomers.length}>{t("Export CSV ↓")}</button></div></div>
-          <p className="demo-disclaimer" role="status">{telegramDebug}</p>
           {canManageCustomers && <form className="demo-form" onSubmit={addDemoCustomer}>
             <label>{t("Customer name")}<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder={t("Company or person")} maxLength={80} required /></label>
             <label>{t("Email address")}<input type="email" value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} placeholder="name@example.com" maxLength={120} required /></label>

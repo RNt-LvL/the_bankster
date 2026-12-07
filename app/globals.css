@@ -313,3 +313,15 @@ body{
 .wallet-action-panel .demo-disclaimer{margin:0}
 @media(max-width:640px){.wallet-action-panel .demo-form{grid-template-columns:1fr}.wallet-action-panel .demo-form button{width:100%}}
 
+
+
+/* B2B home: keep company operations separate from the personal wallet. */
+.business-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:18px}
+.business-shortcuts button{display:flex;flex-direction:column;align-items:flex-start;gap:7px;min-width:0;padding:14px;border:1px solid #e8eaee;border-radius:10px;background:#fafbfc;color:#252930;text-align:left;cursor:pointer}
+.business-shortcuts button:hover{border-color:#cfd5dc;background:#fff;box-shadow:0 4px 14px #10182808}
+.business-shortcuts button:focus-visible{outline:2px solid #6861a8;outline-offset:2px}
+.business-shortcuts button>span{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#eef0f3;color:#303640;font-size:16px}
+.business-shortcuts button>b{font-size:11px}
+.business-shortcuts button>small{font-size:9px;color:#89909a;line-height:1.4}
+@media(max-width:760px){.business-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.business-shortcuts{gap:7px}.business-shortcuts button{padding:11px}}
