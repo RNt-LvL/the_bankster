@@ -1,6 +1,7 @@
 -- Narrow SECURITY DEFINER entry points for Telegram identity/workspace bootstrap.
 -- This migration is intentionally fail-closed: the migration principal must be
--- able to create a dedicated NOLOGIN BYPASSRLS role and transfer function ownership.
+-- able to create a NOLOGIN BYPASSRLS function owner, a NOLOGIN NOBYPASSRLS
+-- runtime role, and transfer function ownership.
 -- Do not apply to a hosted database until the read-only role preflight is reviewed.
 
 BEGIN;
