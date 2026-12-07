@@ -753,11 +753,11 @@ export default function Home() {
         </a>
         <div className="workspace">
           <div className="avatar">{mode === "personal" ? "ME" : "CO"}</div>
-          <div><b>{t(mode === "personal" ? "Personal account" : "Demo business")}</b><small>{t(mode === "personal" ? "Private workspace" : "Business workspace")}</small></div>
+          <div><b>{mode === "personal" ? t("Personal account") : organizations.find((organization) => organization.organizationId === organizationId)?.name || t("Business workspace")}</b><small>{t(mode === "personal" ? "Private workspace" : "Business workspace")}</small></div>
         </div>
         <div className="mode-switch" aria-label={t("Account type")}>
           <button className={mode === "personal" ? "selected" : ""} onClick={() => { setMode("personal"); setActive("Accounts"); }}>B2C</button>
-          <button className={mode === "business" ? "selected" : ""} onClick={() => { setMode("business"); setActive("Accounts"); }}>B2B</button>
+          <button className={mode === "business" ? "selected" : ""} onClick={() => { setMode("business"); setActive("Overview"); }}>B2B</button>
         </div>
         <p className="nav-label">{t("WORKSPACE")}</p>
         <nav className="nav-list">
@@ -780,16 +780,16 @@ export default function Home() {
           <a className="logo dark-logo" href="#"><span className="logo-symbol" aria-hidden="true"><BrandMark /></span><span className="logo-type"><small>THE</small><b>BANKSTER</b></span></a>
           <div className="mobile-header-tools">
             <label className="language-picker mobile-language-picker" aria-label={t("Language")}>{language === "tt" ? <span className="tatarstan-flag-wrap" role="img" aria-label="Флаг Татарстана с государственным гербом"><svg className="tatarstan-flag" viewBox="0 0 60 30" aria-hidden="true"><rect width="60" height="14" fill="#009A49" /><rect y="14" width="60" height="2" fill="#fff" /><rect y="16" width="60" height="14" fill="#E4181C" /></svg><img className="tatarstan-emblem" src="https://upload.wikimedia.org/wikipedia/commons/9/90/Coat_of_arms_of_Tatarstan.svg" alt="" /></span> : <span aria-hidden="true">🌐</span>}<select value={language} onChange={(event) => setLanguage(event.target.value as Language)} aria-label={t("Language")}>{(Object.keys(LANGUAGE_LABELS) as Language[]).map((code) => <option key={code} value={code}>{LANGUAGE_LABELS[code]}</option>)}</select></label>
-            <span className="preview-tag">{t("DEMO MODE")}</span>
+            <span className="preview-tag">{mode === "business" ? (storageWarning ? t("NOT CONNECTED") : storageReady ? t("SERVER DATABASE") : t("Loading…")) : t("DEMO MODE")}</span>
           </div>
         </header>
         <div className="mobile-workspace-controls">
-          <label aria-label={t("Account type")}><span>{t("Account type")}</span><select value={mode} onChange={(event) => { const nextMode = event.target.value as "personal" | "business"; setMode(nextMode); setActive("Accounts"); }}><option value="personal">B2C · {t("Personal account")}</option><option value="business">B2B · {t("Demo business")}</option></select></label>
+          <label aria-label={t("Account type")}><span>{t("Account type")}</span><select value={mode} onChange={(event) => { const nextMode = event.target.value as "personal" | "business"; setMode(nextMode); setActive(nextMode === "business" ? "Overview" : "Accounts"); }}><option value="personal">B2C · {t("Personal account")}</option><option value="business">B2B · {t("Business workspace")}</option></select></label>
           <label aria-label={t("WORKSPACE")}><span>{t("WORKSPACE")}</span><select value={active} onChange={(event) => setActive(event.target.value)}>{nav.map((item) => <option key={item} value={item}>{t(item)}</option>)}</select></label>
         </div>
         <div className="page-heading">
           <div><p className="overline">{t(mode === "personal" ? "PERSONAL FINANCE" : "BUSINESS FINANCE")}</p><h1>{t(active)} <span>/</span> <small>{t(mode === "personal" ? "Primary Account" : "Company Account")}</small></h1></div>
-          <div className="heading-right"><span className="demo-pill"><i /> {t("DEMO MODE")}</span><div className="connect"><button type="button" className="connect-wallet-button" onClick={() => { void tonConnectUI.openModal(); }}>{address ? t("Wallet connected") : t("Connect Wallet")}</button></div></div>
+          <div className="heading-right"><span className="demo-pill"><i /> {mode === "business" ? (storageWarning ? t("NOT CONNECTED") : storageReady ? t("SERVER DATABASE") : t("Loading…")) : t("DEMO MODE")}</span><div className="connect"><button type="button" className="connect-wallet-button" onClick={() => { void tonConnectUI.openModal(); }}>{address ? t("Wallet connected") : t("Connect Wallet")}</button></div></div>
         </div>
 
         <div className="tabs"><button className={active !== "Activity" ? "tab-active" : ""} onClick={() => setActive("Accounts")}>{t("Balances")}</button><button className={active === "Activity" ? "tab-active" : ""} onClick={() => setActive("Activity")}>{t("History")}</button></div>
@@ -800,7 +800,7 @@ export default function Home() {
           <div className="quick-actions">
             <button type="button" disabled title={t("Fiat withdrawals are not integrated")}>↗ <span>{t("Withdraw")}</span></button>
             <button type="button" disabled={!address || mode === "business"} onClick={() => setReceiveOpen((value) => !value)} title={t("Show your TON receive address")}>＋ <span>{t("Receive")}</span></button>
-            {mode === "business" && <button className="primary-action" disabled title={t("Invoice creation is not connected")}>＋ <span>{t("Create invoice")}</span></button>}
+            {mode === "business" && canManageInvoices && <button className="primary-action" type="button" disabled={!storageReady} onClick={() => setActive("Invoices")} title={t("Create invoice")}>＋ <span>{t("Create invoice")}</span></button>}
           </div>
         </section>
         {receiveOpen && address && mode === "personal" && <section className="data-card wallet-action-panel">
