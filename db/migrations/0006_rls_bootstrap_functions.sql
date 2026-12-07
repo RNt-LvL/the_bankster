@@ -89,10 +89,13 @@ GRANT INSERT ON public.organization_audit_events TO bankster_rls_definer;
 -- privileges. Identity creation and invitation acceptance go through the
 -- fixed-purpose SECURITY DEFINER functions below.
 GRANT SELECT ON public.app_users, public.organizations TO bankster_runtime;
-GRANT SELECT, UPDATE ON public.organization_memberships TO bankster_runtime;
-GRANT SELECT, INSERT, UPDATE ON public.organization_invitations TO bankster_runtime;
+GRANT SELECT ON public.organization_memberships TO bankster_runtime;
+GRANT UPDATE (role) ON public.organization_memberships TO bankster_runtime;
+GRANT SELECT, INSERT ON public.organization_invitations TO bankster_runtime;
+GRANT UPDATE (revoked_at) ON public.organization_invitations TO bankster_runtime;
 GRANT SELECT, INSERT ON public.business_customers TO bankster_runtime;
-GRANT SELECT, INSERT, UPDATE ON public.business_invoices TO bankster_runtime;
+GRANT SELECT, INSERT ON public.business_invoices TO bankster_runtime;
+GRANT UPDATE (status, updated_at) ON public.business_invoices TO bankster_runtime;
 GRANT SELECT, INSERT ON public.organization_audit_events TO bankster_runtime;
 -- Global auth tables are not tenant-scoped; grant only the CRUD operations
 -- required by session validation, revocation and expiry/replay cleanup.
