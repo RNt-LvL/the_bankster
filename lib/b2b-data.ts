@@ -170,11 +170,12 @@ export async function listOrganizationMembers(
 export async function listOrganizationAuditEvents(
   session: TelegramSession | null,
   organizationId: string,
-  repository: OrganizationDataRepository
+  repository: OrganizationDataRepository,
+  limit = 100
 ): Promise<B2BResult<OrganizationAuditEvent[]>> {
   const access = await authorize(session, organizationId, "read", repository);
   if (!access.allowed) return authFailure(access);
-  return { ok: true, value: await repository.listAuditEvents(access.organizationId, 100) };
+  return { ok: true, value: await repository.listAuditEvents(access.organizationId, Math.min(1000, Math.max(1, Math.trunc(limit)))) };
 }
 
 export async function listOrganizationCustomers(
