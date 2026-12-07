@@ -49,6 +49,20 @@ BEGIN
      OR runtime_role.rolcreatedb THEN
     RAISE EXCEPTION 'Existing bankster_runtime role does not match the required least-privilege attributes';
   END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_auth_members AS membership
+    JOIN pg_catalog.pg_roles AS granted_role ON granted_role.oid = membership.roleid
+    WHERE membership.member = 'bankster_runtime'::pg_catalog.regrole
+      AND (granted_role.rolsuper OR granted_role.rolbypassrls)
+  ) THEN
+    RAISE EXCEPTION 'bankster_runtime must not be a member of a superuser or BYPASSRLS role';
+  END IF;
+
+  IF pg_catalog.pg_has_role('bankster_runtime', 'bankster_rls_definer', 'MEMBER') THEN
+    RAISE EXCEPTION 'bankster_runtime must not be a member of bankster_rls_definer';
+  END IF;
 END;
 $$;
 
