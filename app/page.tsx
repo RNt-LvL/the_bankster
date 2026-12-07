@@ -868,8 +868,7 @@ export default function Home() {
         {mode === "personal" && <section className="total-card">
           <div><p className="overline">{t("TOTAL WALLET ASSETS")}</p><div className="total-value">{tonBalance ?? "—"} <small>TON</small></div>{totalValueUsd !== null && <p className="usd-estimate">≈ {formatUsd(totalValueUsd)} {t("estimated portfolio value")}</p>}<p className="muted">{tonLoading ? t("Loading verified on-chain balance…") : tonError || (address ? t("Read-only data from TON mainnet.") : t("Connect a wallet to load your on-chain balance."))}</p></div>
           <div className="quick-actions">
-            <button type="button" disabled title={t("Fiat withdrawals are not integrated")}>↗ <span>{t("Withdraw")}</span></button>
-            <button type="button" disabled={!address} onClick={() => { setSendOpen((value) => !value); setReceiveOpen(false); setSendMessage(""); }} title={t("Send TON from your connected wallet")}>↗ <span>{t("Send TON")}</span></button>
+            <button type="button" disabled={!address} onClick={() => { setSendOpen((value) => !value); setReceiveOpen(false); setSendMessage(""); }} title={t("Send TON from your connected wallet")}>↗ <span>{t("Withdraw")}</span></button>
             <button type="button" disabled={!address} onClick={() => { setReceiveOpen((value) => !value); setSendOpen(false); }} title={t("Show your TON receive address")}>＋ <span>{t("Receive")}</span></button>
           </div>
         </section>}
