@@ -1,5 +1,6 @@
 import { randomBytes, createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { getDatabaseConnectionString } from "../../../../lib/database-url";
 import { authorizeOrganizationAction } from "../../../../lib/organization-authz.ts";
 import { inspectTelegramSession } from "../../../../lib/server-auth-session.ts";
 import { isSameOriginRequest } from "../../../../lib/request-origin.ts";
@@ -16,7 +17,7 @@ function json(body: unknown, status = 200) {
 
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) return json({ error: "invalid_origin" }, 403);
-  if (!process.env.DATABASE_URL) return json({ error: "storage_not_configured" }, 503);
+  if (!getDatabaseConnectionString()) return json({ error: "storage_not_configured" }, 503);
   const inspection = await inspectTelegramSession(request);
   if (inspection.state === "unavailable") return json({ error: "service_unavailable" }, 503);
   const session = inspection.session;
@@ -51,7 +52,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
-  if (!process.env.DATABASE_URL) return json({ error: "storage_not_configured" }, 503);
+  if (!getDatabaseConnectionString()) return json({ error: "storage_not_configured" }, 503);
   const inspection = await inspectTelegramSession(request);
   if (inspection.state === "unavailable") return json({ error: "service_unavailable" }, 503);
   const session = inspection.session;
@@ -71,7 +72,7 @@ export async function GET(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   if (!isSameOriginRequest(request)) return json({ error: "invalid_origin" }, 403);
-  if (!process.env.DATABASE_URL) return json({ error: "storage_not_configured" }, 503);
+  if (!getDatabaseConnectionString()) return json({ error: "storage_not_configured" }, 503);
   const inspection = await inspectTelegramSession(request);
   if (inspection.state === "unavailable") return json({ error: "service_unavailable" }, 503);
   const session = inspection.session;
