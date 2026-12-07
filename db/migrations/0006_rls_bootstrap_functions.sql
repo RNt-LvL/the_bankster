@@ -25,13 +25,13 @@ BEGIN
     RAISE EXCEPTION 'Existing bankster_rls_definer role does not match the required least-privilege attributes';
   END IF;
 END;
-$;
+$$;
 
 -- A dedicated application role is separate from both the table owner and
 -- the BYPASSRLS SECURITY DEFINER owner. It starts NOLOGIN; production login
 -- credentials must be provisioned separately and DATABASE_URL switched only
 -- after the role grants and deployment plan have been reviewed.
-DO $
+DO $$
 DECLARE
   runtime_role RECORD;
 BEGIN
@@ -50,7 +50,7 @@ BEGIN
     RAISE EXCEPTION 'Existing bankster_runtime role does not match the required least-privilege attributes';
   END IF;
 END;
-$;
+$$;
 
 GRANT USAGE ON SCHEMA public TO bankster_rls_definer;
 GRANT USAGE ON SCHEMA public TO bankster_runtime;
