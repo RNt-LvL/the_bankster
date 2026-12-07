@@ -37,3 +37,12 @@ export async function PATCH(request: NextRequest) {
     return unavailable();
   }
 }
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const api = handlers();
+    return api ? api.members(request) : unavailable();
+  } catch {
+    return unavailable();
+  }
+}
