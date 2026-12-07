@@ -243,3 +243,31 @@ test("invoice creation preserves TON currency and optional description", async (
   assert.equal(payload.data.description, "Consulting milestone 1");
   assert.equal(payload.data.status, "draft");
 });
+
+test("audit CSV export is authenticated, tenant-scoped, bounded and formula-safe", async () => {
+  const scoped = repository();
+  scoped.listAuditEvents = async (organizationId, limit = 100) => {
+    assert.equal(organizationId, "org_a");
+    assert.equal(limit, 1000);
+    return [{
+      id: "event_1", actorUserId: "private-internal-user-id", eventType: "customer.created",
+      subjectType: "customer", subjectId: "=HYPERLINK(\"https://evil.test\")", createdAt: "2026-12-07T12:00:00.000Z"
+    }];
+  };
+  const handlers = createB2BRouteHandlers({ repository: scoped, sessionSecret: secret });
+  const denied = await handlers.audit(new Request("https://bankster.test/api/b2b/audit?organizationId=org_a&format=csv"));
+  assert.equal(denied.status, 401);
+  const response = await handlers.audit(new Request("https://bankster.test/api/b2b/audit?organizationId=org_a&format=csv", {
+    headers: { cookie: await authCookie() }
+  }));
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /text\\/csv/);
+  assert.match(response.headers.get("content-disposition") ?? "", /attachment; filename="the-bankster-audit-/);
+  assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+  const csv = await response.text();
+  assert.ok(csv.startsWith("\uFEFF"));
+  assert.match(csv, /Event ID/);
+  assert.match(csv, /'\\=HYPERLINK/);
+  assert.match(csv, /Telegram member/);
+  assert.doesNotMatch(csv, /private-internal-user-id/);
+});
