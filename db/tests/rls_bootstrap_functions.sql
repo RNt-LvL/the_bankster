@@ -4,14 +4,6 @@
 \set ON_ERROR_STOP on
 BEGIN;
 
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'bankster_rls_runtime_test') THEN
-    EXECUTE 'CREATE ROLE bankster_rls_runtime_test NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS';
-  END IF;
-END;
-$$;
-
 INSERT INTO public.app_users (id, auth_subject) VALUES
   ('rls-bootstrap-owner', 'telegram:7998'),
   ('tg_7002', 'telegram:7002'),
@@ -51,27 +43,11 @@ SET CONSTRAINTS ALL IMMEDIATE;
 
 -- Migration 0007 has already enabled the actual fail-closed tenant policies.
 
-GRANT USAGE ON SCHEMA public TO bankster_rls_runtime_test;
--- Representative runtime grants: no direct organization or membership
--- creation, no app-user delete, no audit mutation, and no customer delete.
-GRANT SELECT, INSERT ON public.app_users TO bankster_rls_runtime_test;
-GRANT SELECT ON public.organizations TO bankster_rls_runtime_test;
-GRANT SELECT, UPDATE ON public.organization_memberships TO bankster_rls_runtime_test;
-GRANT SELECT, INSERT, UPDATE ON public.organization_invitations TO bankster_rls_runtime_test;
-GRANT SELECT, INSERT ON public.organization_audit_events TO bankster_rls_runtime_test;
-GRANT SELECT, INSERT ON public.business_customers TO bankster_rls_runtime_test;
-GRANT SELECT, INSERT, UPDATE ON public.business_invoices TO bankster_rls_runtime_test;
-
-GRANT EXECUTE ON FUNCTION public.ensure_telegram_workspace(pg_catalog.int8)
-TO bankster_rls_runtime_test;
-GRANT EXECUTE ON FUNCTION public.list_telegram_user_organizations(pg_catalog.int8)
-TO bankster_rls_runtime_test;
-GRANT EXECUTE ON FUNCTION public.accept_organization_invitation(pg_catalog.int8, pg_catalog.text)
-TO bankster_rls_runtime_test;
-
+-- Exercise the exact least-privilege role and grants created by migration 0006.
 DO $$
 DECLARE
   definer_role RECORD;
+  runtime_role RECORD;
   function_record RECORD;
   expected_functions REGPROCEDURE[] := ARRAY[
     'public.ensure_telegram_workspace(pg_catalog.int8)'::pg_catalog.regprocedure,
@@ -89,6 +65,33 @@ BEGIN
      OR definer_role.rolsuper OR NOT definer_role.rolbypassrls
      OR definer_role.rolcreaterole OR definer_role.rolcreatedb THEN
     RAISE EXCEPTION 'Definer role does not match the required least-privilege attributes';
+  END IF;
+
+  SELECT rolcanlogin, rolinherit, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb
+    INTO runtime_role
+    FROM pg_catalog.pg_roles
+    WHERE rolname = 'bankster_runtime';
+  IF NOT FOUND OR runtime_role.rolcanlogin OR runtime_role.rolinherit
+     OR runtime_role.rolsuper OR runtime_role.rolbypassrls
+     OR runtime_role.rolcreaterole OR runtime_role.rolcreatedb THEN
+    RAISE EXCEPTION 'Runtime role does not match the required non-login, non-bypass attributes';
+  END IF;
+
+  IF pg_catalog.pg_has_role('bankster_runtime', 'bankster_rls_definer', 'MEMBER') THEN
+    RAISE EXCEPTION 'Runtime role must not be a member of the function-owner role';
+  END IF;
+  IF NOT pg_catalog.has_table_privilege('bankster_runtime', 'public.app_users', 'SELECT')
+     OR pg_catalog.has_table_privilege('bankster_runtime', 'public.app_users', 'INSERT')
+     OR NOT pg_catalog.has_table_privilege('bankster_runtime', 'public.organization_memberships', 'UPDATE')
+     OR NOT pg_catalog.has_table_privilege('bankster_runtime', 'public.organization_invitations', 'INSERT')
+     OR NOT pg_catalog.has_table_privilege('bankster_runtime', 'public.business_customers', 'INSERT')
+     OR NOT pg_catalog.has_table_privilege('bankster_runtime', 'public.business_invoices', 'UPDATE')
+     OR NOT pg_catalog.has_table_privilege('bankster_runtime', 'public.organization_audit_events', 'INSERT')
+     OR NOT pg_catalog.has_table_privilege('bankster_runtime', 'public.telegram_auth_sessions', 'DELETE')
+     OR NOT pg_catalog.has_table_privilege('bankster_runtime', 'public.telegram_initdata_replays', 'DELETE')
+     OR pg_catalog.has_table_privilege('bankster_runtime', 'public.business_customers', 'DELETE')
+     OR pg_catalog.has_table_privilege('bankster_runtime', 'public.organization_audit_events', 'UPDATE') THEN
+    RAISE EXCEPTION 'Runtime role table grants are missing or exceed the least-privilege contract';
   END IF;
 
   FOREACH function_oid IN ARRAY expected_functions LOOP
@@ -112,24 +115,24 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF pg_catalog.pg_has_role('bankster_rls_runtime_test', 'bankster_rls_definer', 'MEMBER') THEN
+  IF pg_catalog.pg_has_role('bankster_runtime', 'bankster_rls_definer', 'MEMBER') THEN
     RAISE EXCEPTION 'Runtime role must not be a member of the function-owner role';
   END IF;
-  IF NOT pg_catalog.has_function_privilege('bankster_rls_runtime_test', 'public.ensure_telegram_workspace(pg_catalog.int8)', 'EXECUTE')
-     OR NOT pg_catalog.has_function_privilege('bankster_rls_runtime_test', 'public.list_telegram_user_organizations(pg_catalog.int8)', 'EXECUTE')
-     OR NOT pg_catalog.has_function_privilege('bankster_rls_runtime_test', 'public.accept_organization_invitation(pg_catalog.int8,pg_catalog.text)', 'EXECUTE') THEN
+  IF NOT pg_catalog.has_function_privilege('bankster_runtime', 'public.ensure_telegram_workspace(pg_catalog.int8)', 'EXECUTE')
+     OR NOT pg_catalog.has_function_privilege('bankster_runtime', 'public.list_telegram_user_organizations(pg_catalog.int8)', 'EXECUTE')
+     OR NOT pg_catalog.has_function_privilege('bankster_runtime', 'public.accept_organization_invitation(pg_catalog.int8,pg_catalog.text)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Runtime test role is missing one of the explicit bootstrap EXECUTE grants';
   END IF;
 END;
 $$;
 
-SET ROLE bankster_rls_runtime_test;
+SET ROLE bankster_runtime;
 
 DO $$
 DECLARE
   n BIGINT;
 BEGIN
-  IF current_user <> 'bankster_rls_runtime_test' THEN
+  IF current_user <> 'bankster_runtime' THEN
     RAISE EXCEPTION 'Runtime test role was not activated';
   END IF;
   IF pg_catalog.pg_has_role(current_user, 'bankster_rls_definer', 'MEMBER') THEN
