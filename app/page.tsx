@@ -770,7 +770,9 @@ export default function Home() {
     const amountNano = parseTonAmountToNano(sendAmount);
     if (!isTonAddress(recipient)) { setSendMessage(t("Enter a valid TON address.")); return; }
     if (amountNano === null) { setSendMessage(t("Enter an amount greater than zero with up to 9 decimal places.")); return; }
-    if (!tonAccount || !/^[0-9]+$/.test(tonAccount.balanceNano) || Date.now() - Date.parse(tonAccount.fetchedAt) > 120_000) {
+    const balanceFetchedAt = tonAccount ? Date.parse(tonAccount.fetchedAt) : Number.NaN;
+    const balanceAge = Date.now() - balanceFetchedAt;
+    if (!tonAccount || !/^[0-9]+$/.test(tonAccount.balanceNano) || !Number.isFinite(balanceFetchedAt) || balanceAge < 0 || balanceAge > 120_000) {
       setSendMessage(t("Unable to verify the current wallet balance. Refresh wallet data and try again."));
       setRefreshKey((key) => key + 1);
       return;
