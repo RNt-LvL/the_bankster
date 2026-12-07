@@ -356,6 +356,17 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
       });
     },
 
+    async transferOwnership(organizationId, actorUserId, targetUserId) {
+      if (!sql.transaction) throw new Error("POSTGRES_TRANSACTIONS_REQUIRED");
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<{ transferred: boolean }>(
+          "SELECT public.transfer_organization_ownership($1, $2, $3) AS transferred",
+          [organizationId, actorUserId, targetUserId]
+        );
+        return result.rows[0]?.transferred === true;
+      });
+    },
+
     async listMembers(organizationId) {
       return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
         const result = await tx.query<{
