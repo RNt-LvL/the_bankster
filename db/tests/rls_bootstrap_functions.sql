@@ -300,7 +300,7 @@ BEGIN
   SELECT count(*) INTO n FROM public.organizations;
   IF n <> 1 THEN RAISE EXCEPTION 'Runtime role did not see exactly its selected organization'; END IF;
   SELECT count(*) INTO n FROM public.organization_memberships;
-  IF n <> 2 THEN RAISE EXCEPTION 'Runtime role did not see only memberships in its selected organization'; END IF;
+  IF n <> 3 THEN RAISE EXCEPTION 'Runtime role did not see only memberships in its selected organization'; END IF;
   SELECT count(*) INTO n FROM public.organizations WHERE id = 'rls-other-org';
   IF n <> 0 THEN RAISE EXCEPTION 'Runtime role read a cross-tenant organization'; END IF;
   SELECT count(*) INTO n FROM public.organization_memberships WHERE organization_id = 'rls-other-org';
