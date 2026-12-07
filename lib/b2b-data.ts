@@ -59,6 +59,7 @@ export interface OrganizationDataRepository extends OrganizationAuthorizationRep
   ): Promise<OrganizationMember | null>;
   listCustomers(organizationId: string): Promise<BusinessCustomer[]>;
   createCustomer(organizationId: string, createdByUserId: string, input: NewBusinessCustomer): Promise<BusinessCustomer>;
+  updateCustomer(organizationId: string, actorUserId: string, customerId: string, input: NewBusinessCustomer): Promise<BusinessCustomer | null>;
   listInvoices(organizationId: string): Promise<BusinessInvoice[]>;
   createInvoice(organizationId: string, createdByUserId: string, input: NewBusinessInvoice): Promise<BusinessInvoice>;
   voidInvoice(organizationId: string, actorUserId: string, invoiceId: string): Promise<BusinessInvoice | null>;
@@ -205,6 +206,30 @@ export async function createOrganizationCustomer(
     if (error instanceof Error && error.message === "INSUFFICIENT_CUSTOMER_ROLE") {
       return { ok: false, status: 403, reason: "insufficient_role" };
     }
+    throw error;
+  }
+}
+
+export async function updateOrganizationCustomer(
+  session: TelegramSession | null,
+  organizationId: string,
+  input: unknown,
+  repository: OrganizationDataRepository
+): Promise<B2BResult<BusinessCustomer>> {
+  const access = await authorize(session, organizationId, "manage_customers", repository);
+  if (!access.allowed) return authFailure(access);
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return invalid("invalid_customer");
+  const value = input as Record<string, unknown>;
+  if (Object.keys(value).some((key) => !["customerId", "name", "email"].includes(key))) return invalid("invalid_customer");
+  if (typeof value.customerId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value.customerId)) return invalid("invalid_customer");
+  const customer = normalizeCustomer({ name: value.name, email: value.email });
+  if (!customer) return invalid("invalid_customer");
+  try {
+    const updated = await repository.updateCustomer(access.organizationId, access.userId, value.customerId, customer);
+    return updated ? { ok: true, value: updated } : { ok: false, status: 404, reason: "customer_not_found" };
+  } catch (error) {
+    if (error instanceof Error && error.message === "CUSTOMER_EMAIL_CONFLICT") return { ok: false, status: 400, reason: "customer_email_conflict" };
+    if (error instanceof Error && error.message === "INSUFFICIENT_CUSTOMER_ROLE") return { ok: false, status: 403, reason: "insufficient_role" };
     throw error;
   }
 }
