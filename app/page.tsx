@@ -790,7 +790,7 @@ export default function Home() {
         </div>
         <div className="page-heading">
           <div><p className="overline">{t(mode === "personal" ? "PERSONAL FINANCE" : "BUSINESS FINANCE")}</p><h1>{t(active)} <span>/</span> <small>{mode === "personal" ? t("Primary Account") : currentOrganization?.name ?? t("Company Account")}</small></h1></div>
-          <div className="heading-right"><span className="demo-pill"><i /> {mode === "business" ? (storageWarning ? t("NOT CONNECTED") : storageReady ? t("SERVER DATABASE") : t("Loading…")) : t("DEMO MODE")}</span><div className="connect"><button type="button" className="connect-wallet-button" onClick={() => { void tonConnectUI.openModal(); }}>{address ? t("Wallet connected") : t("Connect Wallet")}</button></div></div>
+          <div className="heading-right"><span className="demo-pill"><i /> {mode === "business" ? (storageWarning ? t("NOT CONNECTED") : storageReady ? t("SERVER DATABASE") : t("Loading…")) : t("DEMO MODE")}</span>{mode === "personal" && <div className="connect"><button type="button" className="connect-wallet-button" onClick={() => { void tonConnectUI.openModal(); }}>{address ? t("Wallet connected") : t("Connect Wallet")}</button></div>}</div>
         </div>
 
         <div className="tabs"><button className={active !== "Activity" ? "tab-active" : ""} onClick={() => setActive("Accounts")}>{t("Balances")}</button><button className={active === "Activity" ? "tab-active" : ""} onClick={() => setActive("Activity")}>{t("History")}</button></div>
