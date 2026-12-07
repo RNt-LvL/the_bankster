@@ -82,9 +82,12 @@ Render's `the-bankster-preview` service has a `DATABASE_URL` key, but its
 secret value was not read; therefore the exact Neon endpoint and application
 login role cannot be asserted from that variable. No Render application
 connection was visible in `pg_stat_activity` during this inspection. The
-Render service is configured to deploy branch `feat/b2b-b2c-dashboard`, while
-the RLS work is on a separate stacked feature branch. This branch composition
-must be reconciled before any deployment.
+Render service is configured to deploy branch `feat/b2b-b2c-dashboard`.
+The current RLS feature head is a descendant of the deployed commit
+`0e23489245e71236b51d8d1582e0f4c945914f6a` (281 commits ahead, 0 behind),
+so the histories are aligned. Render is still configured to deploy the older
+branch, however, and will not pick up the RLS work until an explicitly
+approved branch switch or integration is performed.
 
 This snapshot is diagnostic evidence only. No production database, Render
 setting, environment variable, deploy, or main branch was changed.
