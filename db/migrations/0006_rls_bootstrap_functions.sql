@@ -64,6 +64,16 @@ BEGIN
   IF pg_catalog.pg_has_role('bankster_runtime', 'bankster_rls_definer', 'MEMBER') THEN
     RAISE EXCEPTION 'bankster_runtime must not be a member of bankster_rls_definer';
   END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_class AS relation
+    JOIN pg_catalog.pg_roles AS relation_owner ON relation_owner.oid = relation.relowner
+    WHERE relation_owner.rolname = 'bankster_runtime'
+      AND relation.relkind IN ('r', 'p')
+  ) THEN
+    RAISE EXCEPTION 'bankster_runtime must not own application tables';
+  END IF;
 END;
 $$;
 
