@@ -80,6 +80,15 @@ BEGIN
   IF pg_catalog.pg_has_role('bankster_runtime', 'bankster_rls_definer', 'MEMBER') THEN
     RAISE EXCEPTION 'Runtime role must not be a member of the function-owner role';
   END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_auth_members AS membership
+    JOIN pg_catalog.pg_roles AS granted_role ON granted_role.oid = membership.roleid
+    WHERE membership.member = 'bankster_runtime'::pg_catalog.regrole
+      AND (granted_role.rolsuper OR granted_role.rolbypassrls)
+  ) THEN
+    RAISE EXCEPTION 'Runtime role must not inherit or assume a privileged role';
+  END IF;
   IF NOT pg_catalog.has_table_privilege('bankster_runtime', 'public.app_users', 'SELECT')
      OR NOT pg_catalog.has_table_privilege('bankster_runtime', 'public.organizations', 'SELECT')
      OR pg_catalog.has_table_privilege('bankster_runtime', 'public.app_users', 'INSERT')
@@ -122,7 +131,7 @@ BEGIN
   IF NOT pg_catalog.has_function_privilege('bankster_runtime', 'public.ensure_telegram_workspace(pg_catalog.int8)', 'EXECUTE')
      OR NOT pg_catalog.has_function_privilege('bankster_runtime', 'public.list_telegram_user_organizations(pg_catalog.int8)', 'EXECUTE')
      OR NOT pg_catalog.has_function_privilege('bankster_runtime', 'public.accept_organization_invitation(pg_catalog.int8,pg_catalog.text)', 'EXECUTE') THEN
-    RAISE EXCEPTION 'Runtime test role is missing one of the explicit bootstrap EXECUTE grants';
+    RAISE EXCEPTION 'Runtime role is missing one of the explicit bootstrap EXECUTE grants';
   END IF;
 END;
 $$;
