@@ -30,3 +30,8 @@ export async function PATCH(request: NextRequest) {
   try { const api = handlers(); return api ? api.customers(request) : unavailable(); }
   catch { return unavailable(); }
 }
+
+export async function DELETE(request: NextRequest) {
+  try { const api = handlers(); return api ? api.customers(request) : unavailable(); }
+  catch { return unavailable(); }
+}
