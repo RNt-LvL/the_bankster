@@ -58,6 +58,7 @@ export interface OrganizationDataRepository extends OrganizationAuthorizationRep
     role: "admin" | "accountant" | "viewer"
   ): Promise<OrganizationMember | null>;
   removeMember(organizationId: string, targetUserId: string, actorUserId: string, actorRole: "owner" | "admin"): Promise<boolean>;
+  transferOwnership?(organizationId: string, actorUserId: string, targetUserId: string): Promise<boolean>;
   listCustomers(organizationId: string): Promise<BusinessCustomer[]>;
   createCustomer(organizationId: string, createdByUserId: string, input: NewBusinessCustomer): Promise<BusinessCustomer>;
   updateCustomer(organizationId: string, actorUserId: string, customerId: string, input: NewBusinessCustomer): Promise<BusinessCustomer | null>;
@@ -69,7 +70,7 @@ export interface OrganizationDataRepository extends OrganizationAuthorizationRep
 
 export type B2BResult<T> =
   | { ok: true; value: T }
-  | { ok: false; status: 400 | 401 | 403 | 404 | 409; reason: string };
+  | { ok: false; status: 400 | 401 | 403 | 404 | 409 | 503; reason: string };
 
 function invalid(reason: string): B2BResult<never> {
   return { ok: false, status: 400, reason };
@@ -180,6 +181,29 @@ export async function removeOrganizationMember(
     if (error instanceof Error && error.message === "INSUFFICIENT_MEMBER_ROLE") return { ok: false, status: 403, reason: "insufficient_role" };
     throw error;
   }
+}
+
+export async function transferOrganizationOwnership(
+  session: TelegramSession | null,
+  organizationId: string,
+  input: unknown,
+  repository: OrganizationDataRepository
+): Promise<B2BResult<{ transferred: true; newOwnerUserId: string }>> {
+  const access = await authorizeOrganizationAction(session, organizationId, "transfer_ownership", repository);
+  if (!access.allowed) return authFailure(access);
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return invalid("invalid_ownership_transfer");
+  const value = input as Record<string, unknown>;
+  if (Object.keys(value).some((key) => key !== "targetUserId") ||
+      typeof value.targetUserId !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value.targetUserId)) {
+    return invalid("invalid_ownership_transfer");
+  }
+  if (value.targetUserId === access.userId) return invalid("cannot_transfer_ownership_to_self");
+  if (!repository.transferOwnership) return { ok: false, status: 503, reason: "ownership_transfer_unavailable" };
+  const transferred = await repository.transferOwnership(access.organizationId, access.userId, value.targetUserId);
+  return transferred
+    ? { ok: true, value: { transferred: true, newOwnerUserId: value.targetUserId } }
+    : { ok: false, status: 404, reason: "target_member_not_found" };
 }
 
 export async function listOrganizationMembers(

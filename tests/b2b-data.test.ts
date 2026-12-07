@@ -6,6 +6,7 @@ import {
   voidOrganizationInvoice,
   updateOrganizationMemberRole,
   removeOrganizationMember,
+  transferOrganizationOwnership,
   deleteOrganizationCustomer,
   listOrganizationCustomers,
   listOrganizationInvoices,
@@ -246,5 +247,40 @@ test("customer deletion is tenant-authorized and blocked when invoices exist", a
   });
   assert.deepEqual(await deleteOrganizationCustomer(session, "org_a", { customerId: "customer_1" }, fixture("viewer").repository), {
     ok: false, status: 403, reason: "insufficient_role"
+  });
+});
+
+
+test("ownership transfer is owner-only, validates the target, and derives the actor from the verified session", async () => {
+  const owner = fixture("owner");
+  const calls: string[] = [];
+  owner.repository.transferOwnership = async (org, actor, target) => {
+    calls.push(`${org}:${actor}:${target}`);
+    return target !== "missing";
+  };
+  assert.deepEqual(await transferOrganizationOwnership(session, "org_a", { targetUserId: "member_2" }, owner.repository), {
+    ok: true, value: { transferred: true, newOwnerUserId: "member_2" }
+  });
+  assert.deepEqual(calls, ["org_a:internal-user:member_2"]);
+  assert.deepEqual(await transferOrganizationOwnership(session, "org_a", { targetUserId: "missing" }, owner.repository), {
+    ok: false, status: 404, reason: "target_member_not_found"
+  });
+  assert.deepEqual(await transferOrganizationOwnership(session, "org_a", { targetUserId: "internal-user" }, owner.repository), {
+    ok: false, status: 400, reason: "cannot_transfer_ownership_to_self"
+  });
+  assert.deepEqual(await transferOrganizationOwnership(session, "org_a", { targetUserId: "../other" }, owner.repository), {
+    ok: false, status: 400, reason: "invalid_ownership_transfer"
+  });
+  assert.deepEqual(await transferOrganizationOwnership(session, "org_a", { targetUserId: "member_2", role: "owner" }, owner.repository), {
+    ok: false, status: 400, reason: "invalid_ownership_transfer"
+  });
+
+  for (const role of ["admin", "accountant", "viewer"] as const) {
+    assert.deepEqual(await transferOrganizationOwnership(session, "org_a", { targetUserId: "member_2" }, fixture(role).repository), {
+      ok: false, status: 403, reason: "insufficient_role"
+    });
+  }
+  assert.deepEqual(await transferOrganizationOwnership(null, "org_a", { targetUserId: "member_2" }, owner.repository), {
+    ok: false, status: 401, reason: "unauthenticated"
   });
 });

@@ -8,6 +8,7 @@ import {
   listOrganizationMembers,
   updateOrganizationMemberRole,
   removeOrganizationMember,
+  transferOrganizationOwnership,
   listOrganizationCustomers,
   listOrganizationInvoices,
   type OrganizationDataRepository
@@ -114,8 +115,8 @@ function resultResponse(result: { ok: true; value: unknown } | { ok: false; stat
 export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptions) {
   if (Buffer.byteLength(sessionSecret, "utf8") < 32) throw new Error("AUTH_SESSION_SECRET_TOO_WEAK");
 
-  async function handle(request: Request, kind: "customers" | "invoices" | "audit" | "members"): Promise<Response> {
-    const allowedMethod = kind === "members" || kind === "invoices" || kind === "customers"
+  async function handle(request: Request, kind: "customers" | "invoices" | "audit" | "members" | "ownership"): Promise<Response> {
+    const allowedMethod = kind === "ownership" ? request.method === "POST" : kind === "members" || kind === "invoices" || kind === "customers"
       ? request.method === "GET" || request.method === "PATCH" || ((kind === "invoices" || kind === "customers") && request.method === "POST") || ((kind === "customers" || kind === "members") && request.method === "DELETE")
       : request.method === "GET";
     if (!allowedMethod) return json({ error: "method_not_allowed" }, 405);
@@ -151,7 +152,9 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
     }
     if (body === null) return json({ error: "invalid_json" }, 400);
     try {
-      const result = kind === "members" && request.method === "DELETE"
+      const result = kind === "ownership"
+        ? await transferOrganizationOwnership(session, organizationId, body, repository)
+        : kind === "members" && request.method === "DELETE"
         ? await removeOrganizationMember(session, organizationId, body, repository)
         : kind === "members"
           ? await updateOrganizationMemberRole(session, organizationId, body, repository)
@@ -174,6 +177,7 @@ export function createB2BRouteHandlers({ repository, sessionSecret }: RouteOptio
     customers(request: Request) { return handle(request, "customers"); },
     invoices(request: Request) { return handle(request, "invoices"); },
     audit(request: Request) { return handle(request, "audit"); },
-    members(request: Request) { return handle(request, "members"); }
+    members(request: Request) { return handle(request, "members"); },
+    ownership(request: Request) { return handle(request, "ownership"); }
   };
 }
