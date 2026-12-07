@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getDatabaseConnectionString } from "../../../../lib/database-url";
 import { getB2BRepository } from "../../../../lib/b2b-db";
 import { inspectTelegramSession } from "../../../../lib/server-auth-session.ts";
 import { isSameOriginRequest } from "../../../../lib/request-origin";
@@ -17,7 +18,7 @@ export async function GET(request: NextRequest) {
   if (inspection.state === "unavailable") return response({ error: "service_unavailable" }, 503);
   const session = inspection.session;
   if (!session) return response({ error: "unauthenticated" }, 401);
-  if (!process.env.DATABASE_URL) return response({ error: "storage_not_configured" }, 503);
+  if (!getDatabaseConnectionString()) return response({ error: "storage_not_configured" }, 503);
   try {
     const repository = getB2BRepository();
     const requestedOrganizationId = request.nextUrl.searchParams.get("organizationId");
@@ -39,7 +40,7 @@ export async function POST(request: NextRequest) {
   if (inspection.state === "unavailable") return response({ error: "service_unavailable" }, 503);
   const session = inspection.session;
   if (!session) return response({ error: "unauthenticated" }, 401);
-  if (!process.env.DATABASE_URL) return response({ error: "storage_not_configured" }, 503);
+  if (!getDatabaseConnectionString()) return response({ error: "storage_not_configured" }, 503);
   try {
     const repository = getB2BRepository();
     const workspace = await repository.ensureTelegramWorkspace(session.telegramUserId);
