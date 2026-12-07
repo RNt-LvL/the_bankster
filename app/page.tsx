@@ -30,6 +30,16 @@ function formatInvoiceAmount(amount: string, locale: string) {
   return trimmedFraction ? `${integer}${decimalSeparator}${trimmedFraction}` : integer;
 }
 
+function sumInvoiceAmounts(invoices: DemoInvoice[], currency: string) {
+  const totalNano = invoices.filter((invoice) => invoice.status === "Draft" && invoice.currency === currency).reduce((sum, invoice) => {
+    const [whole, fraction = ""] = invoice.amount.split(".");
+    return sum + BigInt(whole) * 1_000_000_000n + BigInt((fraction + "000000000").slice(0, 9));
+  }, 0n);
+  const whole = totalNano / 1_000_000_000n;
+  const fraction = (totalNano % 1_000_000_000n).toString().padStart(9, "0").replace(/0+$/, "");
+  return fraction ? `${whole}.${fraction}` : whole.toString();
+}
+
 type OrganizationAuditEvent = { id: string; actorUserId: string | null; eventType: string; subjectType: string; subjectId: string | null; createdAt: string };
 type OrganizationMember = { userId: string; displayName: string | null; email: string | null; role: "owner" | "admin" | "accountant" | "viewer"; joinedAt: string | null };
 type UserOrganization = { organizationId: string; name: string; role: "owner" | "admin" | "accountant" | "viewer"; joinedAt: string | null };
@@ -108,6 +118,10 @@ export default function Home() {
   const currentOrganizationRole = currentOrganization?.role;
   const canManageCustomers = currentOrganizationRole === "owner" || currentOrganizationRole === "admin";
   const canManageInvoices = canManageCustomers || currentOrganizationRole === "accountant";
+  const draftInvoices = demoInvoices.filter((invoice) => invoice.status === "Draft");
+  const voidInvoices = demoInvoices.filter((invoice) => invoice.status === "Void");
+  const draftUsdtValue = sumInvoiceAmounts(demoInvoices, "USDT");
+  const draftTonValue = sumInvoiceAmounts(demoInvoices, "TON");
 
 
   useEffect(() => {
@@ -811,6 +825,20 @@ export default function Home() {
           </div>
           <p className="business-note">{t("Business data is stored in your organization’s server database. Customer records and draft invoices are loaded from PostgreSQL; payments are not collected.")}</p><div className="business-shortcuts" aria-label={t("Business sections")}><button type="button" onClick={() => setActive("Customers")}><span>♙</span><b>{t("Customers")}</b><small>{t("Manage customers")}</small></button><button type="button" onClick={() => setActive("Invoices")}><span>▧</span><b>{t("Invoices")}</b><small>{t("Create and review drafts")}</small></button><button type="button" onClick={() => setActive("Team")}><span>♧</span><b>{t("Team")}</b><small>{t("Members and invitations")}</small></button><button type="button" onClick={() => setActive("Audit log")}><span>≡</span><b>{t("Audit log")}</b><small>{t("Review organization activity")}</small></button></div>{(storageWarning || backupMessage) && <p className="demo-disclaimer" role={storageWarning ? "alert" : "status"}>{storageWarning || backupMessage}</p>}
         </section>}
+        {mode === "business" && active === "Analytics" && <section className="business-overview">
+          <div className="business-overview-heading"><div><p className="overline">{t("BUSINESS WORKSPACE")}</p><h2>{t("Operational analytics")}</h2><p className="business-note">{t("These figures are calculated from this organization’s PostgreSQL records. Drafts are not payments or revenue.")}</p></div><span className="setup-status">{storageWarning ? t("NOT CONNECTED") : storageReady ? t("SERVER DATABASE") : t("Loading…")}</span></div>
+          {storageWarning ? <p className="demo-disclaimer" role="alert">{storageWarning}</p> : !storageReady ? <div className="empty-transactions"><b>{t("Loading business records…")}</b></div> : <>
+            <div className="business-metrics">
+              <div><small>{t("CUSTOMERS")}</small><b>{demoCustomers.length}</b><span>{t("Server records")}</span></div>
+              <div><small>{t("DRAFT INVOICES")}</small><b>{draftInvoices.length}</b><span>{t("Not paid")}</span></div>
+              <div><small>{t("DRAFT VALUE · USDT")}</small><b>{formatInvoiceAmount(draftUsdtValue, locale)}</b><span>{t("Drafts are not payments")}</span></div>
+              <div><small>{t("DRAFT VALUE · TON")}</small><b>{formatInvoiceAmount(draftTonValue, locale)}</b><span>{t("Drafts are not payments")}</span></div>
+              <div><small>{t("VOIDED INVOICES")}</small><b>{voidInvoices.length}</b><span>{t("No funds moved")}</span></div>
+            </div>
+            <div className="business-note">{t("Payment volume")} — {t("No payment processor connected")}. {t("Only draft and void invoice records are available; paid revenue is not calculated.")}</div>
+            <div className="business-shortcuts"><button type="button" onClick={() => setActive("Customers")}><span>♙</span><b>{t("Customers")}</b><small>{t("Manage customers")}</small></button><button type="button" onClick={() => setActive("Invoices")}><span>▧</span><b>{t("Invoices")}</b><small>{t("Create and review drafts")}</small></button></div>
+          </>}
+        </section>}
         {mode === "personal" && (active === "Accounts" || active === "Home") && <div className="content-grid">
           <section className="data-card asset-card">
             <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? t("My assets") : t("Connected wallet")}</h2></div><div className="asset-card-actions"><span className="count">{tonAccount ? (usdtAmount !== null ? `2 ${t("ASSETS")}` : `1 ${t("ASSET")}`) : `0 ${t("ASSETS")}`}</span>{address && <button className="refresh-button" onClick={() => setRefreshKey((key) => key + 1)} disabled={tonLoading}>{tonLoading ? t("Refreshing…") : t("Refresh ↻")}</button>}</div></div>
@@ -916,7 +944,7 @@ export default function Home() {
           <div className="demo-records">{demoInvoices.length ? [...demoInvoices].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).map((invoice) => <div className="demo-record" key={invoice.id}><span><b>{invoice.customer}</b><small>{new Date(invoice.createdAt).toLocaleDateString(locale)} · {t(invoice.status)}</small></span><strong>{formatInvoiceAmount(invoice.amount, locale)} {invoice.currency}</strong>{canManageInvoices && invoice.status === "Draft" && <button type="button" className="export-button" onClick={() => voidDraftInvoice(invoice.id)} disabled={!storageReady || b2bSaving || invoiceVoidingId !== null}>{invoiceVoidingId === invoice.id ? t("Voiding…") : t("Void invoice")}</button>}</div>) : <div className="empty-transactions"><b>{t("No draft invoices")}</b><small>{t("Add a customer first, then create a local draft.")}</small></div>}</div>
           <p className="demo-disclaimer">{t("Invoices are saved as drafts in your organization’s database. No payment is collected.")}</p>
         </section>}
-        {active !== "Accounts" && active !== "Home" && active !== "Overview" && active !== "Activity" && active !== "Customers" && active !== "Invoices" && active !== "Audit log" && !(mode === "business" && active === "Team") && <section className="data-card workspace-placeholder">
+        {active !== "Accounts" && active !== "Home" && active !== "Overview" && active !== "Activity" && !(mode === "business" && active === "Analytics") && active !== "Customers" && active !== "Invoices" && active !== "Audit log" && !(mode === "business" && active === "Team") && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">{active === "Analytics" ? "▥" : active === "Settings" ? "⚙" : "◇"}</span><h2>{active}</h2></div><span className="count">{t("NOT CONNECTED")}</span></div>
           <div className="placeholder-content"><span className="empty-mark">◇</span><b>{t(active)} {t("is not connected yet")}</b><p>{active === "Analytics" ? t("Verified reporting will appear here when the required account and transaction data sources are connected.") : active === "Cards" ? t("Card issuing and card transaction services are not integrated in this preview.") : active === "Invoices" ? t("Business invoicing is not connected. No invoices can be created or paid here.") : active === "Customers" ? t("Customer records and a secure business database have not been connected.") : active === "Team" ? t("Business users, invitations and role permissions are not configured yet.") : t("Account preferences and security controls will be added when the authenticated account service is available.")}</p></div>
         </section>}
