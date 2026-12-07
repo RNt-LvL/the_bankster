@@ -51,18 +51,21 @@ or granted broad tenant bypass.
    switch Render's `DATABASE_URL` only in an approved deployment window, and
    verify a live application connection reports `current_user =
    bankster_runtime`. Do not use the Neon owner role as the application role.
-4. Refactor every tenant-owned read/write path to use one transaction and its
-   scoped executor. This includes authorization lookups, invitation listing,
-   role changes, customer/invoice operations and audit reads.
-5. Define policies per table and operation. Avoid a permissive policy that
-   treats a missing tenant setting as unrestricted. Decide explicitly how
-   organization membership and invitation acceptance bootstrap work.
-6. Keep global Telegram session/replay tables outside tenant RLS until their
-   separate access model is reviewed. Their CRUD grants are explicit.
-7. Add real PostgreSQL integration tests for two tenants: cross-tenant SELECT
-   returns no rows; cross-tenant INSERT/UPDATE/DELETE is rejected; transaction
-   context disappears after commit and rollback; parallel pooled requests do
-   not leak context; runtime role cannot bypass RLS.
+4. The feature branch now routes tenant-owned repository reads/writes through
+   one transaction and its scoped executor, including authorization lookups,
+   invitation listing/revocation, role changes, customer/invoice operations,
+   and audit reads. Review the query inventory for any future repository path.
+5. Migration 0007 defines fail-closed per-table policies and FORCE RLS for the
+   seven B2B tenant tables. Review the policy set and its GUC limitation; do not
+   treat the application-supplied tenant context as an identity proof.
+6. Global Telegram session/replay tables remain outside tenant RLS. Their CRUD
+   grants are explicit and they require a separate access-model review before
+   any future RLS change.
+7. Disposable PostgreSQL CI now exercises two-tenant isolation, missing
+   context, cross-tenant writes, transaction-local context, bootstrap and
+   invitation flows, plus the exact `bankster_runtime` role's intended tenant
+   CRUD and row-lock privileges. Concurrent registration and invitation races
+   are covered by opt-in PostgreSQL integration tests.
 8. Apply migrations first to a disposable database, then staging. Verify
    health/auth/invitation flows. Production migration requires separate
    explicit approval.
@@ -92,16 +95,18 @@ login role cannot be asserted from that variable. The inspected
 `neondb_owner`; that metadata does not identify whether a connection belongs
 to Render. The Render service is configured to deploy branch
 `feat/b2b-b2c-dashboard`. The RLS feature head is a descendant of deployed
-commit `0e23489245e71236b51d8d1582e0f4c945914f6a` (300 commits ahead,
+commit `0e23489245e71236b51d8d1582e0f4c945914f6a` (306 commits ahead,
 0 behind), so the Git histories are aligned. Render is still configured to
 deploy the older branch and will not pick up RLS work until an explicitly
 approved branch switch or integration is performed.
 
-The migration 0006 CI coverage now includes a separate disposable PostgreSQL
+The migration 0006 CI coverage includes a separate disposable PostgreSQL 18
 job that executes it as a non-superuser schema/table owner with CREATEROLE and
 BYPASSRLS, then checks function ownership, ACLs, runtime-role separation, and
-removal of temporary definer privileges. This supplements—but does not replace—
-a provider-specific preflight on the actual Neon migration principal.
+removal of temporary definer privileges. The main disposable PostgreSQL 16 job
+also applies migrations 0006/0007 and exercises the actual runtime-role tenant
+CRUD/row-lock grants. This supplements—but does not replace—a provider-specific
+preflight on the actual Neon migration principal.
 
 This snapshot is diagnostic evidence only. No production database, Render
 setting, environment variable, deploy, or main branch was changed.
