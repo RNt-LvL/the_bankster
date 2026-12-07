@@ -105,7 +105,8 @@ export default function Home() {
   const workspaceTelegramUserRef = useRef<number | null>(null);
   const revokedWorkspaceUserRef = useRef<number | null>(null);
 
-  const currentOrganizationRole = organizations.find((organization) => organization.organizationId === organizationId)?.role;
+  const currentOrganization = organizations.find((organization) => organization.organizationId === organizationId);
+  const currentOrganizationRole = currentOrganization?.role;
   const canManageCustomers = currentOrganizationRole === "owner" || currentOrganizationRole === "admin";
   const canManageInvoices = canManageCustomers || currentOrganizationRole === "accountant";
 
@@ -788,7 +789,7 @@ export default function Home() {
           <label aria-label={t("WORKSPACE")}><span>{t("WORKSPACE")}</span><select value={active} onChange={(event) => setActive(event.target.value)}>{nav.map((item) => <option key={item} value={item}>{t(item)}</option>)}</select></label>
         </div>
         <div className="page-heading">
-          <div><p className="overline">{t(mode === "personal" ? "PERSONAL FINANCE" : "BUSINESS FINANCE")}</p><h1>{t(active)} <span>/</span> <small>{t(mode === "personal" ? "Primary Account" : "Company Account")}</small></h1></div>
+          <div><p className="overline">{t(mode === "personal" ? "PERSONAL FINANCE" : "BUSINESS FINANCE")}</p><h1>{t(active)} <span>/</span> <small>{mode === "personal" ? t("Primary Account") : currentOrganization?.name ?? t("Company Account")}</small></h1></div>
           <div className="heading-right"><span className="demo-pill"><i /> {mode === "business" ? (storageWarning ? t("NOT CONNECTED") : storageReady ? t("SERVER DATABASE") : t("Loading…")) : t("DEMO MODE")}</span><div className="connect"><button type="button" className="connect-wallet-button" onClick={() => { void tonConnectUI.openModal(); }}>{address ? t("Wallet connected") : t("Connect Wallet")}</button></div></div>
         </div>
 
