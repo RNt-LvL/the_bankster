@@ -241,7 +241,7 @@ test("customer deletion is tenant-authorized and blocked when invoices exist", a
   assert.ok(owner.calls.includes("delete-customer:org_a:internal-user:customer_1"));
 
   const linked = fixture("admin");
-  linked.invoices.push({ id: "invoice_1", customerId: "customer_1", amount: "1", currency: "TON", status: "draft", description: null, createdAt: new Date().toISOString() });
+  linked.invoices.push({ id: "invoice_1", customerId: "customer_1", amount: "1", currency: "TON", status: "draft", description: null, dueDate: null, createdAt: new Date().toISOString() });
   assert.deepEqual(await deleteOrganizationCustomer(session, "org_a", { customerId: "customer_1" }, linked.repository), {
     ok: false, status: 409, reason: "customer_has_invoices"
   });
