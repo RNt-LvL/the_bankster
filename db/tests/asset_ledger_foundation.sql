@@ -13,6 +13,17 @@ DECLARE
     'asset_staking_positions'
   ];
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_constraint c
+    JOIN pg_catalog.pg_class r ON r.oid = c.conrelid
+    JOIN pg_catalog.pg_namespace n ON n.oid = r.relnamespace
+    WHERE n.nspname = 'public' AND r.relname = 'asset_receive_addresses'
+      AND c.contype = 'f'
+      AND pg_catalog.pg_get_constraintdef(c.oid) LIKE '%(account_id, organization_id, network)%'
+  ) THEN
+    RAISE EXCEPTION 'Receive addresses must reference an account on the same network';
+  END IF;
+
   FOREACH target_table IN ARRAY expected_tables LOOP
     IF NOT EXISTS (
       SELECT 1 FROM pg_catalog.pg_class c
