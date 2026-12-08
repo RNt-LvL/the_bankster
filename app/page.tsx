@@ -6,6 +6,7 @@ import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react";
 import { buildCsv } from "../lib/csv.ts";
 import BrandMark from "../components/BrandMark";
 import { isTonAddress, parseTonAmountToNano } from "../lib/ton-transfer.ts";
+import { isOverdueInvoice } from "../lib/invoice-status.ts";
 
 type TelegramMiniApp = { ready: () => void; expand: () => void; initData?: string };
 function getTelegramWebApp(): TelegramMiniApp | undefined {
@@ -23,6 +24,7 @@ type TonTransaction = {
 type TonAccount = { balanceNano: string; priceUsd: number | null; usdtBalance: string | null; usdtPriceUsd: number | null; transactions: TonTransaction[]; fetchedAt: string };
 type DemoCustomer = { id: string; name: string; email: string };
 type DemoInvoice = { id: string; customer: string; amount: string; currency: "USDT" | "TON"; description: string | null; dueDate: string | null; createdAt: string; status: "Draft" | "Void" };
+type InvoiceFilter = "all" | "draft" | "overdue" | "void";
 function formatInvoiceAmount(amount: string, locale: string) {
   const [whole, fraction = ""] = amount.split(".");
   const trimmedFraction = fraction.replace(/0+$/, "");
@@ -101,6 +103,7 @@ export default function Home() {
   const [invoiceCurrency, setInvoiceCurrency] = useState<"USDT" | "TON">("USDT");
   const [invoiceDescription, setInvoiceDescription] = useState("");
   const [invoiceDueDate, setInvoiceDueDate] = useState("");
+  const [invoiceFilter, setInvoiceFilter] = useState<InvoiceFilter>("all");
   const [auditEvents, setAuditEvents] = useState<OrganizationAuditEvent[]>([]);
   const [auditFilter, setAuditFilter] = useState<"all" | "customers" | "invoices" | "team">("all");
   const [auditLoading, setAuditLoading] = useState(false);
@@ -134,6 +137,11 @@ export default function Home() {
   const canManageInvoices = canManageCustomers || currentOrganizationRole === "accountant";
   const draftInvoices = demoInvoices.filter((invoice) => invoice.status === "Draft");
   const voidInvoices = demoInvoices.filter((invoice) => invoice.status === "Void");
+  const overdueInvoices = draftInvoices.filter((invoice) => isOverdueInvoice(invoice.dueDate, invoice.status, new Date()));
+  const filteredInvoices = demoInvoices.filter((invoice) => invoiceFilter === "all" ||
+    (invoiceFilter === "draft" && invoice.status === "Draft") ||
+    (invoiceFilter === "void" && invoice.status === "Void") ||
+    (invoiceFilter === "overdue" && isOverdueInvoice(invoice.dueDate, invoice.status, new Date())));
   const filteredAuditEvents = auditEvents.filter((event) => auditFilter === "all" ||
     (auditFilter === "customers" && event.eventType.startsWith("customer.")) ||
     (auditFilter === "invoices" && event.eventType.startsWith("invoice.")) ||
@@ -1009,6 +1017,7 @@ export default function Home() {
               <div><small>{t("DRAFT VALUE · USDT")}</small><b>{formatInvoiceAmount(draftUsdtValue, locale)}</b><span>{t("Drafts are not payments")}</span></div>
               <div><small>{t("DRAFT VALUE · TON")}</small><b>{formatInvoiceAmount(draftTonValue, locale)}</b><span>{t("Drafts are not payments")}</span></div>
               <div><small>{t("VOIDED INVOICES")}</small><b>{voidInvoices.length}</b><span>{t("No funds moved")}</span></div>
+              <div><small>{t("OVERDUE DRAFTS")}</small><b>{overdueInvoices.length}</b><span>{t("Past due date · not paid")}</span></div>
             </div>
             <div className="business-note">{t("Payment volume")} — {t("No payment processor connected")}. {t("Only draft and void invoice records are available; paid revenue is not calculated.")}</div>
             <div className="business-shortcuts"><button type="button" onClick={() => setActive("Customers")}><span>♙</span><b>{t("Customers")}</b><small>{t("Manage customers")}</small></button><button type="button" onClick={() => setActive("Invoices")}><span>▧</span><b>{t("Invoices")}</b><small>{t("Create and review drafts")}</small></button></div>
@@ -1112,6 +1121,7 @@ export default function Home() {
         </section>}
         {mode === "business" && active === "Invoices" && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">▧</span><h2>{t("Invoices")}</h2></div><div className="demo-heading-actions"><span className="count">{t("DRAFTS ONLY")}</span><button type="button" className="export-button" onClick={exportInvoices} disabled={!demoInvoices.length}>{t("Export CSV ↓")}</button></div></div>
+          <div className="demo-heading-actions invoice-filters" aria-label={t("Filter invoices")}><label>{t("Show")}<select value={invoiceFilter} onChange={(event) => setInvoiceFilter(event.target.value as InvoiceFilter)}><option value="all">{t("All invoices")}</option><option value="draft">{t("Draft")}</option><option value="overdue">{t("Overdue")}</option><option value="void">{t("Void")}</option></select></label><span className="count">{filteredInvoices.length} / {demoInvoices.length}</span></div>
 {canManageInvoices &&           <form className="demo-form" onSubmit={addDemoInvoice}>
             <label>{t("Customer")}<select value={invoiceCustomer} onChange={(event) => setInvoiceCustomer(event.target.value)} required><option value="">{t("Choose customer")}</option>{demoCustomers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select></label>
             <label>{t("Invoice currency")}<select value={invoiceCurrency} onChange={(event) => setInvoiceCurrency(event.target.value as "USDT" | "TON")}><option value="USDT">USDT</option><option value="TON">TON</option></select></label>
@@ -1121,7 +1131,7 @@ export default function Home() {
             <button type="submit" disabled={!storageReady || !demoCustomers.length || b2bSaving}>＋ {t(b2bSaving ? "Saving…" : "Create draft")}</button>
           </form>}
           {(storageWarning || backupMessage) && <p className="demo-disclaimer" role={storageWarning ? "alert" : "status"}>{storageWarning || backupMessage}</p>}
-          <div className="demo-records">{demoInvoices.length ? [...demoInvoices].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).map((invoice) => <div className="demo-record" key={invoice.id}><span><b>{invoice.customer}</b><small>{new Date(invoice.createdAt).toLocaleDateString(locale)} · {t(invoice.status)}</small>{invoice.description && <small>{invoice.description}</small>}{invoice.dueDate && <small>{t("Due")}: {new Date(invoice.dueDate + "T00:00:00").toLocaleDateString(locale)}</small>}</span><strong>{formatInvoiceAmount(invoice.amount, locale)} {invoice.currency}</strong>{canManageInvoices && invoice.status === "Draft" && <button type="button" className="export-button" onClick={() => voidDraftInvoice(invoice.id)} disabled={!storageReady || b2bSaving || invoiceVoidingId !== null}>{invoiceVoidingId === invoice.id ? t("Voiding…") : t("Void invoice")}</button>}</div>) : <div className="empty-transactions"><b>{t("No draft invoices")}</b><small>{t("Add a customer first, then create a local draft.")}</small></div>}</div>
+          <div className="demo-records">{filteredInvoices.length ? [...filteredInvoices].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).map((invoice) => { const overdue = isOverdueInvoice(invoice.dueDate, invoice.status, new Date()); return <div className="demo-record" key={invoice.id}><span><b>{invoice.customer}</b><small>{new Date(invoice.createdAt).toLocaleDateString(locale)} · {t(invoice.status)}</small>{invoice.description && <small>{invoice.description}</small>}{invoice.dueDate && <small>{t("Due")}: {new Date(invoice.dueDate + "T00:00:00").toLocaleDateString(locale)}</small>}{overdue && <small className="invoice-overdue" role="status">{t("Overdue")}</small>}</span><strong>{formatInvoiceAmount(invoice.amount, locale)} {invoice.currency}</strong>{canManageInvoices && invoice.status === "Draft" && <button type="button" className="export-button" onClick={() => voidDraftInvoice(invoice.id)} disabled={!storageReady || b2bSaving || invoiceVoidingId !== null}>{invoiceVoidingId === invoice.id ? t("Voiding…") : t("Void invoice")}</button>}</div>; }) : <div className="empty-transactions"><b>{demoInvoices.length ? t("No invoices match this filter.") : t("No draft invoices")}</b><small>{demoInvoices.length ? t("Choose another filter.") : t("Add a customer first, then create a local draft.")}</small></div>}</div>
           <p className="demo-disclaimer">{t("Invoices are saved as drafts in your organization’s database. No payment is collected.")}</p>
         </section>}
         {active !== "Accounts" && active !== "Home" && active !== "Overview" && active !== "Activity" && !(mode === "business" && active === "Analytics") && active !== "Customers" && active !== "Invoices" && active !== "Audit log" && !(mode === "business" && active === "Team") && <section className="data-card workspace-placeholder">
