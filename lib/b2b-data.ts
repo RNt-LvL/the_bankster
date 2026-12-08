@@ -19,6 +19,7 @@ export type BusinessInvoice = {
   currency: "USDT" | "TON";
   status: "draft" | "void";
   description: string | null;
+  dueDate: string | null;
   createdAt: string;
 };
 
@@ -45,6 +46,7 @@ export type NewBusinessInvoice = {
   amount: string;
   currency: "USDT" | "TON";
   description?: string | null;
+  dueDate?: string | null;
 };
 
 export interface OrganizationDataRepository extends OrganizationAuthorizationRepository {
@@ -100,7 +102,7 @@ function normalizeCustomer(input: unknown): NewBusinessCustomer | null {
 function normalizeInvoice(input: unknown): NewBusinessInvoice | null {
   if (typeof input !== "object" || input === null || Array.isArray(input)) return null;
   const value = input as Record<string, unknown>;
-  if (Object.keys(value).some((key) => !["customerId", "amount", "currency", "description"].includes(key))) return null;
+  if (Object.keys(value).some((key) => !["customerId", "amount", "currency", "description", "dueDate"].includes(key))) return null;
   if (
     typeof value.customerId !== "string" ||
     value.customerId.length < 1 ||
@@ -116,7 +118,10 @@ function normalizeInvoice(input: unknown): NewBusinessInvoice | null {
   if (value.description !== undefined && value.description !== null && typeof value.description !== "string") return null;
   const description = typeof value.description === "string" ? value.description.trim() : null;
   if (description !== null && (description.length > 2000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(description))) return null;
-  return { customerId: value.customerId, amount: value.amount, currency: value.currency, description };
+  if (value.dueDate !== undefined && value.dueDate !== null && typeof value.dueDate !== "string") return null;
+  const dueDate = typeof value.dueDate === "string" ? value.dueDate : null;
+  if (dueDate !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || new Date(dueDate + "T00:00:00.000Z").toISOString().slice(0, 10) !== dueDate)) return null;
+  return { customerId: value.customerId, amount: value.amount, currency: value.currency, description, dueDate };
 }
 
 async function authorize(
