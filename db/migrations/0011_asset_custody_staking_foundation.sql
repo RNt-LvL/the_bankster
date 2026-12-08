@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS public.asset_accounts (
   )),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (id, organization_id),
+  UNIQUE (id, organization_id, network),
   UNIQUE (id, organization_id, asset_code, network)
 );
 
@@ -102,8 +103,8 @@ CREATE TABLE IF NOT EXISTS public.asset_receive_addresses (
   derivation_reference TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (network, address),
-  FOREIGN KEY (account_id, organization_id)
-    REFERENCES public.asset_accounts (id, organization_id) ON DELETE RESTRICT
+  FOREIGN KEY (account_id, organization_id, network)
+    REFERENCES public.asset_accounts (id, organization_id, network) ON DELETE RESTRICT
 );
 
 CREATE TABLE IF NOT EXISTS public.asset_staking_positions (
