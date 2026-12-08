@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS public.asset_accounts (
     'available', 'locked_staking', 'pending_deposit', 'platform_suspense'
   )),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (id, organization_id),
   UNIQUE (id, organization_id, asset_code, network)
 );
 
@@ -32,7 +33,8 @@ CREATE TABLE IF NOT EXISTS public.asset_ledger_transactions (
   reference TEXT CHECK (reference IS NULL OR length(reference) <= 256),
   metadata JSONB NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(metadata) = 'object'),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (organization_id, idempotency_key)
+  UNIQUE (organization_id, idempotency_key),
+  UNIQUE (id, organization_id)
 );
 
 CREATE INDEX IF NOT EXISTS asset_ledger_transactions_org_created_idx
