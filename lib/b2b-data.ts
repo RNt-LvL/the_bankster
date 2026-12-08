@@ -120,7 +120,15 @@ function normalizeInvoice(input: unknown): NewBusinessInvoice | null {
   if (description !== null && (description.length > 2000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(description))) return null;
   if (value.dueDate !== undefined && value.dueDate !== null && typeof value.dueDate !== "string") return null;
   const dueDate = typeof value.dueDate === "string" ? value.dueDate : null;
-  if (dueDate !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || new Date(dueDate + "T00:00:00.000Z").toISOString().slice(0, 10) !== dueDate)) return null;
+  if (dueDate !== null) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return null;
+    const year = Number(dueDate.slice(0, 4));
+    const month = Number(dueDate.slice(5, 7));
+    const day = Number(dueDate.slice(8, 10));
+    const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if (month < 1 || month > 12 || day < 1 || day > daysInMonth[month - 1]) return null;
+  }
   return { customerId: value.customerId, amount: value.amount, currency: value.currency, description, dueDate };
 }
 
