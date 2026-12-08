@@ -164,6 +164,7 @@ export default function Home() {
       setInvoiceAmount("");
       setInvoiceCurrency("USDT");
       setInvoiceDescription("");
+      setInvoiceDueDate("");
       setOrganizationId(null);
       setDemoCustomers([]);
       setDemoInvoices([]);
