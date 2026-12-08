@@ -161,6 +161,8 @@ test("rejects malformed customers and invoices before any write", async () => {
     { customerId: "c1", amount: "1", currency: "BTC" },
     { customerId: "c1", amount: "1", currency: "TON", organizationId: "org_b" },
     { customerId: "c1", amount: "1", currency: "TON", dueDate: "2026-02-30" },
+    { customerId: "c1", amount: "1", currency: "TON", dueDate: "2026-13-01" },
+    { customerId: "c1", amount: "1", currency: "TON", dueDate: "2026-04-31" },
     { customerId: "c1", amount: "1", currency: "TON", dueDate: "12/31/2026" },
     { customerId: "c1", amount: "1", currency: "TON", dueDate: 20261231 }
   ]) {
