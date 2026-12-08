@@ -38,7 +38,7 @@ type CustomerRow = {
 };
 type InvoiceRow = {
   id: string; customer_id: string; amount: string | number; currency: "USDT" | "TON";
-  status: "draft" | "void"; description: string | null; created_at: Date | string;
+  status: "draft" | "void"; description: string | null; due_date: string | null; created_at: Date | string;
 };
 
 function customer(row: CustomerRow): BusinessCustomer {
@@ -47,7 +47,7 @@ function customer(row: CustomerRow): BusinessCustomer {
 function invoice(row: InvoiceRow): BusinessInvoice {
   return {
     id: row.id, customerId: row.customer_id, amount: String(row.amount), currency: row.currency,
-    status: row.status, description: row.description, createdAt: new Date(row.created_at).toISOString()
+    status: row.status, description: row.description, dueDate: row.due_date ? String(row.due_date).slice(0, 10) : null, createdAt: new Date(row.created_at).toISOString()
   };
 }
 
@@ -496,7 +496,7 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         );
         if (current.rows[0]?.status !== "draft") return null;
         const updated = await tx.query<InvoiceRow>(
-          "UPDATE business_invoices SET status = 'void', updated_at = now() WHERE organization_id = $1 AND id = $2 AND status = 'draft' RETURNING id, customer_id, amount::text AS amount, currency, status, description, created_at",
+          "UPDATE business_invoices SET status = 'void', updated_at = now() WHERE organization_id = $1 AND id = $2 AND status = 'draft' RETURNING id, customer_id, amount::text AS amount, currency, status, description, due_date::text AS due_date, created_at",
           [organizationId, invoiceId]
         );
         const row = updated.rows[0];
@@ -512,7 +512,7 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     async listInvoices(organizationId) {
       return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
         const result = await tx.query<InvoiceRow>(
-        "SELECT id, customer_id, amount::text AS amount, currency, status, description, created_at FROM business_invoices WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 1000",
+        "SELECT id, customer_id, amount::text AS amount, currency, status, description, due_date::text AS due_date, created_at FROM business_invoices WHERE organization_id = $1 ORDER BY created_at DESC LIMIT 1000",
         [organizationId]
       );
       return result.rows.map(invoice);
@@ -529,8 +529,8 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         );
         if (!customerExists.rows[0]) throw new Error("CUSTOMER_NOT_IN_ORGANIZATION");
         const result = await tx.query<InvoiceRow>(
-          "INSERT INTO business_invoices (id, organization_id, customer_id, amount, currency, status, description, created_by_user_id) VALUES ($1, $2, $3, $4::numeric, $5, 'draft', $6, $7) RETURNING id, customer_id, amount::text AS amount, currency, status, description, created_at",
-          [randomUUID(), organizationId, input.customerId, input.amount, input.currency, input.description ?? null, createdByUserId]
+          "INSERT INTO business_invoices (id, organization_id, customer_id, amount, currency, status, description, due_date, created_by_user_id) VALUES ($1, $2, $3, $4::numeric, $5, 'draft', $6, $7::date, $8) RETURNING id, customer_id, amount::text AS amount, currency, status, description, due_date::text AS due_date, created_at",
+          [randomUUID(), organizationId, input.customerId, input.amount, input.currency, input.description ?? null, input.dueDate ?? null, createdByUserId]
         );
         const row = result.rows[0];
         if (!row) throw new Error("INVOICE_INSERT_FAILED");

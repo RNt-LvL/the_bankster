@@ -18,9 +18,9 @@ function repository(): OrganizationDataRepository & { isAuthSessionActive?: (ses
     async createCustomer(org, user, input) { return { id: org + "_new", ...input, createdAt: "2026-01-01T00:00:00.000Z" }; },
     async updateCustomer(org, user, customerId, input) { return customerId === "org_a_c" ? { id: customerId, ...input, createdAt: "2026-01-01T00:00:00.000Z" } : null; },
     async deleteCustomer(_org, _user, customerId) { if (customerId === "linked") throw new Error("CUSTOMER_HAS_INVOICES"); return customerId === "org_a_c"; },
-    async listInvoices(org) { return [{ id: org + "_i", customerId: "c1", amount: "1.25", currency: "USDT", status: "draft", description: null, createdAt: "2026-01-01T00:00:00.000Z" }]; },
-    async createInvoice(org, user, input) { return { id: org + "_new_i", ...input, status: "draft", description: input.description ?? null, createdAt: "2026-01-01T00:00:00.000Z" }; },
-    async voidInvoice(org, user, invoiceId) { return { id: invoiceId, customerId: "c1", amount: "1.25", currency: "USDT", status: "void", description: null, createdAt: "2026-01-01T00:00:00.000Z" }; }
+    async listInvoices(org) { return [{ id: org + "_i", customerId: "c1", amount: "1.25", currency: "USDT", status: "draft", description: null, dueDate: null, createdAt: "2026-01-01T00:00:00.000Z" }]; },
+    async createInvoice(org, user, input) { return { id: org + "_new_i", ...input, status: "draft", description: input.description ?? null, dueDate: input.dueDate ?? null, createdAt: "2026-01-01T00:00:00.000Z" }; },
+    async voidInvoice(org, user, invoiceId) { return { id: invoiceId, customerId: "c1", amount: "1.25", currency: "USDT", status: "void", description: null, dueDate: null, createdAt: "2026-01-01T00:00:00.000Z" }; }
   };
 }
 async function authCookie() {

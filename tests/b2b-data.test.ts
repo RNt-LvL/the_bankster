@@ -61,7 +61,7 @@ function fixture(role: "owner" | "admin" | "accountant" | "viewer" | null = "own
     async listInvoices(org) { calls.push("list-invoices:" + org); return invoices; },
     async createInvoice(org, user, input) {
       calls.push("create-invoice:" + org + ":" + user);
-      const record = { id: "invoice_1", ...input, status: "draft" as const, description: input.description ?? null, createdAt: new Date().toISOString() };
+      const record = { id: "invoice_1", ...input, status: "draft" as const, description: input.description ?? null, dueDate: input.dueDate ?? null, createdAt: new Date().toISOString() };
       invoices.push(record);
       return record;
     },
@@ -107,7 +107,7 @@ test("invoice writes are available to accountant/admin/owner but not viewer", as
   for (const role of ["owner", "admin", "accountant"] as const) {
     const f = fixture(role);
     const result = await createOrganizationInvoice(session, "org_a", {
-      customerId: "customer_1", amount: "12.340000001", currency: "USDT", description: "Consulting"
+      customerId: "customer_1", amount: "12.340000001", currency: "USDT", description: "Consulting", dueDate: "2026-12-31"
     }, f.repository);
     assert.equal(result.ok, true, role);
     assert.ok(f.calls.includes("create-invoice:org_a:internal-user"));
@@ -120,7 +120,7 @@ test("invoice writes are available to accountant/admin/owner but not viewer", as
 
 test("only invoice managers can void an existing draft", async () => {
   const owner = fixture("owner");
-  owner.invoices.push({ id: "invoice_1", customerId: "customer_1", amount: "5", currency: "USDT", status: "draft", description: null, createdAt: new Date().toISOString() });
+  owner.invoices.push({ id: "invoice_1", customerId: "customer_1", amount: "5", currency: "USDT", status: "draft", description: null, dueDate: null, createdAt: new Date().toISOString() });
   const result = await voidOrganizationInvoice(session, "org_a", "invoice_1", owner.repository);
   assert.equal(result.ok, true);
   assert.equal(owner.invoices[0].status, "void");
@@ -159,7 +159,12 @@ test("rejects malformed customers and invoices before any write", async () => {
     { customerId: "c1", amount: "1000000000001", currency: "USDT" },
     { customerId: "c1", amount: "1.1234567890", currency: "USDT" },
     { customerId: "c1", amount: "1", currency: "BTC" },
-    { customerId: "c1", amount: "1", currency: "TON", organizationId: "org_b" }
+    { customerId: "c1", amount: "1", currency: "TON", organizationId: "org_b" },
+    { customerId: "c1", amount: "1", currency: "TON", dueDate: "2026-02-30" },
+    { customerId: "c1", amount: "1", currency: "TON", dueDate: "2026-13-01" },
+    { customerId: "c1", amount: "1", currency: "TON", dueDate: "2026-04-31" },
+    { customerId: "c1", amount: "1", currency: "TON", dueDate: "12/31/2026" },
+    { customerId: "c1", amount: "1", currency: "TON", dueDate: 20261231 }
   ]) {
     const result = await createOrganizationInvoice(session, "org_a", input, f.repository);
     assert.deepEqual(result, { ok: false, status: 400, reason: "invalid_invoice" });
@@ -238,7 +243,7 @@ test("customer deletion is tenant-authorized and blocked when invoices exist", a
   assert.ok(owner.calls.includes("delete-customer:org_a:internal-user:customer_1"));
 
   const linked = fixture("admin");
-  linked.invoices.push({ id: "invoice_1", customerId: "customer_1", amount: "1", currency: "TON", status: "draft", description: null, createdAt: new Date().toISOString() });
+  linked.invoices.push({ id: "invoice_1", customerId: "customer_1", amount: "1", currency: "TON", status: "draft", description: null, dueDate: null, createdAt: new Date().toISOString() });
   assert.deepEqual(await deleteOrganizationCustomer(session, "org_a", { customerId: "customer_1" }, linked.repository), {
     ok: false, status: 409, reason: "customer_has_invoices"
   });

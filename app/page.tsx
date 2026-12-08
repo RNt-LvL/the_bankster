@@ -22,7 +22,7 @@ type TonTransaction = {
 };
 type TonAccount = { balanceNano: string; priceUsd: number | null; usdtBalance: string | null; usdtPriceUsd: number | null; transactions: TonTransaction[]; fetchedAt: string };
 type DemoCustomer = { id: string; name: string; email: string };
-type DemoInvoice = { id: string; customer: string; amount: string; currency: "USDT" | "TON"; description: string | null; createdAt: string; status: "Draft" | "Void" };
+type DemoInvoice = { id: string; customer: string; amount: string; currency: "USDT" | "TON"; description: string | null; dueDate: string | null; createdAt: string; status: "Draft" | "Void" };
 function formatInvoiceAmount(amount: string, locale: string) {
   const [whole, fraction = ""] = amount.split(".");
   const trimmedFraction = fraction.replace(/0+$/, "");
@@ -100,6 +100,7 @@ export default function Home() {
   const [invoiceAmount, setInvoiceAmount] = useState("");
   const [invoiceCurrency, setInvoiceCurrency] = useState<"USDT" | "TON">("USDT");
   const [invoiceDescription, setInvoiceDescription] = useState("");
+  const [invoiceDueDate, setInvoiceDueDate] = useState("");
   const [auditEvents, setAuditEvents] = useState<OrganizationAuditEvent[]>([]);
   const [auditFilter, setAuditFilter] = useState<"all" | "customers" | "invoices" | "team">("all");
   const [auditLoading, setAuditLoading] = useState(false);
@@ -163,6 +164,7 @@ export default function Home() {
       setInvoiceAmount("");
       setInvoiceCurrency("USDT");
       setInvoiceDescription("");
+      setInvoiceDueDate("");
       setOrganizationId(null);
       setDemoCustomers([]);
       setDemoInvoices([]);
@@ -255,11 +257,11 @@ export default function Home() {
         }
         const customers = customersData.data as Array<{id:string;name:string;email:string;createdAt:string}>;
         const customerNames = new Map(customers.map((item) => [item.id, item.name]));
-        const invoices = (invoicesData.data as Array<{id:string;customerId:string;amount:string;currency:"USDT"|"TON";status:"draft"|"void";description:string|null;createdAt:string}>)
+        const invoices = (invoicesData.data as Array<{id:string;customerId:string;amount:string;currency:"USDT"|"TON";status:"draft"|"void";description:string|null;dueDate:string|null;createdAt:string}>)
           .filter((item) => customerNames.has(item.customerId))
           .map((item) => ({
             id: item.id, customer: customerNames.get(item.customerId)!, amount: item.amount,
-            currency: item.currency, description: item.description, createdAt: item.createdAt, status: item.status === "void" ? "Void" as const : "Draft" as const
+            currency: item.currency, description: item.description, dueDate: item.dueDate ?? null, createdAt: item.createdAt, status: item.status === "void" ? "Void" as const : "Draft" as const
           }));
         setDemoCustomers(customers.map(({id,name,email}) => ({id,name,email})));
         setDemoInvoices(invoices);
@@ -590,8 +592,8 @@ export default function Home() {
 
   function exportInvoices() {
     downloadCsv("the-bankster-draft-invoices.csv", [
-      ["Customer", "Amount", "Currency", "Description", "Status", "Created at"],
-      ...demoInvoices.map((invoice) => [invoice.customer, invoice.amount, invoice.currency, invoice.description ?? "", invoice.status, invoice.createdAt])
+      ["Customer", "Amount", "Currency", "Description", "Due date", "Status", "Created at"],
+      ...demoInvoices.map((invoice) => [invoice.customer, invoice.amount, invoice.currency, invoice.description ?? "", invoice.dueDate ?? "", invoice.status, invoice.createdAt])
     ]);
   }
 
@@ -669,18 +671,19 @@ export default function Home() {
       const response = await fetch(`/api/b2b/invoices?organizationId=${encodeURIComponent(organizationId)}`, {
         method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ customerId: customer.id, amount: invoiceAmount, currency: invoiceCurrency, description: invoiceDescription.trim() || null })
+        body: JSON.stringify({ customerId: customer.id, amount: invoiceAmount, currency: invoiceCurrency, description: invoiceDescription.trim() || null, dueDate: invoiceDueDate || null })
       });
       const result = await response.json();
       if (workspaceEpochRef.current !== requestEpoch || organizationId !== requestOrganizationId) return;
       if (!response.ok || !result.data) throw new Error("Не удалось сохранить черновик счёта в базе.");
       setDemoInvoices((items) => [...items, {
         id: result.data.id, customer: customer.name, amount: String(result.data.amount),
-        currency: result.data.currency, description: result.data.description ?? null, createdAt: result.data.createdAt,
+        currency: result.data.currency, description: result.data.description ?? null, dueDate: result.data.dueDate ?? null, createdAt: result.data.createdAt,
         status: result.data.status === "void" ? "Void" : "Draft"
       }]);
       setInvoiceAmount("");
       setInvoiceDescription("");
+      setInvoiceDueDate("");
     } catch (error) {
       if (workspaceEpochRef.current === requestEpoch && organizationId === requestOrganizationId) setBackupMessage(error instanceof Error ? error.message : "Ошибка сохранения счёта.");
     } finally {
@@ -1114,10 +1117,11 @@ export default function Home() {
             <label>{t("Invoice currency")}<select value={invoiceCurrency} onChange={(event) => setInvoiceCurrency(event.target.value as "USDT" | "TON")}><option value="USDT">USDT</option><option value="TON">TON</option></select></label>
             <label>{t("Amount")} ({invoiceCurrency})<input type="number" min="0.000000001" max="1000000000000" step="0.000000001" value={invoiceAmount} onChange={(event) => setInvoiceAmount(event.target.value)} placeholder={invoiceCurrency === "USDT" ? "100.00" : "1.5"} required /></label>
             <label>{t("Description (optional)")}<input type="text" maxLength={2000} value={invoiceDescription} onChange={(event) => setInvoiceDescription(event.target.value)} placeholder={t("Description (optional)")} /></label>
+            <label>{t("Due date (optional)")}<input type="date" value={invoiceDueDate} onChange={(event) => setInvoiceDueDate(event.target.value)} /></label>
             <button type="submit" disabled={!storageReady || !demoCustomers.length || b2bSaving}>＋ {t(b2bSaving ? "Saving…" : "Create draft")}</button>
           </form>}
           {(storageWarning || backupMessage) && <p className="demo-disclaimer" role={storageWarning ? "alert" : "status"}>{storageWarning || backupMessage}</p>}
-          <div className="demo-records">{demoInvoices.length ? [...demoInvoices].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).map((invoice) => <div className="demo-record" key={invoice.id}><span><b>{invoice.customer}</b><small>{new Date(invoice.createdAt).toLocaleDateString(locale)} · {t(invoice.status)}</small>{invoice.description && <small>{invoice.description}</small>}</span><strong>{formatInvoiceAmount(invoice.amount, locale)} {invoice.currency}</strong>{canManageInvoices && invoice.status === "Draft" && <button type="button" className="export-button" onClick={() => voidDraftInvoice(invoice.id)} disabled={!storageReady || b2bSaving || invoiceVoidingId !== null}>{invoiceVoidingId === invoice.id ? t("Voiding…") : t("Void invoice")}</button>}</div>) : <div className="empty-transactions"><b>{t("No draft invoices")}</b><small>{t("Add a customer first, then create a local draft.")}</small></div>}</div>
+          <div className="demo-records">{demoInvoices.length ? [...demoInvoices].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).map((invoice) => <div className="demo-record" key={invoice.id}><span><b>{invoice.customer}</b><small>{new Date(invoice.createdAt).toLocaleDateString(locale)} · {t(invoice.status)}</small>{invoice.description && <small>{invoice.description}</small>}{invoice.dueDate && <small>{t("Due")}: {new Date(invoice.dueDate + "T00:00:00").toLocaleDateString(locale)}</small>}</span><strong>{formatInvoiceAmount(invoice.amount, locale)} {invoice.currency}</strong>{canManageInvoices && invoice.status === "Draft" && <button type="button" className="export-button" onClick={() => voidDraftInvoice(invoice.id)} disabled={!storageReady || b2bSaving || invoiceVoidingId !== null}>{invoiceVoidingId === invoice.id ? t("Voiding…") : t("Void invoice")}</button>}</div>) : <div className="empty-transactions"><b>{t("No draft invoices")}</b><small>{t("Add a customer first, then create a local draft.")}</small></div>}</div>
           <p className="demo-disclaimer">{t("Invoices are saved as drafts in your organization’s database. No payment is collected.")}</p>
         </section>}
         {active !== "Accounts" && active !== "Home" && active !== "Overview" && active !== "Activity" && !(mode === "business" && active === "Analytics") && active !== "Customers" && active !== "Invoices" && active !== "Audit log" && !(mode === "business" && active === "Team") && <section className="data-card workspace-placeholder">
