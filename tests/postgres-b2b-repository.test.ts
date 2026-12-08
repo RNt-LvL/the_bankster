@@ -36,7 +36,7 @@ test("customer and invoice writes are tenant-scoped and audit logged atomically"
       }
       if (text.includes("FROM business_customers")) return { rows: [{ id: "c1" } as unknown as Row] };
       if (text.includes("INSERT INTO business_invoices")) {
-        return { rows: [{ id: "i1", customer_id: "c1", amount: "12.5", currency: "USDT", status: "draft", description: null, created_at: "2026-01-01T00:00:00Z" } as unknown as Row] };
+        return { rows: [{ id: "i1", customer_id: "c1", amount: "12.5", currency: "USDT", status: "draft", description: null, due_date: "2026-12-31", created_at: "2026-01-01T00:00:00Z" } as unknown as Row] };
       }
       return { rows: [] as Row[] };
     },
@@ -51,9 +51,13 @@ test("customer and invoice writes are tenant-scoped and audit logged atomically"
   await repo.listInvoices("org_a");
   const created = await repo.createCustomer("org_a", "u1", { name: "Acme", email: "a@b.co" });
   assert.equal(created.id, "c1");
-  const createdInvoice = await repo.createInvoice("org_a", "u1", { customerId: "c1", amount: "12.5", currency: "USDT" });
+  const createdInvoice = await repo.createInvoice("org_a", "u1", { customerId: "c1", amount: "12.5", currency: "USDT", dueDate: "2026-12-31" });
   assert.equal(createdInvoice.amount, "12.5");
   assert.equal(createdInvoice.status, "draft");
+  assert.equal(createdInvoice.dueDate, "2026-12-31");
+  const invoiceInsert = calls.find(call => call.text.includes("INSERT INTO business_invoices"));
+  assert.ok(invoiceInsert?.text.includes("due_date"));
+  assert.equal(invoiceInsert?.values[6], "2026-12-31");
   assert.equal(transactionCount, 4);
   const auditCalls = calls.filter(call => call.text.includes("INSERT INTO organization_audit_events"));
   assert.equal(auditCalls.length, 2);
