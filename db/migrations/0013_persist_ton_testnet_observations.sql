@@ -90,6 +90,19 @@ BEGIN
     RAISE EXCEPTION 'INVALID_ASSET_OBSERVATION_INPUT' USING ERRCODE = '22023';
   END IF;
 
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('bankster:ton-testnet-watch:' || p_organization_id, 0)
+  );
+  IF NOT EXISTS (
+    SELECT 1 FROM public.asset_chain_watch_addresses
+     WHERE organization_id = p_organization_id AND network = 'ton-testnet' AND address = p_address
+  ) AND (
+    SELECT count(*) FROM public.asset_chain_watch_addresses
+     WHERE organization_id = p_organization_id AND network = 'ton-testnet'
+  ) >= 50 THEN
+    RAISE EXCEPTION 'TON_TESTNET_WATCH_ADDRESS_LIMIT_REACHED' USING ERRCODE = '54000';
+  END IF;
+
   INSERT INTO public.asset_chain_watch_addresses (id, organization_id, network, address)
   VALUES (pg_catalog.gen_random_uuid()::pg_catalog.text, p_organization_id, 'ton-testnet', p_address)
   ON CONFLICT (organization_id, network, address)
