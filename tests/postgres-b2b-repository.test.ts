@@ -683,7 +683,7 @@ test("persists TON testnet observations through the tenant-scoped database funct
       calls.push({ text, values });
       assert.equal(inTransaction, true);
       if (text.includes("record_ton_testnet_observations")) {
-        return { rows: [{ inserted_count: 2 } as unknown as Row] };
+        return { rows: [{ inserted_count: 1 } as unknown as Row] };
       }
       return { rows: [] as Row[] };
     },
@@ -698,10 +698,10 @@ test("persists TON testnet observations through the tenant-scoped database funct
     source: null, destination: "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     amountNano: "1000000000"
   }];
-  assert.equal(await repo.recordTonTestnetObservations("org_a", transfers[0].destination, transfers), 2);
+  assert.equal(await repo.recordTonTestnetObservations("org_a", transfers[0].destination, transfers), 1);
   const call = calls.find((entry) => entry.text.includes("record_ton_testnet_observations"));
   assert.ok(call);
-  assert.match(call.text, /public\\.record_ton_testnet_observations\\(\\$1, \\$2, \\$3::jsonb\\)/);
+  assert.match(call.text, /public\.record_ton_testnet_observations\(\$1, \$2, \$3::jsonb\)/);
   assert.deepEqual(call.values.slice(0, 2), ["org_a", transfers[0].destination]);
   assert.deepEqual(JSON.parse(String(call.values[2])), transfers);
   assert.deepEqual(calls.find((entry) => entry.text.includes("set_config"))?.values, ["org_a"]);
