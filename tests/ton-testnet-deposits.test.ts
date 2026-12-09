@@ -20,6 +20,11 @@ test("extracts only positive inbound native TON transfers to the requested addre
         in_msg: { source: SENDER, destination: "0:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", value: "200" }
       },
       {
+        transaction_id: { hash: HASH, lt: "123456" },
+        utime: 1796800000,
+        in_msg: { source: SENDER, destination: WALLET, value: "1000000000" }
+      },
+      {
         transaction_id: { hash: "C".repeat(64) },
         in_msg: { source: SENDER, destination: WALLET, value: "0" }
       }
