@@ -63,6 +63,8 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/invoice_due_dates.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0011_asset_custody_staking_foundation.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/asset_ledger_foundation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0012_immutable_balanced_asset_ledger.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/asset_ledger_posting_invariants.sql
 
   build:
     runs-on: ubuntu-latest
@@ -105,6 +107,8 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/invoice_due_dates.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0011_asset_custody_staking_foundation.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/asset_ledger_foundation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0012_immutable_balanced_asset_ledger.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/asset_ledger_posting_invariants.sql
           # Syntax-check the read-only preflight against the disposable CI database.
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/diagnostics/rls_preflight.sql
       - uses: actions/setup-node@v4
