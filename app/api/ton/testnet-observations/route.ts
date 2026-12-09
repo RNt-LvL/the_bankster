@@ -26,7 +26,7 @@ function errorResponse(message: string, status: number) {
 export async function GET(request: NextRequest) {
   const organizationId = request.nextUrl.searchParams.get("organizationId")?.trim() ?? "";
   const rawAddress = request.nextUrl.searchParams.get("address")?.trim();
-  const address = rawAddress ? normalizeTonAddress(rawAddress) : undefined;
+  const address: string | undefined = rawAddress ? normalizeTonAddress(rawAddress) ?? undefined : undefined;
   const rawLimit = request.nextUrl.searchParams.get("limit");
   const limit = rawLimit === null ? 100 : Number(rawLimit);
 
