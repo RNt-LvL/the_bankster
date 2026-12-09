@@ -33,11 +33,23 @@ CREATE TABLE IF NOT EXISTS public.asset_chain_observations (
 CREATE INDEX IF NOT EXISTS asset_chain_observations_org_address_time_idx
   ON public.asset_chain_observations (organization_id, watch_address_id, observed_at DESC);
 
+CREATE OR REPLACE FUNCTION public.reject_asset_chain_observation_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog
+AS $function$
+BEGIN
+  RAISE EXCEPTION 'Chain observations are immutable'
+    USING ERRCODE = '55000';
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.reject_asset_chain_observation_mutation() FROM PUBLIC;
+
 DROP TRIGGER IF EXISTS asset_chain_observations_immutable
   ON public.asset_chain_observations;
 CREATE TRIGGER asset_chain_observations_immutable
   BEFORE UPDATE OR DELETE ON public.asset_chain_observations
-  FOR EACH ROW EXECUTE FUNCTION public.reject_asset_ledger_mutation();
+  FOR EACH ROW EXECUTE FUNCTION public.reject_asset_chain_observation_mutation();
 
 ALTER TABLE public.asset_chain_watch_addresses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.asset_chain_watch_addresses FORCE ROW LEVEL SECURITY;
