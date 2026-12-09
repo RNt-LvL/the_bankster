@@ -24,7 +24,7 @@ Never store seed phrases or raw private keys in PostgreSQL, application environm
 ### Testnet observation persistence implemented in draft PR #36
 
 - `GET /api/ton/testnet-deposits?address=<wallet>` remains a read-only public testnet lookup.
-- Authenticated `POST /api/ton/testnet-deposits` requires a valid Telegram session, an active server-side session record, same-origin request validation, and organization membership before it queries and stores events.
+- Authenticated `POST /api/ton/testnet-deposits` requires a valid Telegram session, an active server-side session record, same-origin request validation, and owner/admin/accountant membership before it queries and stores events. Each organization can watch at most 50 addresses.
 - Migration `0013_persist_ton_testnet_observations.sql` adds tenant-scoped watch-address and observation tables. A fixed-purpose SECURITY DEFINER function is the only runtime write path; the runtime role receives SELECT and EXECUTE, not direct INSERT/UPDATE/DELETE on these tables.
 - The database function verifies transaction-local tenant context, validates each event again, stores immutable observation facts, and ignores duplicate network/transaction hashes. CI exercises tenant mismatch rejection, RLS visibility, idempotency, and denial of direct runtime writes.
 - Responses remain `observationOnly: true` and `ledgerCredited: false`. This is a bounded testnet polling foundation, not a production chain indexer: no durable chain cursor, reorg/finality policy, USDT jetton support, or automatic ledger posting exists. No balances or staking positions are created.
