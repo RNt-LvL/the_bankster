@@ -125,7 +125,8 @@ export async function POST(request: NextRequest) {
       return errorResponse("Authentication required.", 401);
     }
     const organizations = await repository.listUserOrganizations(session.telegramUserId);
-    if (!organizations.some((organization) => organization.organizationId === organizationId)) {
+    const organization = organizations.find((entry) => entry.organizationId === organizationId);
+    if (!organization || !["owner", "admin", "accountant"].includes(organization.role)) {
       return errorResponse("Organization access denied.", 403);
     }
 
