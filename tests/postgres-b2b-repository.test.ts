@@ -761,6 +761,6 @@ test("lists persisted TON testnet observations under the selected tenant context
   assert.deepEqual(query.values, [
     "org_a", "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 25
   ]);
-  assert.match(query.text, /o\\.organization_id = \\$1/);
+  assert.match(query.text, /o\.organization_id = \$1/);
   assert.deepEqual(calls.find((entry) => entry.text.includes("set_config"))?.values, ["org_a"]);
 });
