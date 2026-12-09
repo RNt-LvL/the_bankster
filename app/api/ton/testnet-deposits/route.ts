@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) return errorResponse("Invalid request origin.", 403);
-  if (!/^application\\/json\\s*(?:;|$)/i.test(request.headers.get("content-type") ?? "")) {
+  if (!/^application\/json\s*(?:;|$)/i.test(request.headers.get("content-type") ?? "")) {
     return errorResponse("A JSON request body is required.", 415);
   }
 
