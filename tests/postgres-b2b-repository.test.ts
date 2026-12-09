@@ -727,3 +727,40 @@ test("rejects oversized TON testnet observation batches before database work", a
     /INVALID_TESTNET_OBSERVATIONS/
   );
 });
+
+
+test("lists persisted TON testnet observations under the selected tenant context", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      assert.equal(inTransaction, true);
+      if (text.includes("FROM public.asset_chain_observations")) {
+        return { rows: [{
+          transaction_hash: "A".repeat(64), logical_time: "123", source_address: null,
+          destination_address: "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          amount_atomic: "1000000000", block_utime: "1796800000", observed_at: "2026-12-09T12:00:00Z"
+        } as unknown as Row] };
+      }
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const observations = await repo.listTonTestnetObservations(
+    "org_a", "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 25
+  );
+  assert.equal(observations.length, 1);
+  assert.equal(observations[0].amountNano, "1000000000");
+  assert.equal(observations[0].timestamp, 1796800000);
+  const query = calls.find((entry) => entry.text.includes("FROM public.asset_chain_observations"))!;
+  assert.deepEqual(query.values, [
+    "org_a", "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 25
+  ]);
+  assert.match(query.text, /o\\.organization_id = \\$1/);
+  assert.deepEqual(calls.find((entry) => entry.text.includes("set_config"))?.values, ["org_a"]);
+});
