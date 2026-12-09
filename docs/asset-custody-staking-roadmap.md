@@ -21,9 +21,10 @@ The asset schema introduced in migrations 0011 and 0012 is groundwork only. It i
 Never store seed phrases or raw private keys in PostgreSQL, application environment variables, logs, or support tooling.
 
 
-### Testnet observer implemented in draft PR #36
+### Testnet observation persistence implemented in draft PR #36
 
-- `GET /api/ton/testnet-deposits?address=<wallet>` queries TON Center testnet and returns up to 20 recent inbound native TON messages whose destination matches the requested wallet.
-- The parser validates the address, transaction hash, positive integer nanoTON amount, and exact destination match.
-- The response labels itself `observationOnly: true` and `ledgerCredited: false`. Nothing is persisted and no customer balance is created.
-- This is a bounded read-only integration probe, not a production chain indexer. It has no durable cursor, webhook, reorg/finality policy, USDT jetton support, or automatic ledger posting.
+- `GET /api/ton/testnet-deposits?address=<wallet>` remains a read-only public testnet lookup.
+- Authenticated `POST /api/ton/testnet-deposits` requires a valid Telegram session, an active server-side session record, same-origin request validation, and organization membership before it queries and stores events.
+- Migration `0013_persist_ton_testnet_observations.sql` adds tenant-scoped watch-address and observation tables. A fixed-purpose SECURITY DEFINER function is the only runtime write path; the runtime role receives SELECT and EXECUTE, not direct INSERT/UPDATE/DELETE on these tables.
+- The database function verifies transaction-local tenant context, validates each event again, stores immutable observation facts, and ignores duplicate network/transaction hashes. CI exercises tenant mismatch rejection, RLS visibility, idempotency, and denial of direct runtime writes.
+- Responses remain `observationOnly: true` and `ledgerCredited: false`. This is a bounded testnet polling foundation, not a production chain indexer: no durable chain cursor, reorg/finality policy, USDT jetton support, or automatic ledger posting exists. No balances or staking positions are created.
