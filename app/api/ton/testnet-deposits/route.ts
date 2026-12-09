@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { normalizeTonAddress } from "../../../../../lib/ton-address.ts";
-import { parseTestnetIncomingTransfers } from "../../../../../lib/ton-testnet-deposits.ts";
-import { consumeTonAccountRequest } from "../../../../../lib/ton-inbound-rate-limit.ts";
-import { readBoundedJson } from "../../../../../lib/read-bounded-json.ts";
+import { normalizeTonAddress } from "../../../../lib/ton-address.ts";
+import { parseTestnetIncomingTransfers } from "../../../../lib/ton-testnet-deposits.ts";
+import { consumeTonAccountRequest } from "../../../../lib/ton-inbound-rate-limit.ts";
+import { readBoundedJson } from "../../../../lib/read-bounded-json.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
