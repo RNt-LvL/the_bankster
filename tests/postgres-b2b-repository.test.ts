@@ -673,3 +673,57 @@ test("customer deletion locks the customer, refuses linked invoices, and writes 
   };
   await assert.rejects(createPostgresB2BRepository(linkedSql).deleteCustomer("org_a", "owner_1", "c1"), /CUSTOMER_HAS_INVOICES/);
 });
+
+
+test("persists TON testnet observations through the tenant-scoped database function", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      assert.equal(inTransaction, true);
+      if (text.includes("record_ton_testnet_observations")) {
+        return { rows: [{ inserted_count: 2 } as unknown as Row] };
+      }
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const transfers = [{
+    transactionHash: "A".repeat(64), logicalTime: "123", timestamp: 1796800000,
+    source: null, destination: "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    amountNano: "1000000000"
+  }];
+  assert.equal(await repo.recordTonTestnetObservations("org_a", transfers[0].destination, transfers), 2);
+  const call = calls.find((entry) => entry.text.includes("record_ton_testnet_observations"));
+  assert.ok(call);
+  assert.match(call.text, /public\\.record_ton_testnet_observations\\(\\$1, \\$2, \\$3::jsonb\\)/);
+  assert.deepEqual(call.values.slice(0, 2), ["org_a", transfers[0].destination]);
+  assert.deepEqual(JSON.parse(String(call.values[2])), transfers);
+  assert.deepEqual(calls.find((entry) => entry.text.includes("set_config"))?.values, ["org_a"]);
+});
+
+test("rejects oversized TON testnet observation batches before database work", async () => {
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(): Promise<{ rows: Row[] }> {
+      throw new Error("Database should not be called");
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  await assert.rejects(
+    repo.recordTonTestnetObservations("org_a", "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      Array.from({ length: 21 }, () => ({
+        transactionHash: "A".repeat(64), logicalTime: null, timestamp: null,
+        source: null, destination: "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        amountNano: "1"
+      }))),
+    /INVALID_TESTNET_OBSERVATIONS/
+  );
+});
