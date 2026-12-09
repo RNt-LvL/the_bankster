@@ -27,6 +27,10 @@ export type PostgresB2BRepository = OrganizationDataRepository & {
   revokeAuthSession(sessionId: string): Promise<void>;
   listUserOrganizations(telegramUserId: number): Promise<UserOrganization[]>;
   ensureTelegramWorkspace(telegramUserId: number): Promise<{ userId: string; organizationId: string }>;
+  recordTonTestnetObservations(organizationId: string, address: string, transfers: Array<{
+    transactionHash: string; logicalTime: string | null; timestamp: number | null;
+    source: string | null; destination: string; amountNano: string;
+  }>): Promise<number>;
   createOrganizationInvitation(organizationId: string, actorUserId: string, actorRole: "owner" | "admin", role: "admin" | "accountant" | "viewer", tokenHash: string, expiresAt: Date): Promise<{ id: string; role: "admin" | "accountant" | "viewer"; expiresAt: string }>;
   listOrganizationInvitations(organizationId: string): Promise<Array<{ id: string; role: "admin" | "accountant" | "viewer"; createdAt: string; expiresAt: string; status: "active" | "accepted" | "revoked" | "expired" }>>;
   revokeOrganizationInvitation(organizationId: string, invitationId: string, actorUserId: string, actorRole: "owner" | "admin"): Promise<boolean>;
@@ -137,6 +141,21 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         const row = result.rows[0];
         if (!row) throw new Error("TELEGRAM_WORKSPACE_BOOTSTRAP_FAILED");
         return { userId: row.user_id, organizationId: row.organization_id };
+      });
+    },
+
+    async recordTonTestnetObservations(organizationId, address, transfers) {
+      if (!Array.isArray(transfers) || transfers.length > 20) throw new Error("INVALID_TESTNET_OBSERVATIONS");
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<{ inserted_count: number | string }>(
+          "SELECT public.record_ton_testnet_observations($1, $2, $3::jsonb) AS inserted_count",
+          [organizationId, address, JSON.stringify(transfers)]
+        );
+        const inserted = Number(result.rows[0]?.inserted_count ?? 0);
+        if (!Number.isSafeInteger(inserted) || inserted < 0 || inserted > transfers.length) {
+          throw new Error("INVALID_TESTNET_OBSERVATION_RESULT");
+        }
+        return inserted;
       });
     },
 
