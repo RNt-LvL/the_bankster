@@ -136,3 +136,8 @@ Browser / Telegram Mini App
 The current `main` branch contains the B2B workspace, Telegram authentication with revocable sessions and replay protection, organization membership and invitations, tenant-scoped customer and draft-invoice APIs, customer editing/deletion, member role management/removal, audit filtering/export, and PostgreSQL RLS. Recent changes include [PR #21](https://github.com/RNt-LvL/the_bankster/pull/21) (selected organization heading) and [PR #22](https://github.com/RNt-LvL/the_bankster/pull/22) (organization-backed operational analytics). The preview is deployed on Render Free and uses Neon Free PostgreSQL. CI runs application tests, lint, production build, migration checks, and RLS migration-role assertions. A successful CI run and live deploy do not replace end-to-end Telegram-client testing, independent security review, or production-readiness checks.
 
 A successful build/CI run does not replace live wallet testing, security review, or production readiness checks.
+
+
+### TON testnet deposit observer
+
+Draft PR #36 also adds a read-only testnet observer at `GET /api/ton/testnet-deposits?address=<wallet>`. It queries the public TON Center testnet API and returns recent native TON inbound messages addressed to the exact normalized wallet address. Responses are explicitly marked `observationOnly: true` and `ledgerCredited: false`; the endpoint does not persist observations, create customer balances, or write to the asset ledger. It is for testnet integration checks only, is rate-limited per application process, and must not be used to represent mainnet deposits or proof of customer funds. USDT jetton transfers, deposit finality policy, persistent indexing, idempotent reconciliation, and ledger crediting are not implemented.
