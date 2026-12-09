@@ -37,10 +37,18 @@ BEGIN
     RAISE EXCEPTION 'Ledger balance validation must be deferred until all entries are posted';
   END IF;
 
-  IF pg_catalog.has_function_privilege(
-    'public', 'public.reject_asset_ledger_mutation()', 'EXECUTE'
-  ) OR pg_catalog.has_function_privilege(
-    'public', 'public.assert_asset_ledger_transaction_balanced()', 'EXECUTE'
+  IF EXISTS (
+    SELECT 1
+      FROM pg_catalog.pg_proc p
+      CROSS JOIN LATERAL pg_catalog.aclexplode(
+        COALESCE(p.proacl, pg_catalog.acldefault('f', p.proowner))
+      ) acl
+     WHERE p.oid IN (
+       'public.reject_asset_ledger_mutation()'::regprocedure,
+       'public.assert_asset_ledger_transaction_balanced()'::regprocedure
+     )
+       AND acl.grantee = 0
+       AND acl.privilege_type = 'EXECUTE'
   ) THEN
     RAISE EXCEPTION 'Trigger functions must not be directly executable by PUBLIC';
   END IF;
