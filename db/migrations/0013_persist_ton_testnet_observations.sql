@@ -33,6 +33,12 @@ CREATE TABLE IF NOT EXISTS public.asset_chain_observations (
 CREATE INDEX IF NOT EXISTS asset_chain_observations_org_address_time_idx
   ON public.asset_chain_observations (organization_id, watch_address_id, observed_at DESC);
 
+DROP TRIGGER IF EXISTS asset_chain_observations_immutable
+  ON public.asset_chain_observations;
+CREATE TRIGGER asset_chain_observations_immutable
+  BEFORE UPDATE OR DELETE ON public.asset_chain_observations
+  FOR EACH ROW EXECUTE FUNCTION public.reject_asset_ledger_mutation();
+
 ALTER TABLE public.asset_chain_watch_addresses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.asset_chain_watch_addresses FORCE ROW LEVEL SECURITY;
 CREATE POLICY asset_chain_watch_addresses_org_select
