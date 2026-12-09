@@ -31,6 +31,10 @@ export type PostgresB2BRepository = OrganizationDataRepository & {
     transactionHash: string; logicalTime: string | null; timestamp: number | null;
     source: string | null; destination: string; amountNano: string;
   }>): Promise<number>;
+  listTonTestnetObservations(organizationId: string, address?: string, limit?: number): Promise<Array<{
+    transactionHash: string; logicalTime: string | null; source: string | null;
+    destination: string; amountNano: string; timestamp: number | null; observedAt: string;
+  }>>;
   createOrganizationInvitation(organizationId: string, actorUserId: string, actorRole: "owner" | "admin", role: "admin" | "accountant" | "viewer", tokenHash: string, expiresAt: Date): Promise<{ id: string; role: "admin" | "accountant" | "viewer"; expiresAt: string }>;
   listOrganizationInvitations(organizationId: string): Promise<Array<{ id: string; role: "admin" | "accountant" | "viewer"; createdAt: string; expiresAt: string; status: "active" | "accepted" | "revoked" | "expired" }>>;
   revokeOrganizationInvitation(organizationId: string, invitationId: string, actorUserId: string, actorRole: "owner" | "admin"): Promise<boolean>;
@@ -156,6 +160,37 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
           throw new Error("INVALID_TESTNET_OBSERVATION_RESULT");
         }
         return inserted;
+      });
+    },
+
+    async listTonTestnetObservations(organizationId, address, limit = 100) {
+      const safeLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<{
+          transaction_hash: string; logical_time: string | null; source_address: string | null;
+          destination_address: string; amount_atomic: string | number; block_utime: string | number | null;
+          observed_at: Date | string;
+        }>(
+          `SELECT o.transaction_hash, o.logical_time, o.source_address, o.destination_address,
+                  o.amount_atomic::text AS amount_atomic, o.block_utime, o.observed_at
+             FROM public.asset_chain_observations AS o
+             INNER JOIN public.asset_chain_watch_addresses AS w
+               ON w.id = o.watch_address_id AND w.organization_id = o.organization_id
+            WHERE o.organization_id = $1
+              AND ($2::text IS NULL OR w.address = $2)
+            ORDER BY o.observed_at DESC, o.transaction_hash
+            LIMIT $3`,
+          [organizationId, address ?? null, safeLimit]
+        );
+        return result.rows.map((row) => ({
+          transactionHash: row.transaction_hash,
+          logicalTime: row.logical_time,
+          source: row.source_address,
+          destination: row.destination_address,
+          amountNano: String(row.amount_atomic),
+          timestamp: row.block_utime === null ? null : Number(row.block_utime),
+          observedAt: new Date(row.observed_at).toISOString()
+        }));
       });
     },
 
