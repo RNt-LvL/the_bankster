@@ -25,6 +25,35 @@ DECLARE
     'timestamp', 1796800000
   ));
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_trigger
+     WHERE tgname = 'asset_chain_observations_immutable' AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'Persisted chain observations must be immutable';
+  END IF;
+
+  IF pg_catalog.has_table_privilege('bankster_runtime', 'public.asset_chain_watch_addresses', 'INSERT')
+     OR pg_catalog.has_table_privilege('bankster_runtime', 'public.asset_chain_watch_addresses', 'UPDATE')
+     OR pg_catalog.has_table_privilege('bankster_runtime', 'public.asset_chain_watch_addresses', 'DELETE')
+     OR pg_catalog.has_table_privilege('bankster_runtime', 'public.asset_chain_observations', 'INSERT')
+     OR pg_catalog.has_table_privilege('bankster_runtime', 'public.asset_chain_observations', 'UPDATE')
+     OR pg_catalog.has_table_privilege('bankster_runtime', 'public.asset_chain_observations', 'DELETE') THEN
+    RAISE EXCEPTION 'Runtime must not have direct write privileges on observation tables';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+      FROM pg_catalog.pg_proc p
+      CROSS JOIN LATERAL pg_catalog.aclexplode(
+        COALESCE(p.proacl, pg_catalog.acldefault('f', p.proowner))
+      ) acl
+     WHERE p.oid = 'public.record_ton_testnet_observations(text,text,jsonb)'::pg_catalog.regprocedure
+       AND acl.grantee = 0
+       AND acl.privilege_type = 'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'Observation persistence function must not be executable by PUBLIC';
+  END IF;
+
   inserted_count := public.record_ton_testnet_observations(
     'test_ton_observer_org', test_address, transfer_payload
   );
