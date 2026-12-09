@@ -19,3 +19,11 @@ The asset schema introduced in migrations 0011 and 0012 is groundwork only. It i
 5. Add staking only after selecting the protocol, understanding slashing/unbonding risks, and validating the full accounting/reconciliation path.
 
 Never store seed phrases or raw private keys in PostgreSQL, application environment variables, logs, or support tooling.
+
+
+### Testnet observer implemented in draft PR #36
+
+- `GET /api/ton/testnet-deposits?address=<wallet>` queries TON Center testnet and returns up to 20 recent inbound native TON messages whose destination matches the requested wallet.
+- The parser validates the address, transaction hash, positive integer nanoTON amount, and exact destination match.
+- The response labels itself `observationOnly: true` and `ledgerCredited: false`. Nothing is persisted and no customer balance is created.
+- This is a bounded read-only integration probe, not a production chain indexer. It has no durable cursor, webhook, reorg/finality policy, USDT jetton support, or automatic ledger posting.
