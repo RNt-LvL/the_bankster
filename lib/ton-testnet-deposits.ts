@@ -54,7 +54,7 @@ export function parseTestnetIncomingTransfers(
 
     const source = normalizeTonAddress(message.source);
     const rawLogicalTime = transactionId.lt;
-    const logicalTime = (typeof rawLogicalTime === "string" && /^\\d{1,24}$/.test(rawLogicalTime)) ||
+    const logicalTime = (typeof rawLogicalTime === "string" && /^\d{1,24}$/.test(rawLogicalTime)) ||
       (typeof rawLogicalTime === "number" && Number.isSafeInteger(rawLogicalTime) && rawLogicalTime >= 0)
       ? String(rawLogicalTime)
       : null;
