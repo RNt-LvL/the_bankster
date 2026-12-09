@@ -27,6 +27,7 @@ export function parseTestnetIncomingTransfers(
   }
 
   const transfers: TestnetIncomingTransfer[] = [];
+  const seenTransactions = new Set<string>();
   for (const candidate of payload.result.slice(0, 20)) {
     if (!isRecord(candidate)) continue;
     const transactionId = isRecord(candidate.transaction_id) ? candidate.transaction_id : null;
@@ -47,9 +48,15 @@ export function parseTestnetIncomingTransfers(
       destination !== expectedAddress
     ) continue;
 
+    // A provider page can contain repeated rows; expose each chain transaction once.
+    if (seenTransactions.has(hash)) continue;
+    seenTransactions.add(hash);
+
     const source = normalizeTonAddress(message.source);
-    const logicalTime = typeof transactionId.lt === "string" || typeof transactionId.lt === "number"
-      ? String(transactionId.lt)
+    const rawLogicalTime = transactionId.lt;
+    const logicalTime = (typeof rawLogicalTime === "string" && /^\\d{1,24}$/.test(rawLogicalTime)) ||
+      (typeof rawLogicalTime === "number" && Number.isSafeInteger(rawLogicalTime) && rawLogicalTime >= 0)
+      ? String(rawLogicalTime)
       : null;
     const timestamp = typeof candidate.utime === "number" &&
       Number.isSafeInteger(candidate.utime) && candidate.utime > 0
