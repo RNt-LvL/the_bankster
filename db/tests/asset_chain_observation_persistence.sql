@@ -47,7 +47,10 @@ BEGIN
       CROSS JOIN LATERAL pg_catalog.aclexplode(
         COALESCE(p.proacl, pg_catalog.acldefault('f', p.proowner))
       ) acl
-     WHERE p.oid = 'public.record_ton_testnet_observations(text,text,jsonb)'::pg_catalog.regprocedure
+     WHERE p.oid IN (
+       'public.record_ton_testnet_observations(text,text,jsonb)'::pg_catalog.regprocedure,
+       'public.reject_asset_chain_observation_mutation()'::pg_catalog.regprocedure
+     )
        AND acl.grantee = 0
        AND acl.privilege_type = 'EXECUTE'
   ) THEN
