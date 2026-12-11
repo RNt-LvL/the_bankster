@@ -156,3 +156,17 @@ jobs:
           BANKSTER_RUN_POSTGRES_INTEGRATION: "1"
       - run: npm run lint
       - run: npm run build
+
+  ton-proof-verifier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/ton-proof-verifier/go.mod
+          cache-dependency-path: services/ton-proof-verifier/go.mod
+      - name: Test bounded TON Merkle proof primitive
+        working-directory: services/ton-proof-verifier
+        run: |
+          go test -race -count=1 ./...
+          go vet ./...
