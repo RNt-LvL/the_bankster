@@ -170,7 +170,7 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
 
     async recordTonTestnetObservationPage(organizationId, address, transfers, cursor) {
       if (!Array.isArray(transfers) || transfers.length > 100) throw new Error("INVALID_TESTNET_OBSERVATIONS");
-      if (cursor && (!/^\\d{1,24}$/.test(cursor.lt) || !/^[A-Za-z0-9_+/=-]{16,128}$/.test(cursor.hash))) {
+      if (cursor && (!/^\d{1,24}$/.test(cursor.lt) || !/^[A-Za-z0-9_+/=-]{16,128}$/.test(cursor.hash))) {
         throw new Error("INVALID_TESTNET_CURSOR");
       }
       return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
