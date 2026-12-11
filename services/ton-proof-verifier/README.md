@@ -29,3 +29,9 @@ The function contract requires the caller to supply a root hash that has already
 The caller must derive the 32-byte validator IDs and public keys from a key block whose provenance has already been authenticated. The caller must also construct the exact TON block-signature payload (including TON's required domain prefix and block root/file hashes). This primitive intentionally does not parse a TON key block, derive validator IDs, construct the signing payload, verify a key-block transition, or sync masterchain history.
 
 Tests cover exact-threshold rejection, weighted quorum, duplicate and unknown signers, duplicate validator IDs, and tampered signatures. A successful result is not standalone proof of a canonical TON block and must not unlock deposit credit.
+
+## TON-specific signing inputs
+
+`ton_signing.go` now builds the canonical 68-byte block-signature payload from the `0x706e0bc5` domain tag, the 32-byte root hash, and the 32-byte serialized file hash. It also derives `node_id_short` as SHA256 of the TL-serialized `pub.ed25519#4813b4c6` constructor plus the 32-byte public key. Validator records are rejected if their supplied ID does not match the derived ID.
+
+These encodings follow the TON trustless-interaction reference and TON core implementation. They are still primitives: the authenticated source of the validator public keys and weights, key-block transitions, and masterchain history are not implemented here.
