@@ -98,7 +98,7 @@ BEGIN
 
   IF p_address IS NULL OR p_address !~ '^-?[0-9]+:[0-9a-f]{64}$'
      OR p_transfers IS NULL OR pg_catalog.jsonb_typeof(p_transfers) <> 'array'
-     OR pg_catalog.jsonb_array_length(p_transfers) > 20 THEN
+     OR pg_catalog.jsonb_array_length(p_transfers) > 100 THEN
     RAISE EXCEPTION 'INVALID_ASSET_OBSERVATION_INPUT' USING ERRCODE = '22023';
   END IF;
 
