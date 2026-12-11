@@ -132,3 +132,4 @@ func ParseCurrentMasterchainValidatorSet(configParam34 *cell.Cell) (ParsedValida
 	}
 	return result, nil
 }
+
