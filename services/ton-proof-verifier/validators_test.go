@@ -7,14 +7,16 @@ import (
 	"testing"
 )
 
-func testValidator(t *testing.T, idByte byte, weight uint64) (Validator, ed25519.PrivateKey) {
+func testValidator(t *testing.T, weight uint64) (Validator, ed25519.PrivateKey) {
 	t.Helper()
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var id [32]byte
-	id[0] = idByte
+	id, err := TONValidatorNodeID(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return Validator{ID: id, PublicKey: pub, Weight: weight}, priv
 }
 
@@ -24,9 +26,9 @@ func signFor(v Validator, key ed25519.PrivateKey, message []byte) ValidatorSigna
 
 func TestVerifyWeightedValidatorSignaturesRequiresStrictSupermajority(t *testing.T) {
 	message := []byte("TON block signing payload")
-	v1, k1 := testValidator(t, 1, 1)
-	v2, k2 := testValidator(t, 2, 1)
-	v3, k3 := testValidator(t, 3, 1)
+	v1, k1 := testValidator(t, 1)
+	v2, k2 := testValidator(t, 1)
+	v3, k3 := testValidator(t, 1)
 
 	// Exactly two thirds is not enough: TON requires strictly more than 2/3.
 	err := VerifyWeightedValidatorSignatures(message, []Validator{v1, v2, v3},
@@ -43,9 +45,9 @@ func TestVerifyWeightedValidatorSignaturesRequiresStrictSupermajority(t *testing
 
 func TestVerifyWeightedValidatorSignaturesUsesWeight(t *testing.T) {
 	message := []byte("block")
-	heavy, heavyKey := testValidator(t, 1, 5)
-	light1, _ := testValidator(t, 2, 1)
-	light2, _ := testValidator(t, 3, 1)
+	heavy, heavyKey := testValidator(t, 5)
+	light1, _ := testValidator(t, 1)
+	light2, _ := testValidator(t, 1)
 
 	err := VerifyWeightedValidatorSignatures(message,
 		[]Validator{heavy, light1, light2},
@@ -57,8 +59,8 @@ func TestVerifyWeightedValidatorSignaturesUsesWeight(t *testing.T) {
 
 func TestRejectsDuplicateUnknownAndInvalidSignatures(t *testing.T) {
 	message := []byte("block")
-	v1, k1 := testValidator(t, 1, 2)
-	v2, _ := testValidator(t, 2, 1)
+	v1, k1 := testValidator(t, 2)
+	v2, _ := testValidator(t, 1)
 	valid := signFor(v1, k1, message)
 
 	if err := VerifyWeightedValidatorSignatures(message, []Validator{v1, v2}, []ValidatorSignature{valid, valid}); !errors.Is(err, ErrDuplicateSignature) {
@@ -79,7 +81,7 @@ func TestRejectsDuplicateUnknownAndInvalidSignatures(t *testing.T) {
 
 func TestRejectsDuplicateValidatorAndInvalidSet(t *testing.T) {
 	message := []byte("block")
-	v1, k1 := testValidator(t, 1, 1)
+	v1, k1 := testValidator(t, 1)
 	if err := VerifyWeightedValidatorSignatures(message, []Validator{v1, v1}, []ValidatorSignature{signFor(v1, k1, message)}); !errors.Is(err, ErrDuplicateValidator) {
 		t.Fatalf("expected duplicate validator rejection, got %v", err)
 	}
