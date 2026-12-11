@@ -67,10 +67,10 @@ ALTER FUNCTION public.update_ton_testnet_observation_cursor(
 ) OWNER TO bankster_rls_definer;
 REVOKE CREATE ON SCHEMA public FROM bankster_rls_definer;
 REVOKE ALL ON FUNCTION public.update_ton_testnet_observation_cursor(
-  pg_catalog.text, pg_catalog.text, pg_catalog.text, pg_catalog.text, pg_catalog.boolean
+  pg_catalog.text, pg_catalog.text, pg_catalog.text, pg_catalog.text, pg_catalog.bool
 ) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.update_ton_testnet_observation_cursor(
-  pg_catalog.text, pg_catalog.text, pg_catalog.text, pg_catalog.text, pg_catalog.boolean
+  pg_catalog.text, pg_catalog.text, pg_catalog.text, pg_catalog.text, pg_catalog.bool
 ) TO bankster_runtime;
 REVOKE bankster_rls_definer FROM CURRENT_USER;
 
