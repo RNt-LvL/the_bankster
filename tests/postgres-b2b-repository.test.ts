@@ -707,6 +707,30 @@ test("persists TON testnet observations through the tenant-scoped database funct
   assert.deepEqual(calls.find((entry) => entry.text.includes("set_config"))?.values, ["org_a"]);
 });
 
+test("records append-only TON provider checks through the tenant-scoped database function", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      assert.equal(inTransaction, true);
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  await repo.recordTonTestnetObservationCheck("org_a", "A".repeat(64), "provider_seen");
+  const call = calls.find((entry) => entry.text.includes("record_ton_testnet_observation_check"));
+  assert.ok(call);
+  assert.match(call.text, /public\.record_ton_testnet_observation_check\(\$1, \$2, \$3\)/);
+  assert.deepEqual(call.values, ["org_a", "A".repeat(64), "provider_seen"]);
+  assert.deepEqual(calls.find((entry) => entry.text.includes("set_config"))?.values, ["org_a"]);
+  await assert.rejects(repo.recordTonTestnetObservationCheck("org_a", "bad hash", "provider_seen"), /INVALID_TESTNET_OBSERVATION_HASH/);
+ });
+
 test("reads and advances the TON testnet cursor in the same tenant-scoped transaction as a page", async () => {
   const calls: Array<{ text: string; values: readonly unknown[] }> = [];
   let inTransaction = false;
