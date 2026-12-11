@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { matchesTestnetTransaction } from "../../../../../lib/ton-testnet-deposits.ts";
 import { consumeTonAccountRequest } from "../../../../../lib/ton-inbound-rate-limit.ts";
 import { readBoundedJson } from "../../../../../lib/read-bounded-json.ts";
 import { getB2BRepository } from "../../../../../lib/b2b-db.ts";
@@ -105,20 +106,13 @@ export async function POST(request: NextRequest) {
       return errorResponse("TON testnet provider is unavailable; the observation remains unverified.", 503);
     }
 
-    if (!isRecord(payload) || payload.ok !== true || !Array.isArray(payload.result)) {
+    const found = matchesTestnetTransaction(payload, target.logicalTime, transactionHash);
+    if (found === null) {
       await repository.recordTonTestnetObservationCheck(
         organizationId, transactionHash, "provider_unavailable"
       );
       return errorResponse("TON testnet provider returned an invalid response; the observation remains unverified.", 502);
     }
-
-    const found = payload.result.some((item) => {
-      if (!isRecord(item) || !isRecord(item.transaction_id)) return false;
-      const hash = item.transaction_id.hash;
-      const lt = item.transaction_id.lt;
-      return typeof hash === "string" && hash.toLowerCase() === transactionHash.toLowerCase() &&
-        (typeof lt === "string" || typeof lt === "number") && String(lt) === target.logicalTime;
-    });
 
     if (!found) {
       return NextResponse.json(
