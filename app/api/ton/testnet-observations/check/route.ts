@@ -85,6 +85,7 @@ export async function POST(request: NextRequest) {
     url.searchParams.set("lt", target.logicalTime);
     url.searchParams.set("hash", transactionHash);
     url.searchParams.set("limit", "1");
+    url.searchParams.set("archival", "true");
 
     let payload: unknown;
     try {
