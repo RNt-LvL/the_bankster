@@ -6,9 +6,13 @@ BEGIN;
 ALTER TABLE public.asset_chain_watch_addresses
   ADD COLUMN IF NOT EXISTS history_backfill_complete BOOLEAN NOT NULL DEFAULT FALSE;
 
+GRANT bankster_rls_definer TO CURRENT_USER WITH SET TRUE, INHERIT TRUE;
+SET ROLE bankster_rls_definer;
 DROP FUNCTION IF EXISTS public.update_ton_testnet_observation_cursor(
   pg_catalog.text, pg_catalog.text, pg_catalog.text, pg_catalog.text
 );
+RESET ROLE;
+REVOKE bankster_rls_definer FROM CURRENT_USER;
 
 CREATE OR REPLACE FUNCTION public.update_ton_testnet_observation_cursor(
   p_organization_id pg_catalog.text,
