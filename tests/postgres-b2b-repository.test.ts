@@ -707,7 +707,7 @@ test("persists TON testnet observations through the tenant-scoped database funct
   assert.deepEqual(calls.find((entry) => entry.text.includes("set_config"))?.values, ["org_a"]);
 });
 
-test("rejects oversized TON testnet observation batches before database work", async () => {
+test("rejects TON testnet observation batches above one hundred before database work", async () => {
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(): Promise<{ rows: Row[] }> {
       throw new Error("Database should not be called");
@@ -719,7 +719,7 @@ test("rejects oversized TON testnet observation batches before database work", a
   const repo = createPostgresB2BRepository(sql);
   await assert.rejects(
     repo.recordTonTestnetObservations("org_a", "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      Array.from({ length: 21 }, () => ({
+      Array.from({ length: 101 }, () => ({
         transactionHash: "A".repeat(64), logicalTime: null, timestamp: null,
         source: null, destination: "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         amountNano: "1"
