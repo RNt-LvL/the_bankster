@@ -71,6 +71,12 @@ jobs:
           RESET ROLE;
           SQL
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/asset_chain_observation_persistence.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          SET ROLE bankster_migrator;
+          \\i db/migrations/0014_ton_testnet_pagination_cursor.sql
+          RESET ROLE;
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_testnet_pagination_cursor.sql
 
   build:
     runs-on: ubuntu-latest
@@ -117,6 +123,8 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/asset_ledger_posting_invariants.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0013_persist_ton_testnet_observations.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/asset_chain_observation_persistence.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0014_ton_testnet_pagination_cursor.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_testnet_pagination_cursor.sql
           # Syntax-check the read-only preflight against the disposable CI database.
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/diagnostics/rls_preflight.sql
       - uses: actions/setup-node@v4
