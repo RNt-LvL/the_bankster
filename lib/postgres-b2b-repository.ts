@@ -27,6 +27,11 @@ export type PostgresB2BRepository = OrganizationDataRepository & {
   revokeAuthSession(sessionId: string): Promise<void>;
   listUserOrganizations(telegramUserId: number): Promise<UserOrganization[]>;
   ensureTelegramWorkspace(telegramUserId: number): Promise<{ userId: string; organizationId: string }>;
+  getTonTestnetObservationCursor(organizationId: string, address: string): Promise<{ lt: string; hash: string } | null>;
+  recordTonTestnetObservationPage(organizationId: string, address: string, transfers: Array<{
+    transactionHash: string; logicalTime: string | null; timestamp: number | null;
+    source: string | null; destination: string; amountNano: string;
+  }>, cursor: { lt: string; hash: string } | null): Promise<number>;
   recordTonTestnetObservations(organizationId: string, address: string, transfers: Array<{
     transactionHash: string; logicalTime: string | null; timestamp: number | null;
     source: string | null; destination: string; amountNano: string;
@@ -145,6 +150,43 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         const row = result.rows[0];
         if (!row) throw new Error("TELEGRAM_WORKSPACE_BOOTSTRAP_FAILED");
         return { userId: row.user_id, organizationId: row.organization_id };
+      });
+    },
+
+    async getTonTestnetObservationCursor(organizationId, address) {
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<{ history_cursor_lt: string | null; history_cursor_hash: string | null }>(
+          `SELECT history_cursor_lt, history_cursor_hash
+             FROM public.asset_chain_watch_addresses
+            WHERE organization_id = $1 AND network = 'ton-testnet' AND address = $2
+            LIMIT 1`,
+          [organizationId, address]
+        );
+        const row = result.rows[0];
+        if (!row || row.history_cursor_lt === null || row.history_cursor_hash === null) return null;
+        return { lt: row.history_cursor_lt, hash: row.history_cursor_hash };
+      });
+    },
+
+    async recordTonTestnetObservationPage(organizationId, address, transfers, cursor) {
+      if (!Array.isArray(transfers) || transfers.length > 100) throw new Error("INVALID_TESTNET_OBSERVATIONS");
+      if (cursor && (!/^\\d{1,24}$/.test(cursor.lt) || !/^[A-Za-z0-9_+/=-]{16,128}$/.test(cursor.hash))) {
+        throw new Error("INVALID_TESTNET_CURSOR");
+      }
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<{ inserted_count: number | string }>(
+          "SELECT public.record_ton_testnet_observations($1, $2, $3::jsonb) AS inserted_count",
+          [organizationId, address, JSON.stringify(transfers)]
+        );
+        const inserted = Number(result.rows[0]?.inserted_count ?? 0);
+        if (!Number.isSafeInteger(inserted) || inserted < 0 || inserted > transfers.length) {
+          throw new Error("INVALID_TESTNET_OBSERVATION_RESULT");
+        }
+        await tx.query(
+          "SELECT public.update_ton_testnet_observation_cursor($1, $2, $3, $4)",
+          [organizationId, address, cursor?.lt ?? null, cursor?.hash ?? null]
+        );
+        return inserted;
       });
     },
 
