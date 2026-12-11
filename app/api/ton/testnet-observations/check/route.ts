@@ -19,10 +19,6 @@ function errorResponse(message: string, status: number) {
   );
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /**
  * Re-check one saved testnet observation against TON Center. A positive match
  * is append-only provider evidence, not a consensus proof or deposit credit.
