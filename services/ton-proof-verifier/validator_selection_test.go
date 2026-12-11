@@ -65,6 +65,28 @@ func TestParseMainchainValidatorsUsesCatchainConfig(t *testing.T) {
 	if parsed.Validators[0].Weight != 5 || parsed.Validators[1].Weight != 3 {
 		t.Fatalf("unexpected validator ordering: %+v", parsed.Validators)
 	}
+
+	// Catchain V2 may shuffle the masterchain validator order. The selector
+	// must follow the protocol PRNG rather than blindly taking dictionary order.
+	shuffledCatchain := cell.BeginCell().
+		MustStoreUInt(0xc2, 8).
+		MustStoreUInt(0, 7).
+		MustStoreUInt(1, 1).
+		MustStoreUInt(10, 32).
+		MustStoreUInt(10, 32).
+		MustStoreUInt(10, 32).
+		MustStoreUInt(10, 32).
+		EndCell()
+	shuffled, err := ParseMainchainValidators(shuffledCatchain, validatorSet, block, 150, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(shuffled.Validators) != 2 {
+		t.Fatalf("unexpected shuffled validator count: %d", len(shuffled.Validators))
+	}
+	if shuffled.Validators[0].ID == shuffled.Validators[1].ID {
+		t.Fatal("shuffled validator selection returned a duplicate")
+	}
 }
 
 func TestParseMainchainValidatorsRejectsInactiveOrInvalidInputs(t *testing.T) {
