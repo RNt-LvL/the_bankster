@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getTestnetTransactionPageCursor, parseTestnetIncomingTransfers } from "../lib/ton-testnet-deposits.ts";
+import { getTestnetTransactionPageCursor, matchesTestnetTransaction, parseTestnetIncomingTransfers } from "../lib/ton-testnet-deposits.ts";
 
 const WALLET = "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const SENDER = "0:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -93,4 +93,19 @@ test("rejects malformed pagination cursor data and returns an empty page boundar
     ok: true,
     result: [{ transaction_id: { lt: "not-lt", hash: "A".repeat(64) } }]
   }), null);
+});
+
+test("reconciliation matches only the exact transaction hash and logical time", () => {
+  const payload = {
+    ok: true,
+    result: [
+      { transaction_id: { hash: HASH, lt: "123" } },
+      { transaction_id: { hash: "B".repeat(64), lt: "456" } }
+    ]
+  };
+  assert.equal(matchesTestnetTransaction(payload, "123", HASH), true);
+  assert.equal(matchesTestnetTransaction(payload, "124", HASH), false);
+  assert.equal(matchesTestnetTransaction(payload, "123", "C".repeat(64)), false);
+  assert.equal(matchesTestnetTransaction({ ok: false, result: [] }, "123", HASH), null);
+  assert.equal(matchesTestnetTransaction(null, "123", HASH), null);
 });
