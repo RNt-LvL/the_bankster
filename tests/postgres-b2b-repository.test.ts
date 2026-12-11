@@ -707,6 +707,35 @@ test("persists TON testnet observations through the tenant-scoped database funct
   assert.deepEqual(calls.find((entry) => entry.text.includes("set_config"))?.values, ["org_a"]);
 });
 
+test("looks up the exact tenant-scoped TON observation target for reconciliation", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      assert.equal(inTransaction, true);
+      if (text.includes("asset_chain_observations AS o")) {
+        return { rows: [{ address: "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", logical_time: "12345" } as unknown as Row] };
+      }
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.deepEqual(await repo.getTonTestnetObservationTarget("org_a", "A".repeat(64)), {
+    address: "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    logicalTime: "12345"
+  });
+  const call = calls.find((entry) => entry.text.includes("asset_chain_observations AS o"));
+  assert.ok(call);
+  assert.match(call.text, /o\.transaction_hash = \$2/);
+  assert.deepEqual(call.values, ["org_a", "A".repeat(64)]);
+  assert.deepEqual(calls.find((entry) => entry.text.includes("set_config"))?.values, ["org_a"]);
+});
+
 test("records append-only TON provider checks through the tenant-scoped database function", async () => {
   const calls: Array<{ text: string; values: readonly unknown[] }> = [];
   let inTransaction = false;
