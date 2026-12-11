@@ -73,7 +73,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/asset_chain_observation_persistence.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           SET ROLE bankster_migrator;
-          \\i db/migrations/0014_ton_testnet_pagination_cursor.sql
+          \i db/migrations/0014_ton_testnet_pagination_cursor.sql
           RESET ROLE;
           SQL
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_testnet_pagination_cursor.sql
