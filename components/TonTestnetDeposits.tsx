@@ -11,11 +11,12 @@ type Observation = {
   amountNano: string;
   timestamp: number | null;
   observedAt: string;
+  finalityStatus: "unverified";
 };
 
 const copy: Record<Language, Record<string, string>> = {
   en: {
-    title: "TON testnet deposits", network: "TESTNET ONLY", address: "TON testnet address",
+    finality: "Finality status", title: "TON testnet deposits", network: "TESTNET ONLY", address: "TON testnet address",
     sync: "Sync next page", syncing: "Syncing…", refresh: "Refresh history", loading: "Loading observations…",
     empty: "No testnet observations saved yet.", help: "Enter a public TON testnet address. Each sync reads up to 100 transactions, stores inbound native TON facts, and saves a cursor for older history.", page: "Transactions in page", historyDone: "Available history edge reached; next sync checks the latest page.", moreHistory: "Older history page available; sync again to continue.",
     warning: "Observation only: these are testnet transactions, not customer funds. No balance is credited, and no deposit, withdrawal, custody or staking operation is performed.",
@@ -23,7 +24,7 @@ const copy: Record<Language, Record<string, string>> = {
     noOrg: "Load an authenticated organization workspace first.", invalid: "Enter a valid TON address.", historyError: "Could not load saved observations."
   },
   ru: {
-    title: "Тестовые депозиты TON", network: "ТОЛЬКО TESTNET", address: "Адрес TON testnet",
+    finality: "Статус финальности", title: "Тестовые депозиты TON", network: "ТОЛЬКО TESTNET", address: "Адрес TON testnet",
     sync: "Загрузить следующую страницу", syncing: "Синхронизация…", refresh: "Обновить историю", loading: "Загрузка наблюдений…",
     empty: "Сохранённых тестовых транзакций пока нет.", help: "Укажите публичный адрес TON testnet. Каждый запуск читает до 100 транзакций, сохраняет входящие переводы и курсор для продолжения истории.", page: "Транзакций на странице", historyDone: "Доступная история пройдена; следующий запуск проверит последние транзакции.", moreHistory: "Есть более старая страница истории; запустите синхронизацию ещё раз.",
     warning: "Только наблюдение: это тестовые транзакции, не средства клиентов. Баланс не пополняется; приём депозитов, вывод, хранение и стейкинг не выполняются.",
@@ -31,7 +32,7 @@ const copy: Record<Language, Record<string, string>> = {
     noOrg: "Сначала откройте авторизованное рабочее пространство организации.", invalid: "Введите корректный TON-адрес.", historyError: "Не удалось загрузить сохранённую историю."
   },
   tt: {
-    title: "TON testnet күчерүләре", network: "TESTNET КЫНА", address: "TON testnet адресы",
+    finality: "Финальлек статусы", title: "TON testnet күчерүләре", network: "TESTNET КЫНА", address: "TON testnet адресы",
     sync: "Киләсе битне синхронлаштыру", syncing: "Синхронлаштыру…", refresh: "Тарихны яңарту", loading: "Мәгълүмат йөкләнә…",
     empty: "Сакланган testnet күчерүләре юк.", help: "Ачык TON testnet адресын кертегез. Һәр синхронлаштыру 100 гә кадәр транзакцияне укый һәм иске тарих өчен курсор саклый.", page: "Биттәге транзакцияләр", historyDone: "Мөмкин булган тарих ахырына җиттек; киләсе синхронлаштыру соңгы битне тикшерәчәк.", moreHistory: "Искерәк тарих бите бар; дәвам итү өчен кабат синхронлаштырыгыз.",
     warning: "Бу бары тик күзәтү: тест челтәре транзакцияләре, клиент акчасы түгел. Баланс тулыландырылмый; депозит, чыгару, саклау яки стейкинг башкарылмый.",
@@ -39,7 +40,7 @@ const copy: Record<Language, Record<string, string>> = {
     noOrg: "Башта оешманың расланган эш киңлеген ачыгыз.", invalid: "Дөрес TON адресын кертегез.", historyError: "Сакланган тарихны йөкләп булмады."
   },
   zh: {
-    title: "TON 测试网入账观察", network: "仅限测试网", address: "TON 测试网地址",
+    finality: "最终性状态", title: "TON 测试网入账观察", network: "仅限测试网", address: "TON 测试网地址",
     sync: "同步下一页", syncing: "同步中…", refresh: "刷新记录", loading: "正在加载记录…",
     empty: "尚无已保存的测试网记录。", help: "输入公开的 TON 测试网地址。每次同步读取最多 100 笔交易，保存入账事实和历史分页游标。", page: "本页交易数", historyDone: "已到达当前可用历史边界；下次同步将检查最新交易。", moreHistory: "还有更早的历史页面；再次同步以继续。",
     warning: "仅供观察：这些是测试网交易，不是客户资金。不会增加余额，也不会执行存款、提款、托管或质押。",
@@ -47,7 +48,7 @@ const copy: Record<Language, Record<string, string>> = {
     noOrg: "请先打开已认证的组织工作区。", invalid: "请输入有效的 TON 地址。", historyError: "无法加载已保存记录。"
   },
   hi: {
-    title: "TON टेस्टनेट जमा अवलोकन", network: "केवल टेस्टनेट", address: "TON टेस्टनेट पता",
+    finality: "अंतिमता स्थिति", title: "TON टेस्टनेट जमा अवलोकन", network: "केवल टेस्टनेट", address: "TON टेस्टनेट पता",
     sync: "अगला पेज सिंक करें", syncing: "सिंक हो रहा है…", refresh: "इतिहास रीफ़्रेश करें", loading: "अवलोकन लोड हो रहे हैं…",
     empty: "अभी कोई टेस्टनेट अवलोकन सहेजा नहीं गया।", help: "सार्वजनिक TON टेस्टनेट पता दर्ज करें। हर सिंक अधिकतम 100 लेनदेन पढ़ता है और पुराने इतिहास के लिए कर्सर सहेजता है।", page: "पेज में लेनदेन", historyDone: "उपलब्ध इतिहास की सीमा मिल गई; अगला सिंक नवीनतम पेज जाँचेगा।", moreHistory: "पुराने इतिहास का अगला पेज उपलब्ध है; जारी रखने के लिए फिर सिंक करें।",
     warning: "केवल अवलोकन: ये टेस्टनेट लेनदेन हैं, ग्राहक की धनराशि नहीं। कोई बैलेंस क्रेडिट, जमा, निकासी, कस्टडी या स्टेकिंग नहीं होती।",
@@ -55,7 +56,7 @@ const copy: Record<Language, Record<string, string>> = {
     noOrg: "पहले प्रमाणित संगठन कार्यक्षेत्र खोलें।", invalid: "मान्य TON पता दर्ज करें।", historyError: "सहेजा गया इतिहास लोड नहीं हो सका।"
   },
   es: {
-    title: "Depósitos de prueba TON", network: "SOLO TESTNET", address: "Dirección TON testnet",
+    finality: "Estado de finalidad", title: "Depósitos de prueba TON", network: "SOLO TESTNET", address: "Dirección TON testnet",
     sync: "Sincronizar página siguiente", syncing: "Sincronizando…", refresh: "Actualizar historial", loading: "Cargando observaciones…",
     empty: "Todavía no hay observaciones de testnet guardadas.", help: "Introduce una dirección pública de TON testnet. Cada sincronización lee hasta 100 transacciones y guarda un cursor para continuar el historial antiguo.", page: "Transacciones de la página", historyDone: "Se alcanzó el límite del historial disponible; la próxima sincronización revisará la página más reciente.", moreHistory: "Hay una página de historial más antigua; vuelve a sincronizar para continuar.",
     warning: "Solo observación: son transacciones de prueba, no fondos de clientes. No se acredita saldo ni se realizan depósitos, retiros, custodia o staking.",
@@ -63,7 +64,7 @@ const copy: Record<Language, Record<string, string>> = {
     noOrg: "Primero abre un espacio de trabajo de organización autenticado.", invalid: "Introduce una dirección TON válida.", historyError: "No se pudo cargar el historial guardado."
   },
   ar: {
-    title: "مراقبة إيداعات TON التجريبية", network: "شبكة تجريبية فقط", address: "عنوان TON التجريبي",
+    finality: "حالة النهائية", title: "مراقبة إيداعات TON التجريبية", network: "شبكة تجريبية فقط", address: "عنوان TON التجريبي",
     sync: "مزامنة الصفحة التالية", syncing: "جارٍ المزامنة…", refresh: "تحديث السجل", loading: "جارٍ تحميل السجلات…",
     empty: "لا توجد سجلات تجريبية محفوظة بعد.", help: "أدخل عنوان TON تجريبيًا عامًا. تقرأ كل مزامنة ما يصل إلى 100 معاملة وتحفظ مؤشرًا لمتابعة السجل الأقدم.", page: "معاملات الصفحة", historyDone: "تم الوصول إلى حد السجل المتاح؛ ستفحص المزامنة التالية أحدث صفحة.", moreHistory: "توجد صفحة أقدم؛ أعد المزامنة للمتابعة.",
     warning: "للمراقبة فقط: هذه معاملات تجريبية وليست أموال عملاء. لا يُضاف أي رصيد ولا تُنفذ عمليات إيداع أو سحب أو حفظ أو تخزين.",
@@ -185,6 +186,7 @@ export default function TonTestnetDeposits({
               <span>
                 <b>{tr("amount")}: {formatTon(item.amountNano, locale)}</b>
                 <small>{tr("hash")}: <code>{item.transactionHash.slice(0, 18)}…</code></small>
+                <small>{tr("finality")}: {item.finalityStatus}</small>
                 <small>{tr("source")}: {item.source ?? "—"}</small>
                 <small>{tr("destination")}: {item.destination}</small>
               </span>
