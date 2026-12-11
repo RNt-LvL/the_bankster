@@ -33,6 +33,7 @@ CREATE POLICY asset_chain_verified_proofs_org_select
 REVOKE ALL ON TABLE public.asset_chain_verified_proofs
   FROM PUBLIC, bankster_runtime, bankster_rls_definer;
 GRANT SELECT ON TABLE public.asset_chain_verified_proofs TO bankster_rls_definer;
+GRANT SELECT ON TABLE public.asset_deposits TO bankster_rls_definer;
 
 CREATE OR REPLACE FUNCTION public.reject_asset_chain_verified_proof_mutation()
 RETURNS trigger
