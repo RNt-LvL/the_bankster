@@ -26,7 +26,7 @@ func TestVerifyWeightedValidatorSignaturesRequiresStrictSupermajority(t *testing
 	message := []byte("TON block signing payload")
 	v1, k1 := testValidator(t, 1, 1)
 	v2, k2 := testValidator(t, 2, 1)
-	v3, _ := testValidator(t, 3, 1)
+	v3, k3 := testValidator(t, 3, 1)
 
 	// Exactly two thirds is not enough: TON requires strictly more than 2/3.
 	err := VerifyWeightedValidatorSignatures(message, []Validator{v1, v2, v3},
@@ -36,27 +36,16 @@ func TestVerifyWeightedValidatorSignaturesRequiresStrictSupermajority(t *testing
 	}
 
 	if err := VerifyWeightedValidatorSignatures(message, []Validator{v1, v2, v3},
-		[]ValidatorSignature{signFor(v1, k1, message), signFor(v2, k2, message), signFor(v3, mustPrivateKey(t, v3), message)}); err != nil {
+		[]ValidatorSignature{signFor(v1, k1, message), signFor(v2, k2, message), signFor(v3, k3, message)}); err != nil {
 		t.Fatalf("expected all-validator quorum, got %v", err)
 	}
-}
-
-func mustPrivateKey(t *testing.T, v Validator) ed25519.PrivateKey {
-	t.Helper()
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = pub
-	_ = v
-	return priv
 }
 
 func TestVerifyWeightedValidatorSignaturesUsesWeight(t *testing.T) {
 	message := []byte("block")
 	heavy, heavyKey := testValidator(t, 1, 5)
-	light1, lightKey1 := testValidator(t, 2, 1)
-	light2, lightKey2 := testValidator(t, 3, 1)
+	light1, _ := testValidator(t, 2, 1)
+	light2, _ := testValidator(t, 3, 1)
 
 	err := VerifyWeightedValidatorSignatures(message,
 		[]Validator{heavy, light1, light2},
@@ -64,8 +53,6 @@ func TestVerifyWeightedValidatorSignaturesUsesWeight(t *testing.T) {
 	if err != nil {
 		t.Fatalf("weight 5 of total 7 should exceed 2/3: %v", err)
 	}
-	_ = lightKey1
-	_ = lightKey2
 }
 
 func TestRejectsDuplicateUnknownAndInvalidSignatures(t *testing.T) {
