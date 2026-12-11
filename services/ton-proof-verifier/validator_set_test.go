@@ -43,10 +43,10 @@ func TestParseCurrentMasterchainValidatorSet(t *testing.T) {
 	}
 	parsed, err := ParseCurrentMasterchainValidatorSet(buildValidatorSetCell(t, keys, weights, 2, 10))
 	if err != nil { t.Fatal(err) }
-	if parsed.Total != 3 || parsed.Main != 2 || parsed.TotalWeight != 10 || len(parsed.Validators) != 2 {
+	if parsed.Total != 3 || parsed.Main != 2 || parsed.TotalWeight != 10 || len(parsed.Validators) != 3 {
 		t.Fatalf("unexpected parsed validator set: %+v", parsed)
 	}
-	if parsed.Validators[0].Weight != 5 || parsed.Validators[1].Weight != 3 {
+	if parsed.Validators[0].Weight != 5 || parsed.Validators[1].Weight != 3 || parsed.Validators[2].Weight != 2 {
 		t.Fatalf("unexpected masterchain validator subset: %+v", parsed.Validators)
 	}
 }
