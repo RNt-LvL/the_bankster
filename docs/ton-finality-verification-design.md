@@ -34,3 +34,10 @@ TON's documentation describes basechain transaction proof as: authenticate a tru
 ## Current implementation state
 
 The current observer uses TON Center testnet polling and exact hash + logical-time rechecks. Those are provider-derived facts only. Migration `0016_unverified_ton_observation_finality.sql` deliberately permits only `finality_status = 'unverified'`. Migration `0018_require_verified_proof_for_deposit_credit.sql` adds an immutable proof-record table and deferred constraints requiring an exact proof match before a deposit can be marked credited or a `deposit_credit` ledger transaction can commit. Neither the runtime nor the existing RLS-definer role can insert proof records; there is no verifier role or proof-ingestion path yet, so all deposit credits remain blocked. There is no verifier, no finality promotion, no deposit credit, no withdrawal, no private-key custody, and no staking execution. This is intentional.
+
+
+## Initial isolated proof primitive
+
+The draft branch now contains `services/ton-proof-verifier`, a Go module pinned to `tonutils-go v1.20.0`. It performs bounded BOC decoding and checks a single Merkle-proof cell against a root hash supplied by a caller. The parser does not trust serialized hashes, limits payloads to 1 MiB and 4,096 cells, and has tests for a valid proof, a wrong trusted root, malformed input, and oversize input.
+
+This is only the low-level Merkle-cell primitive. The root is an input precondition, not authenticated by this module. The masterchain trust anchor, validator signatures and transitions, shard commitment, block parsing, transaction/account inclusion, and deposit semantics remain unimplemented. A passing unit test or this primitive's success must never promote an observation to finalized or allow ledger credit.
