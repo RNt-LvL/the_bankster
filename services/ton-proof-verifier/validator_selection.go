@@ -69,6 +69,20 @@ func ParseMainchainValidators(
 		return ParsedValidatorSet{}, ErrValidatorSetNotActive
 	}
 
+	// Run the independent strict parser as well: tonutils-go's selector sorts
+	// the dictionary and applies Catchain shuffling, while this parser enforces
+	// the complete dictionary count, contiguous indices, descriptor bounds,
+	// and aggregate weight before any validator can be used for signatures.
+	strictSet, err := ParseCurrentMasterchainValidatorSet(validatorSetCell)
+	if err != nil {
+		return ParsedValidatorSet{}, fmt.Errorf("%w: strict ConfigParam 34 validation: %v", ErrInvalidValidatorSetCell, err)
+	}
+	if strictSet.Total != result.Total || strictSet.Main != result.Main ||
+		strictSet.UtimeSince != result.UtimeSince || strictSet.UtimeUntil != result.UtimeUntil ||
+		strictSet.TotalWeight != result.TotalWeight {
+		return ParsedValidatorSet{}, ErrInvalidValidatorSetCell
+	}
+
 	selected, err := ton.GetMainValidators(targetBlock, catchainConfig, validatorSet, catchainSeqno)
 	if err != nil {
 		return ParsedValidatorSet{}, fmt.Errorf("%w: %v", ErrInvalidValidatorSetCell, err)
