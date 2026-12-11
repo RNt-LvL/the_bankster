@@ -14,6 +14,7 @@ var (
 	ErrDuplicateSignature       = errors.New("validator signature is duplicated")
 	ErrUnknownSigner             = errors.New("signature belongs to an unknown validator")
 	ErrInvalidValidatorSignature = errors.New("validator signature is invalid")
+	ErrValidatorIDMismatch       = errors.New("validator ID does not match its Ed25519 public key")
 	ErrInsufficientWeight        = errors.New("valid signatures do not exceed two thirds of total validator weight")
 )
 
@@ -53,6 +54,13 @@ func VerifyWeightedValidatorSignatures(message []byte, validators []Validator, s
 	for _, validator := range validators {
 		if validator.ID == ([32]byte{}) || len(validator.PublicKey) != ed25519.PublicKeySize || validator.Weight == 0 {
 			return ErrInvalidValidatorSet
+		}
+		derivedID, err := TONValidatorNodeID(validator.PublicKey)
+		if err != nil {
+			return ErrInvalidValidatorSet
+		}
+		if derivedID != validator.ID {
+			return ErrValidatorIDMismatch
 		}
 		if _, exists := byID[validator.ID]; exists {
 			return ErrDuplicateValidator
