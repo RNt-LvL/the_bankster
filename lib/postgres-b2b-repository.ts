@@ -221,10 +221,10 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         const result = await tx.query<{
           transaction_hash: string; logical_time: string | null; source_address: string | null;
           destination_address: string; amount_atomic: string | number; block_utime: string | number | null;
-          observed_at: Date | string;
+          observed_at: Date | string; finality_status: "unverified";
         }>(
           `SELECT o.transaction_hash, o.logical_time, o.source_address, o.destination_address,
-                  o.amount_atomic::text AS amount_atomic, o.block_utime, o.observed_at
+                  o.amount_atomic::text AS amount_atomic, o.block_utime, o.observed_at, o.finality_status
              FROM public.asset_chain_observations AS o
              INNER JOIN public.asset_chain_watch_addresses AS w
                ON w.id = o.watch_address_id AND w.organization_id = o.organization_id
@@ -241,7 +241,8 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
           destination: row.destination_address,
           amountNano: String(row.amount_atomic),
           timestamp: row.block_utime === null ? null : Number(row.block_utime),
-          observedAt: new Date(row.observed_at).toISOString()
+          observedAt: new Date(row.observed_at).toISOString(),
+          finalityStatus: row.finality_status
         }));
       });
     },
