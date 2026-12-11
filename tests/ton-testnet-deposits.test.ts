@@ -59,10 +59,10 @@ test("does not accept malformed hashes, unsafe numeric amounts or malformed valu
   assert.deepEqual(parsed, []);
 });
 
-test("caps provider result processing to twenty transactions", () => {
-  const result = Array.from({ length: 30 }, (_, index) => ({
+test("caps provider result processing to one hundred transactions", () => {
+  const result = Array.from({ length: 120 }, (_, index) => ({
     transaction_id: { hash: String(index).padStart(64, "0") },
     in_msg: { destination: WALLET, value: "1" }
   }));
-  assert.equal(parseTestnetIncomingTransfers({ ok: true, result }, WALLET)?.length, 20);
+  assert.equal(parseTestnetIncomingTransfers({ ok: true, result }, WALLET)?.length, 100);
 });
