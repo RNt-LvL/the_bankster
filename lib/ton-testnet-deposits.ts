@@ -95,7 +95,7 @@ export function getTestnetTransactionPageCursor(payload: unknown): {
   const lt = oldest.transaction_id.lt;
   const hash = oldest.transaction_id.hash;
   if (
-    !(typeof lt === "string" && /^\\d{1,24}$/.test(lt)) ||
+    !(typeof lt === "string" && /^\d{1,24}$/.test(lt)) ||
     typeof hash !== "string" ||
     hash.length < 16 ||
     hash.length > 128 ||
