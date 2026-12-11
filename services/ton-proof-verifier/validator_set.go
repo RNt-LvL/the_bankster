@@ -80,7 +80,7 @@ func ParseCurrentMasterchainValidatorSet(configParam34 *cell.Cell) (ParsedValida
 	result = ParsedValidatorSet{
 		UtimeSince: uint32(since), UtimeUntil: uint32(until),
 		Total: uint16(total), Main: uint16(main), TotalWeight: totalWeight,
-		Validators: make([]Validator, 0, int(main)),
+		Validators: make([]Validator, 0, int(total)),
 	}
 	var computedWeight uint64
 	for index, item := range items {
@@ -118,16 +118,14 @@ func ParseCurrentMasterchainValidatorSet(configParam34 *cell.Cell) (ParsedValida
 		}
 		computedWeight += weight
 
-		if index < int(main) {
-			publicKey := ed25519.PublicKey(append([]byte(nil), pubkeyBytes...))
-			id, idErr := TONValidatorNodeID(publicKey)
-			if idErr != nil {
-				return ParsedValidatorSet{}, fmt.Errorf("%w: validator identity", ErrInvalidValidatorSetCell)
-			}
-			result.Validators = append(result.Validators, Validator{ID: id, PublicKey: publicKey, Weight: weight})
+		publicKey := ed25519.PublicKey(append([]byte(nil), pubkeyBytes...))
+		id, idErr := TONValidatorNodeID(publicKey)
+		if idErr != nil {
+			return ParsedValidatorSet{}, fmt.Errorf("%w: validator identity", ErrInvalidValidatorSetCell)
 		}
+		result.Validators = append(result.Validators, Validator{ID: id, PublicKey: publicKey, Weight: weight})
 	}
-	if computedWeight != totalWeight || len(result.Validators) != int(main) {
+	if computedWeight != totalWeight || len(result.Validators) != int(total) {
 		return ParsedValidatorSet{}, fmt.Errorf("%w: aggregate weight mismatch", ErrInvalidValidatorSetCell)
 	}
 	return result, nil
