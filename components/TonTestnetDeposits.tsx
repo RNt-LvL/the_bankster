@@ -128,33 +128,6 @@ export default function TonTestnetDeposits({
     }
     const controller = new AbortController();
     void loadHistory(controller.signal);
-    async function recheck(transactionHash: string) {
-    if (!organizationId) { setError(tr("noOrg")); return; }
-    setCheckingHash(transactionHash);
-    setError("");
-    setMessage("");
-    try {
-      const response = await fetch("/api/ton/testnet-observations/check", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ organizationId, transactionHash })
-      });
-      const payload = await response.json();
-      if (payload.checkResult === "inconclusive") {
-        setMessage(tr("inconclusive"));
-      } else if (response.ok && payload.checkResult === "provider_seen" && payload.finalityStatus === "unverified") {
-        setMessage(tr("providerSeen"));
-      } else {
-        throw new Error(typeof payload.error === "string" ? payload.error : "check");
-      }
-    } catch (cause) {
-      setError(cause instanceof Error && cause.message !== "check" ? cause.message : tr("error"));
-    } finally {
-      setCheckingHash(null);
-    }
-  }
-
   return () => controller.abort();
   }, [enabled, organizationId]);
 
@@ -183,6 +156,33 @@ export default function TonTestnetDeposits({
     } finally {
       setSyncing(false);
     }
+  }
+
+async function recheck(transactionHash: string) {
+  if (!organizationId) { setError(tr("noOrg")); return; }
+  setCheckingHash(transactionHash);
+  setError("");
+  setMessage("");
+  try {
+    const response = await fetch("/api/ton/testnet-observations/check", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ organizationId, transactionHash })
+    });
+    const payload = await response.json();
+    if (payload.checkResult === "inconclusive") {
+      setMessage(tr("inconclusive"));
+    } else if (response.ok && payload.checkResult === "provider_seen" && payload.finalityStatus === "unverified") {
+      setMessage(tr("providerSeen"));
+    } else {
+      throw new Error(typeof payload.error === "string" ? payload.error : "check");
+    }
+  } catch (cause) {
+    setError(cause instanceof Error && cause.message !== "check" ? cause.message : tr("error"));
+  } finally {
+    setCheckingHash(null);
+  }
   }
 
   return (
