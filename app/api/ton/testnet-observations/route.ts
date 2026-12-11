@@ -73,6 +73,7 @@ export async function GET(request: NextRequest) {
         network: "ton-testnet",
         observationOnly: true,
         ledgerCredited: false,
+        finalityStatus: "unverified",
         observations
       },
       {
