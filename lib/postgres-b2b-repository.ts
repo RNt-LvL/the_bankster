@@ -149,7 +149,7 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
     },
 
     async recordTonTestnetObservations(organizationId, address, transfers) {
-      if (!Array.isArray(transfers) || transfers.length > 20) throw new Error("INVALID_TESTNET_OBSERVATIONS");
+      if (!Array.isArray(transfers) || transfers.length > 100) throw new Error("INVALID_TESTNET_OBSERVATIONS");
       return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
         const result = await tx.query<{ inserted_count: number | string }>(
           "SELECT public.record_ton_testnet_observations($1, $2, $3::jsonb) AS inserted_count",
