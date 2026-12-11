@@ -707,6 +707,45 @@ test("persists TON testnet observations through the tenant-scoped database funct
   assert.deepEqual(calls.find((entry) => entry.text.includes("set_config"))?.values, ["org_a"]);
 });
 
+test("reads and advances the TON testnet cursor in the same tenant-scoped transaction as a page", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      assert.equal(inTransaction, true);
+      if (text.includes("SELECT history_cursor_lt")) {
+        return { rows: [{ history_cursor_lt: "456", history_cursor_hash: "B".repeat(64) } as unknown as Row] };
+      }
+      if (text.includes("record_ton_testnet_observations")) {
+        return { rows: [{ inserted_count: 1 } as unknown as Row] };
+      }
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const address = "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  assert.deepEqual(await repo.getTonTestnetObservationCursor("org_a", address), {
+    lt: "456", hash: "B".repeat(64)
+  });
+  const transfers = [{
+    transactionHash: "A".repeat(64), logicalTime: "123", timestamp: 1796800000,
+    source: null, destination: address, amountNano: "1000000000"
+  }];
+  assert.equal(await repo.recordTonTestnetObservationPage(
+    "org_a", address, transfers, { lt: "123", hash: "A".repeat(64) }
+  ), 1);
+  const cursorUpdate = calls.find((entry) => entry.text.includes("update_ton_testnet_observation_cursor"));
+  assert.deepEqual(cursorUpdate?.values, ["org_a", address, "123", "A".repeat(64)]);
+  assert.ok(calls.findIndex((entry) => entry.text.includes("record_ton_testnet_observations")) <
+    calls.findIndex((entry) => entry.text.includes("update_ton_testnet_observation_cursor")));
+  assert.equal(calls.filter((entry) => entry.text.includes("set_config")).length, 2);
+});
+
 test("rejects TON testnet observation batches above one hundred before database work", async () => {
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(): Promise<{ rows: Row[] }> {
