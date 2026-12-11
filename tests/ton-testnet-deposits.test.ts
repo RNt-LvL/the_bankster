@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseTestnetIncomingTransfers } from "../lib/ton-testnet-deposits.ts";
+import { getTestnetTransactionPageCursor, parseTestnetIncomingTransfers } from "../lib/ton-testnet-deposits.ts";
 
 const WALLET = "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const SENDER = "0:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -65,4 +65,32 @@ test("caps provider result processing to one hundred transactions", () => {
     in_msg: { destination: WALLET, value: "1" }
   }));
   assert.equal(parseTestnetIncomingTransfers({ ok: true, result }, WALLET)?.length, 100);
+});
+
+
+test("uses the oldest raw transaction, including non-inbound rows, as the page cursor", () => {
+  const page = {
+    ok: true,
+    result: [
+      { transaction_id: { lt: "300", hash: "C".repeat(64) }, in_msg: null },
+      { transaction_id: { lt: "200", hash: "B".repeat(64) }, in_msg: { destination: WALLET, value: "10" } },
+      { transaction_id: { lt: "100", hash: "A".repeat(64) }, in_msg: null }
+    ]
+  };
+  assert.deepEqual(getTestnetTransactionPageCursor(page), {
+    transactionCount: 3,
+    cursor: { lt: "100", hash: "A".repeat(64) }
+  });
+});
+
+test("rejects malformed pagination cursor data and returns an empty page boundary", () => {
+  assert.equal(getTestnetTransactionPageCursor({ ok: false, result: [] }), null);
+  assert.deepEqual(getTestnetTransactionPageCursor({ ok: true, result: [] }), {
+    transactionCount: 0,
+    cursor: null
+  });
+  assert.equal(getTestnetTransactionPageCursor({
+    ok: true,
+    result: [{ transaction_id: { lt: "not-lt", hash: "A".repeat(64) } }]
+  }), null);
 });
