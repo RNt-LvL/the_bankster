@@ -17,7 +17,7 @@ type Observation = {
 const copy: Record<Language, Record<string, string>> = {
   en: {
     finality: "Finality status", title: "TON testnet deposits", network: "TESTNET ONLY", address: "TON testnet address",
-    sync: "Sync next page", syncing: "Syncing…", refresh: "Refresh history", loading: "Loading observations…",
+    sync: "Sync next page", syncing: "Syncing…", refresh: "Refresh history", loading: "Loading observations…", check: "Re-check provider", checking: "Checking…", providerSeen: "Provider returned the exact transaction; still unverified.", inconclusive: "No exact match in the provider response; inconclusive, not proof of a reorg.",
     empty: "No testnet observations saved yet.", help: "Enter a public TON testnet address. Each sync reads up to 100 transactions, stores inbound native TON facts, and saves a cursor for older history.", page: "Transactions in page", historyDone: "Available history edge reached; next sync checks the latest page.", moreHistory: "Older history page available; sync again to continue.",
     warning: "Observation only: these are testnet transactions, not customer funds. No balance is credited, and no deposit, withdrawal, custody or staking operation is performed.",
     error: "Could not complete the testnet request.", stored: "New observations saved", total: "Transfers returned", hash: "Transaction", amount: "Amount", date: "Block time", source: "From", destination: "To",
@@ -25,7 +25,7 @@ const copy: Record<Language, Record<string, string>> = {
   },
   ru: {
     finality: "Статус финальности", title: "Тестовые депозиты TON", network: "ТОЛЬКО TESTNET", address: "Адрес TON testnet",
-    sync: "Загрузить следующую страницу", syncing: "Синхронизация…", refresh: "Обновить историю", loading: "Загрузка наблюдений…",
+    sync: "Загрузить следующую страницу", syncing: "Синхронизация…", refresh: "Обновить историю", loading: "Загрузка наблюдений…", check: "Перепроверить у провайдера", checking: "Проверка…", providerSeen: "Провайдер вернул точную транзакцию; статус всё ещё не подтверждён.", inconclusive: "Точного совпадения в ответе провайдера нет. Результат неопределённый, это не доказательство отката сети.",
     empty: "Сохранённых тестовых транзакций пока нет.", help: "Укажите публичный адрес TON testnet. Каждый запуск читает до 100 транзакций, сохраняет входящие переводы и курсор для продолжения истории.", page: "Транзакций на странице", historyDone: "Доступная история пройдена; следующий запуск проверит последние транзакции.", moreHistory: "Есть более старая страница истории; запустите синхронизацию ещё раз.",
     warning: "Только наблюдение: это тестовые транзакции, не средства клиентов. Баланс не пополняется; приём депозитов, вывод, хранение и стейкинг не выполняются.",
     error: "Не удалось выполнить запрос testnet.", stored: "Новых записей сохранено", total: "Получено переводов", hash: "Транзакция", amount: "Сумма", date: "Время блока", source: "От", destination: "Кому",
@@ -95,6 +95,7 @@ export default function TonTestnetDeposits({
   const [observations, setObservations] = useState<Observation[]>([]);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [checkingHash, setCheckingHash] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -127,7 +128,34 @@ export default function TonTestnetDeposits({
     }
     const controller = new AbortController();
     void loadHistory(controller.signal);
-    return () => controller.abort();
+    async function recheck(transactionHash: string) {
+    if (!organizationId) { setError(tr("noOrg")); return; }
+    setCheckingHash(transactionHash);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch("/api/ton/testnet-observations/check", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId, transactionHash })
+      });
+      const payload = await response.json();
+      if (payload.checkResult === "inconclusive") {
+        setMessage(tr("inconclusive"));
+      } else if (response.ok && payload.checkResult === "provider_seen" && payload.finalityStatus === "unverified") {
+        setMessage(tr("providerSeen"));
+      } else {
+        throw new Error(typeof payload.error === "string" ? payload.error : "check");
+      }
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message !== "check" ? cause.message : tr("error"));
+    } finally {
+      setCheckingHash(null);
+    }
+  }
+
+  return () => controller.abort();
   }, [enabled, organizationId]);
 
   async function sync() {
@@ -189,6 +217,7 @@ export default function TonTestnetDeposits({
                 <small>{tr("finality")}: {item.finalityStatus}</small>
                 <small>{tr("source")}: {item.source ?? "—"}</small>
                 <small>{tr("destination")}: {item.destination}</small>
+                <button type="button" className="export-button" disabled={!enabled || !organizationId || checkingHash !== null || syncing} onClick={() => void recheck(item.transactionHash)}>{checkingHash === item.transactionHash ? tr("checking") : tr("check")}</button>
               </span>
               <strong>{item.timestamp ? new Date(item.timestamp * 1000).toLocaleString(locale) : new Date(item.observedAt).toLocaleString(locale)}</strong>
             </div>
