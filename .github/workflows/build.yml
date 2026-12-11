@@ -77,6 +77,8 @@ jobs:
           RESET ROLE;
           SQL
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_testnet_pagination_cursor.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0015_ton_testnet_backfill_completion.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_testnet_backfill_completion.sql
 
   build:
     runs-on: ubuntu-latest
