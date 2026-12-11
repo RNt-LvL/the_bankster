@@ -41,3 +41,16 @@ The current observer uses TON Center testnet polling and exact hash + logical-ti
 The draft branch now contains `services/ton-proof-verifier`, a Go module pinned to `tonutils-go v1.20.0`. It performs bounded BOC decoding and checks a single Merkle-proof cell against a root hash supplied by a caller. The parser does not trust serialized hashes, limits payloads to 1 MiB and 4,096 cells, and has tests for a valid proof, a wrong trusted root, malformed input, and oversize input.
 
 This is only the low-level Merkle-cell primitive. The root is an input precondition, not authenticated by this module. The masterchain trust anchor, validator signatures and transitions, shard commitment, block parsing, transaction/account inclusion, and deposit semantics remain unimplemented. A passing unit test or this primitive's success must never promote an observation to finalized or allow ledger credit.
+
+
+## Validator-signature primitives added to the draft
+
+The isolated Go verifier now includes:
+
+- TON block-signature payload construction: `0x706e0bc5 || root_hash || file_hash` (68 bytes).
+- TON validator `node_id_short` derivation: SHA256 of `pub.ed25519#4813b4c6 || public_key`.
+- Ed25519 verification for each supplied signature.
+- Weighted quorum using arbitrary-precision arithmetic and a strict `3 * signed_weight > 2 * total_weight` comparison.
+- Fail-closed rejection of duplicate validator IDs/signatures, unknown signers, mismatched derived node IDs, malformed keys, and tampered signatures.
+
+The encodings are grounded in the TON trustless-interaction reference and TON core implementation. This still does not make the component a light client: no verified key-block bootstrap, validator-set extraction from ConfigParam 34, epoch transition validation, masterchain continuity, or authenticated trusted root persistence is present. The caller-supplied validator set is not trusted by virtue of passing this function. Do not wire this into deposit-credit authorization yet.
