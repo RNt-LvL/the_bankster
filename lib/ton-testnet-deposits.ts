@@ -1,5 +1,7 @@
 import { normalizeTonAddress } from "./ton-address.ts";
 
+export type TestnetTransactionCursor = { lt: string; hash: string };
+
 export type TestnetIncomingTransfer = {
   transactionHash: string;
   logicalTime: string | null;
@@ -74,4 +76,30 @@ export function parseTestnetIncomingTransfers(
   }
 
   return transfers;
+}
+
+/**
+ * Return the TON Center pagination cursor for the oldest raw transaction in
+ * a newest-first page. This uses all transactions, not only inbound transfers,
+ * so outgoing/empty-message transactions cannot break historical pagination.
+ */
+export function getTestnetTransactionPageCursor(payload: unknown): {
+  transactionCount: number;
+  cursor: TestnetTransactionCursor | null;
+} | null {
+  if (!isRecord(payload) || payload.ok !== true || !Array.isArray(payload.result)) return null;
+  const page = payload.result.slice(0, 100);
+  if (page.length === 0) return { transactionCount: 0, cursor: null };
+  const oldest = page[page.length - 1];
+  if (!isRecord(oldest) || !isRecord(oldest.transaction_id)) return null;
+  const lt = oldest.transaction_id.lt;
+  const hash = oldest.transaction_id.hash;
+  if (
+    !(typeof lt === "string" && /^\\d{1,24}$/.test(lt)) ||
+    typeof hash !== "string" ||
+    hash.length < 16 ||
+    hash.length > 128 ||
+    !/^[A-Za-z0-9_+/=-]+$/.test(hash)
+  ) return null;
+  return { transactionCount: page.length, cursor: { lt, hash } };
 }
