@@ -103,3 +103,23 @@ export function getTestnetTransactionPageCursor(payload: unknown): {
   ) return null;
   return { transactionCount: page.length, cursor: { lt, hash } };
 }
+
+/**
+ * Match a provider response to one exact account transaction. null means the
+ * provider payload itself was invalid; false is only a non-match, not proof
+ * that the transaction was removed from canonical chain history.
+ */
+export function matchesTestnetTransaction(
+  payload: unknown,
+  expectedLogicalTime: string,
+  expectedHash: string
+): boolean | null {
+  if (!isRecord(payload) || payload.ok !== true || !Array.isArray(payload.result)) return null;
+  return payload.result.some((candidate) => {
+    if (!isRecord(candidate) || !isRecord(candidate.transaction_id)) return false;
+    const hash = candidate.transaction_id.hash;
+    const lt = candidate.transaction_id.lt;
+    return typeof hash === "string" && hash.toLowerCase() === expectedHash.toLowerCase() &&
+      (typeof lt === "string" || typeof lt === "number") && String(lt) === expectedLogicalTime;
+  });
+}
