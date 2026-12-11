@@ -32,6 +32,7 @@ export type PostgresB2BRepository = OrganizationDataRepository & {
     transactionHash: string; logicalTime: string | null; timestamp: number | null;
     source: string | null; destination: string; amountNano: string;
   }>, cursor: { lt: string; hash: string } | null, backfillComplete: boolean): Promise<number>;
+  getTonTestnetObservationTarget(organizationId: string, transactionHash: string): Promise<{ address: string; logicalTime: string } | null>;
   recordTonTestnetObservationCheck(organizationId: string, transactionHash: string, result: "provider_seen" | "provider_not_found" | "provider_unavailable"): Promise<void>;
   recordTonTestnetObservations(organizationId: string, address: string, transfers: Array<{
     transactionHash: string; logicalTime: string | null; timestamp: number | null;
@@ -198,6 +199,24 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
           [organizationId, address, cursor?.lt ?? null, cursor?.hash ?? null, backfillComplete]
         );
         return inserted;
+      });
+    },
+
+    async getTonTestnetObservationTarget(organizationId, transactionHash) {
+      if (!/^[A-Za-z0-9_+/=-]{16,128}$/.test(transactionHash)) throw new Error("INVALID_TESTNET_OBSERVATION_HASH");
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<{ address: string; logical_time: string | null }>(
+          `SELECT w.address, o.logical_time
+             FROM public.asset_chain_observations AS o
+             INNER JOIN public.asset_chain_watch_addresses AS w
+               ON w.id = o.watch_address_id AND w.organization_id = o.organization_id
+            WHERE o.organization_id = $1 AND o.network = 'ton-testnet'
+              AND o.transaction_hash = $2
+            LIMIT 1`,
+          [organizationId, transactionHash]
+        );
+        const row = result.rows[0];
+        return row?.logical_time ? { address: row.address, logicalTime: row.logical_time } : null;
       });
     },
 
