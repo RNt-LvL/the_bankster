@@ -168,5 +168,6 @@ jobs:
       - name: Test bounded TON Merkle proof primitive
         working-directory: services/ton-proof-verifier
         run: |
+          go mod tidy
           go test -race -count=1 ./...
           go vet ./...
