@@ -54,3 +54,9 @@ The isolated Go verifier now includes:
 - Fail-closed rejection of duplicate validator IDs/signatures, unknown signers, mismatched derived node IDs, malformed keys, and tampered signatures.
 
 The encodings are grounded in the TON trustless-interaction reference and TON core implementation. This still does not make the component a light client: no verified key-block bootstrap, validator-set extraction from ConfigParam 34, epoch transition validation, masterchain continuity, or authenticated trusted root persistence is present. The caller-supplied validator set is not trusted by virtue of passing this function. Do not wire this into deposit-credit authorization yet.
+
+## ConfigParam 34 parsing primitive
+
+The isolated Go verifier now parses the extended `validators_ext#12` structure for ConfigParam 34. It validates the TL-B constructor, time interval, dictionary entry count and contiguous indices, Ed25519 public-key constructor, non-zero weights, total-weight sum, and `main <= total`. It returns only the first `main` validators for masterchain signature verification and derives their TON node IDs locally.
+
+The parser intentionally rejects the legacy `validators#11` constructor. It is not a trusted bootstrap: the ConfigParam 34 cell must first be obtained from an authenticated masterchain state. Key-block inclusion, validator-set transition authorization, masterchain continuity, and trusted checkpoint persistence remain unimplemented. This parser must not be used to authorize deposit credit.
