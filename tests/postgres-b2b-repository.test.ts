@@ -746,6 +746,36 @@ test("reads and advances the TON testnet cursor in the same tenant-scoped transa
   assert.equal(calls.filter((entry) => entry.text.includes("set_config")).length, 2);
 });
 
+test("keeps a completed TON history backfill in latest-page polling mode", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      if (text.includes("SELECT history_cursor_lt")) {
+        return { rows: [{
+          history_cursor_lt: null,
+          history_cursor_hash: null,
+          history_backfill_complete: true
+        } as unknown as Row] };
+      }
+      if (text.includes("record_ton_testnet_observations")) {
+        return { rows: [{ inserted_count: 0 } as unknown as Row] };
+      }
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const address = "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  const state = await repo.getTonTestnetObservationCursor("org_a", address);
+  assert.deepEqual(state, { lt: null, hash: null, backfillComplete: true });
+  assert.equal(await repo.recordTonTestnetObservationPage("org_a", address, [], null, true), 0);
+  const update = calls.find((entry) => entry.text.includes("update_ton_testnet_observation_cursor"));
+  assert.deepEqual(update?.values, ["org_a", address, null, null, true]);
+});
+
 test("rejects TON testnet observation batches above one hundred before database work", async () => {
   const sql: SqlExecutor = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(): Promise<{ rows: Row[] }> {
