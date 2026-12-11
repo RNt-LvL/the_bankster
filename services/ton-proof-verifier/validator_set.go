@@ -33,7 +33,9 @@ type ParsedValidatorSet struct {
 // dictionary shape, contiguous indices, public-key constructor, key-derived
 // node IDs, entry counts, time interval, and aggregate weight.
 //
-// It returns the first 'main' validators, the masterchain validator subset.
+// It returns the complete raw validator list. Do not treat dictionary order as
+// the signing order; use ParseMainchainValidators with ConfigParam 28 to apply
+// Catchain's masterchain validator selection and optional shuffling.
 // This parser does NOT authenticate the config cell, its masterchain state,
 // or the key block that committed it.
 func ParseCurrentMasterchainValidatorSet(configParam34 *cell.Cell) (ParsedValidatorSet, error) {
