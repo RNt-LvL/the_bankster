@@ -715,7 +715,7 @@ test("reads and advances the TON testnet cursor in the same tenant-scoped transa
       calls.push({ text, values });
       assert.equal(inTransaction, true);
       if (text.includes("SELECT history_cursor_lt")) {
-        return { rows: [{ history_cursor_lt: "456", history_cursor_hash: "B".repeat(64) } as unknown as Row] };
+        return { rows: [{ history_cursor_lt: "456", history_cursor_hash: "B".repeat(64), history_backfill_complete: false } as unknown as Row] };
       }
       if (text.includes("record_ton_testnet_observations")) {
         return { rows: [{ inserted_count: 1 } as unknown as Row] };
@@ -730,17 +730,17 @@ test("reads and advances the TON testnet cursor in the same tenant-scoped transa
   const repo = createPostgresB2BRepository(sql);
   const address = "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
   assert.deepEqual(await repo.getTonTestnetObservationCursor("org_a", address), {
-    lt: "456", hash: "B".repeat(64)
+    lt: "456", hash: "B".repeat(64), backfillComplete: false
   });
   const transfers = [{
     transactionHash: "A".repeat(64), logicalTime: "123", timestamp: 1796800000,
     source: null, destination: address, amountNano: "1000000000"
   }];
   assert.equal(await repo.recordTonTestnetObservationPage(
-    "org_a", address, transfers, { lt: "123", hash: "A".repeat(64) }
+    "org_a", address, transfers, { lt: "123", hash: "A".repeat(64) }, false
   ), 1);
   const cursorUpdate = calls.find((entry) => entry.text.includes("update_ton_testnet_observation_cursor"));
-  assert.deepEqual(cursorUpdate?.values, ["org_a", address, "123", "A".repeat(64)]);
+  assert.deepEqual(cursorUpdate?.values, ["org_a", address, "123", "A".repeat(64), false]);
   assert.ok(calls.findIndex((entry) => entry.text.includes("record_ton_testnet_observations")) <
     calls.findIndex((entry) => entry.text.includes("update_ton_testnet_observation_cursor")));
   assert.equal(calls.filter((entry) => entry.text.includes("set_config")).length, 2);
