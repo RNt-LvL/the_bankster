@@ -144,11 +144,16 @@ export async function POST(request: NextRequest) {
       return errorResponse("Organization access denied.", 403);
     }
 
-    const cursor = await repository.getTonTestnetObservationCursor(organizationId, address);
+    const syncState = await repository.getTonTestnetObservationCursor(organizationId, address);
+    const cursor = syncState.backfillComplete || !syncState.lt || !syncState.hash
+      ? null
+      : { lt: syncState.lt, hash: syncState.hash };
     const page = await fetchIncomingTransfers(address, cursor);
     if (page === null) return errorResponse("TON testnet provider returned an invalid response.", 502);
+    const backfillComplete = syncState.backfillComplete || page.transactionCount < 100;
+    const nextCursor = backfillComplete ? null : page.nextCursor;
     const inserted = await repository.recordTonTestnetObservationPage(
-      organizationId, address, page.transfers, page.nextCursor
+      organizationId, address, page.transfers, nextCursor, backfillComplete
     );
     return NextResponse.json(
       {
@@ -157,8 +162,8 @@ export async function POST(request: NextRequest) {
         observed: page.transfers.length,
         pageTransactions: page.transactionCount,
         newlyStored: inserted,
-        nextCursor: page.nextCursor,
-        historyPageComplete: page.transactionCount < 100,
+        nextCursor,
+        historyPageComplete: backfillComplete,
         observationOnly: true,
         ledgerCredited: false
       },
