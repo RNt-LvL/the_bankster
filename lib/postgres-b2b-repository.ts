@@ -32,6 +32,7 @@ export type PostgresB2BRepository = OrganizationDataRepository & {
     transactionHash: string; logicalTime: string | null; timestamp: number | null;
     source: string | null; destination: string; amountNano: string;
   }>, cursor: { lt: string; hash: string } | null, backfillComplete: boolean): Promise<number>;
+  recordTonTestnetObservationCheck(organizationId: string, transactionHash: string, result: "provider_seen" | "provider_not_found" | "provider_unavailable"): Promise<void>;
   recordTonTestnetObservations(organizationId: string, address: string, transfers: Array<{
     transactionHash: string; logicalTime: string | null; timestamp: number | null;
     source: string | null; destination: string; amountNano: string;
@@ -197,6 +198,17 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
           [organizationId, address, cursor?.lt ?? null, cursor?.hash ?? null, backfillComplete]
         );
         return inserted;
+      });
+    },
+
+    async recordTonTestnetObservationCheck(organizationId, transactionHash, result) {
+      if (!/^[A-Za-z0-9_+/=-]{16,128}$/.test(transactionHash)) throw new Error("INVALID_TESTNET_OBSERVATION_HASH");
+      if (!["provider_seen", "provider_not_found", "provider_unavailable"].includes(result)) throw new Error("INVALID_TESTNET_OBSERVATION_CHECK");
+      await withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        await tx.query(
+          "SELECT public.record_ton_testnet_observation_check($1, $2, $3)",
+          [organizationId, transactionHash, result]
+        );
       });
     },
 
