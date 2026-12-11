@@ -19,7 +19,7 @@ CREATE OR REPLACE FUNCTION public.update_ton_testnet_observation_cursor(
   p_address pg_catalog.text,
   p_cursor_lt pg_catalog.text,
   p_cursor_hash pg_catalog.text,
-  p_backfill_complete pg_catalog.boolean
+  p_backfill_complete pg_catalog.bool
 )
 RETURNS pg_catalog.void
 LANGUAGE plpgsql
@@ -63,7 +63,7 @@ $function$;
 GRANT bankster_rls_definer TO CURRENT_USER WITH SET TRUE, INHERIT TRUE;
 GRANT CREATE ON SCHEMA public TO bankster_rls_definer;
 ALTER FUNCTION public.update_ton_testnet_observation_cursor(
-  pg_catalog.text, pg_catalog.text, pg_catalog.text, pg_catalog.text, pg_catalog.boolean
+  pg_catalog.text, pg_catalog.text, pg_catalog.text, pg_catalog.text, pg_catalog.bool
 ) OWNER TO bankster_rls_definer;
 REVOKE CREATE ON SCHEMA public FROM bankster_rls_definer;
 REVOKE ALL ON FUNCTION public.update_ton_testnet_observation_cursor(
