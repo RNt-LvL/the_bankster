@@ -38,7 +38,7 @@ export type PostgresB2BRepository = OrganizationDataRepository & {
   }>): Promise<number>;
   listTonTestnetObservations(organizationId: string, address?: string, limit?: number): Promise<Array<{
     transactionHash: string; logicalTime: string | null; source: string | null;
-    destination: string; amountNano: string; timestamp: number | null; observedAt: string;
+    destination: string; amountNano: string; timestamp: number | null; observedAt: string; finalityStatus: "unverified";
   }>>;
   createOrganizationInvitation(organizationId: string, actorUserId: string, actorRole: "owner" | "admin", role: "admin" | "accountant" | "viewer", tokenHash: string, expiresAt: Date): Promise<{ id: string; role: "admin" | "accountant" | "viewer"; expiresAt: string }>;
   listOrganizationInvitations(organizationId: string): Promise<Array<{ id: string; role: "admin" | "accountant" | "viewer"; createdAt: string; expiresAt: string; status: "active" | "accepted" | "revoked" | "expired" }>>;
