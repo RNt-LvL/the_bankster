@@ -1,0 +1,36 @@
+# TON transaction finality verification design
+
+Status: design gate only. No proof is currently accepted and no observation may be promoted from `unverified`.
+
+## Security objective
+
+Prove that a particular native TON inbound message and its destination-account transaction are included in a shardchain block whose hash is committed by a cryptographically authenticated masterchain block. A TON Center lookup, explorer page, transaction hash, or provider's `ok: true` response is not a proof.
+
+TON's documentation describes basechain transaction proof as: authenticate a trusted masterchain block, validate its block data, extract the relevant shard hash from `shard_hashes`, validate the shardchain block against that hash, and locate the transaction in that block. See [TON proofs overview](https://docs.ton.org/foundations/proofs/overview), [payment processing finality](https://docs.ton.org/applications/payments/overview), and [transaction structure](https://docs.ton.org/foundations/messages/overview).
+
+## Required verification pipeline
+
+1. **Trust anchor.** Start from a pinned, independently distributed trusted masterchain key-block identity/root hash and validator configuration. Never bootstrap trust from the same untrusted RPC response being checked.
+2. **Masterchain continuity.** Verify block IDs, predecessor links, key-block transitions, validator-set changes, validator signatures, and the protocol's required signature weight/quorum. Reject gaps, conflicting roots, stale anchors, unsupported protocol versions, and malformed validator data.
+3. **Masterchain block.** Parse the supplied Bag of Cells (BoC), recompute the root/file hashes using TON cell rules, validate the block identity and authenticated signatures, and parse the masterchain extra data.
+4. **Shard commitment.** Extract the exact workchain/shard/seqno/root hash from the authenticated `shard_hashes` entry. Do not trust a provider's statement that a shard block belongs to a masterchain block.
+5. **Shard block proof.** Validate the shard block's BoC/root hash and the Merkle proof path against the exact authenticated shard commitment. A `getShardBlockProof` response is proof material only; the application must verify it locally.
+6. **Transaction inclusion.** Verify the Merkle path from the shard block to the account block and exact account transaction. Match account address, transaction hash, logical time, inbound message hash, destination, source, and value. Reject a proof for a different transaction even if the account or block is correct.
+7. **Execution semantics.** For native TON deposits, validate the transaction's execution outcome and message semantics. Reject aborted/bounced/failed executions and malformed or ambiguous message structures. Keep jettons out of this verifier; TEP-74 deposits need a separate jetton-wallet proof and notification/trace policy.
+8. **Replay and idempotency.** Bind the verified proof to network, account, transaction hash, logical time, message hash, and block ID. Persist the proof digest and verifier version. A unique constraint must make retries idempotent.
+9. **Ledger posting.** Only a separate narrowly scoped posting function may convert a verified event into a balanced double-entry ledger transaction. The function must re-check tenant, asset, network, destination ownership, amount, idempotency, and verifier status in one database transaction. Never expose a general-purpose endpoint to mark a row finalized.
+10. **Reorg/fault handling.** A proof must remain tied to its authenticated masterchain root. If the trusted-root advancement detects a conflicting or invalid chain, stop posting and raise an operational incident; do not silently rewrite immutable events. Define compensating/reversal entries before mainnet launch.
+
+## Implementation constraints
+
+- Use an audited TON cell/BoC and block parsing implementation; do not write ad-hoc TL-B, Merkle, or signature parsing for money movement.
+- Pin exact dependency versions and maintain a test corpus of valid and adversarial BoCs/proofs.
+- Verify locally in the application or a separately audited verifier service. The RPC provider only transports candidate data.
+- Enforce strict byte, depth, cell-count, proof-size, and CPU/time limits before parsing.
+- Test malformed BOCs, wrong root/file hashes, wrong shard, wrong seqno, wrong validator set, invalid/insufficient signatures, missing predecessor/key-block transitions, pruned branches, altered Merkle paths, wrong account/transaction/message hashes, bounced/aborted transactions, replay, and cross-tenant attempts.
+- Keep provider reconciliation evidence separate from cryptographic proof records.
+- Add an independent security review and a testnet soak period before any mainnet deposit or customer ledger credit.
+
+## Current implementation state
+
+The current observer uses TON Center testnet polling and exact hash + logical-time rechecks. Those are provider-derived facts only. Migration `0016_unverified_ton_observation_finality.sql` deliberately permits only `finality_status = 'unverified'`. There is no verifier, no finality promotion, no deposit credit, no withdrawal, no private-key custody, and no staking execution. This is intentional.
