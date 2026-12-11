@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { normalizeTonAddress } from "../../../../lib/ton-address.ts";
-import { parseTestnetIncomingTransfers } from "../../../../lib/ton-testnet-deposits.ts";
+import { getTestnetTransactionPageCursor, parseTestnetIncomingTransfers } from "../../../../lib/ton-testnet-deposits.ts";
 import { consumeTonAccountRequest } from "../../../../lib/ton-inbound-rate-limit.ts";
 import { readBoundedJson } from "../../../../lib/read-bounded-json.ts";
 import { getB2BRepository } from "../../../../lib/b2b-db.ts";
@@ -21,10 +21,17 @@ function errorResponse(message: string, status: number) {
   );
 }
 
-async function fetchIncomingTransfers(address: string) {
+async function fetchIncomingTransfers(
+  address: string,
+  cursor: { lt: string; hash: string } | null = null
+) {
   const url = new URL(TESTNET_TONCENTER);
   url.searchParams.set("address", address);
   url.searchParams.set("limit", "100");
+  if (cursor) {
+    url.searchParams.set("lt", cursor.lt);
+    url.searchParams.set("hash", cursor.hash);
+  }
   const response = await fetch(url, {
     headers: { accept: "application/json" },
     cache: "no-store",
@@ -32,7 +39,14 @@ async function fetchIncomingTransfers(address: string) {
   });
   if (!response.ok) return null;
   const payload = await readBoundedJson(response, 2_097_152);
-  return parseTestnetIncomingTransfers(payload, address);
+  const page = getTestnetTransactionPageCursor(payload);
+  const transfers = parseTestnetIncomingTransfers(payload, address);
+  if (!page || transfers === null) return null;
+  // TON Center returns newest-first. Advance only from a full page; a short
+  // page means this address has reached the currently available history edge.
+  const nextCursor = page.transactionCount === 100 ? page.cursor : null;
+  if (page.transactionCount === 100 && !nextCursor) return null;
+  return { transfers, transactionCount: page.transactionCount, nextCursor };
 }
 
 /**
@@ -59,10 +73,10 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const transfers = await fetchIncomingTransfers(address);
-    if (transfers === null) return errorResponse("TON testnet provider returned an invalid response.", 502);
+    const page = await fetchIncomingTransfers(address);
+    if (page === null) return errorResponse("TON testnet provider returned an invalid response.", 502);
     return NextResponse.json(
-      { network: "ton-testnet", address, observationOnly: true, ledgerCredited: false, transfers },
+      { network: "ton-testnet", address, observationOnly: true, ledgerCredited: false, transfers: page.transfers },
       { headers: { "Cache-Control": "no-store, max-age=0" } }
     );
   } catch {
@@ -130,15 +144,21 @@ export async function POST(request: NextRequest) {
       return errorResponse("Organization access denied.", 403);
     }
 
-    const transfers = await fetchIncomingTransfers(address);
-    if (transfers === null) return errorResponse("TON testnet provider returned an invalid response.", 502);
-    const inserted = await repository.recordTonTestnetObservations(organizationId, address, transfers);
+    const cursor = await repository.getTonTestnetObservationCursor(organizationId, address);
+    const page = await fetchIncomingTransfers(address, cursor);
+    if (page === null) return errorResponse("TON testnet provider returned an invalid response.", 502);
+    const inserted = await repository.recordTonTestnetObservationPage(
+      organizationId, address, page.transfers, page.nextCursor
+    );
     return NextResponse.json(
       {
         network: "ton-testnet",
         address,
-        observed: transfers.length,
+        observed: page.transfers.length,
+        pageTransactions: page.transactionCount,
         newlyStored: inserted,
+        nextCursor: page.nextCursor,
+        historyPageComplete: page.transactionCount < 100,
         observationOnly: true,
         ledgerCredited: false
       },
