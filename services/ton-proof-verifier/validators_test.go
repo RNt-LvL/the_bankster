@@ -68,7 +68,7 @@ func TestRejectsDuplicateUnknownAndInvalidSignatures(t *testing.T) {
 	}
 
 	unknown := valid
-	unknown.ValidatorID[0] = 9
+	unknown.ValidatorID[0] ^= 0xff
 	if err := VerifyWeightedValidatorSignatures(message, []Validator{v1, v2}, []ValidatorSignature{unknown}); !errors.Is(err, ErrUnknownSigner) {
 		t.Fatalf("expected unknown signer rejection, got %v", err)
 	}
@@ -90,5 +90,15 @@ func TestRejectsDuplicateValidatorAndInvalidSet(t *testing.T) {
 	}
 	if err := VerifyWeightedValidatorSignatures(nil, []Validator{v1}, []ValidatorSignature{signFor(v1, k1, message)}); !errors.Is(err, ErrEmptySignedMessage) {
 		t.Fatalf("expected empty message rejection, got %v", err)
+	}
+}
+
+func TestRejectsValidatorIDNotDerivedFromPublicKey(t *testing.T) {
+	message := []byte("block")
+	v1, k1 := testValidator(t, 1)
+	v2, _ := testValidator(t, 1)
+	v1.ID[0] ^= 0xff
+	if err := VerifyWeightedValidatorSignatures(message, []Validator{v1, v2}, []ValidatorSignature{signFor(v1, k1, message)}); !errors.Is(err, ErrValidatorIDMismatch) {
+		t.Fatalf("expected validator ID mismatch rejection, got %v", err)
 	}
 }
