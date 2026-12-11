@@ -21,3 +21,11 @@ This module does **not** authenticate the supplied root hash or verify mastercha
 A caller must not interpret a successful result as transaction finality or permission to credit a deposit. The Bankster database continues to reject all deposit credits until the complete proof pipeline and a separately scoped proof writer have been reviewed and tested.
 
 The function contract requires the caller to supply a root hash that has already been authenticated independently. Never take that hash from the same untrusted provider response as the proof.
+
+## Weighted validator-signature primitive
+
+`validators.go` adds Ed25519 verification for a caller-supplied validator set and exact message. It rejects duplicate validator IDs, duplicate signatures, unknown signers, malformed keys/signatures, and invalid signatures. It sums validator weights using arbitrary-precision integers and requires a strict supermajority (`signed_weight * 3 > total_weight * 2`), so exactly two thirds is rejected.
+
+The caller must derive the 32-byte validator IDs and public keys from a key block whose provenance has already been authenticated. The caller must also construct the exact TON block-signature payload (including TON's required domain prefix and block root/file hashes). This primitive intentionally does not parse a TON key block, derive validator IDs, construct the signing payload, verify a key-block transition, or sync masterchain history.
+
+Tests cover exact-threshold rejection, weighted quorum, duplicate and unknown signers, duplicate validator IDs, and tampered signatures. A successful result is not standalone proof of a canonical TON block and must not unlock deposit credit.
