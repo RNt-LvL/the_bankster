@@ -809,7 +809,7 @@ test("lists persisted TON testnet observations under the selected tenant context
         return { rows: [{
           transaction_hash: "A".repeat(64), logical_time: "123", source_address: null,
           destination_address: "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          amount_atomic: "1000000000", block_utime: "1796800000", observed_at: "2026-12-09T12:00:00Z"
+          amount_atomic: "1000000000", block_utime: "1796800000", observed_at: "2026-12-09T12:00:00Z", finality_status: "unverified"
         } as unknown as Row] };
       }
       return { rows: [] as Row[] };
@@ -826,6 +826,7 @@ test("lists persisted TON testnet observations under the selected tenant context
   assert.equal(observations.length, 1);
   assert.equal(observations[0].amountNano, "1000000000");
   assert.equal(observations[0].timestamp, 1796800000);
+  assert.equal(observations[0].finalityStatus, "unverified");
   const query = calls.find((entry) => entry.text.includes("FROM public.asset_chain_observations"))!;
   assert.deepEqual(query.values, [
     "org_a", "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 25
