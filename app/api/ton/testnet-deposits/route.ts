@@ -165,7 +165,8 @@ export async function POST(request: NextRequest) {
         nextCursor,
         historyPageComplete: backfillComplete,
         observationOnly: true,
-        ledgerCredited: false
+        ledgerCredited: false,
+        finalityStatus: "unverified"
       },
       { headers: { "Cache-Control": "no-store, max-age=0", Pragma: "no-cache", Vary: "Cookie" } }
     );
