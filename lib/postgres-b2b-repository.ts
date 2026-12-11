@@ -27,11 +27,11 @@ export type PostgresB2BRepository = OrganizationDataRepository & {
   revokeAuthSession(sessionId: string): Promise<void>;
   listUserOrganizations(telegramUserId: number): Promise<UserOrganization[]>;
   ensureTelegramWorkspace(telegramUserId: number): Promise<{ userId: string; organizationId: string }>;
-  getTonTestnetObservationCursor(organizationId: string, address: string): Promise<{ lt: string; hash: string } | null>;
+  getTonTestnetObservationCursor(organizationId: string, address: string): Promise<{ lt: string | null; hash: string | null; backfillComplete: boolean }>;
   recordTonTestnetObservationPage(organizationId: string, address: string, transfers: Array<{
     transactionHash: string; logicalTime: string | null; timestamp: number | null;
     source: string | null; destination: string; amountNano: string;
-  }>, cursor: { lt: string; hash: string } | null): Promise<number>;
+  }>, cursor: { lt: string; hash: string } | null, backfillComplete: boolean): Promise<number>;
   recordTonTestnetObservations(organizationId: string, address: string, transfers: Array<{
     transactionHash: string; logicalTime: string | null; timestamp: number | null;
     source: string | null; destination: string; amountNano: string;
@@ -155,24 +155,34 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
 
     async getTonTestnetObservationCursor(organizationId, address) {
       return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
-        const result = await tx.query<{ history_cursor_lt: string | null; history_cursor_hash: string | null }>(
-          `SELECT history_cursor_lt, history_cursor_hash
+        const result = await tx.query<{
+          history_cursor_lt: string | null;
+          history_cursor_hash: string | null;
+          history_backfill_complete: boolean;
+        }>(
+          `SELECT history_cursor_lt, history_cursor_hash, history_backfill_complete
              FROM public.asset_chain_watch_addresses
             WHERE organization_id = $1 AND network = 'ton-testnet' AND address = $2
             LIMIT 1`,
           [organizationId, address]
         );
         const row = result.rows[0];
-        if (!row || row.history_cursor_lt === null || row.history_cursor_hash === null) return null;
-        return { lt: row.history_cursor_lt, hash: row.history_cursor_hash };
+        if (!row) return { lt: null, hash: null, backfillComplete: false };
+        return {
+          lt: row.history_cursor_lt,
+          hash: row.history_cursor_hash,
+          backfillComplete: row.history_backfill_complete === true
+        };
       });
     },
 
-    async recordTonTestnetObservationPage(organizationId, address, transfers, cursor) {
+    async recordTonTestnetObservationPage(organizationId, address, transfers, cursor, backfillComplete) {
       if (!Array.isArray(transfers) || transfers.length > 100) throw new Error("INVALID_TESTNET_OBSERVATIONS");
       if (cursor && (!/^\d{1,24}$/.test(cursor.lt) || !/^[A-Za-z0-9_+/=-]{16,128}$/.test(cursor.hash))) {
         throw new Error("INVALID_TESTNET_CURSOR");
       }
+      if (backfillComplete && cursor) throw new Error("INVALID_TESTNET_CURSOR");
+      if (!backfillComplete && !cursor) throw new Error("INVALID_TESTNET_CURSOR");
       return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
         const result = await tx.query<{ inserted_count: number | string }>(
           "SELECT public.record_ton_testnet_observations($1, $2, $3::jsonb) AS inserted_count",
@@ -183,8 +193,8 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
           throw new Error("INVALID_TESTNET_OBSERVATION_RESULT");
         }
         await tx.query(
-          "SELECT public.update_ton_testnet_observation_cursor($1, $2, $3, $4)",
-          [organizationId, address, cursor?.lt ?? null, cursor?.hash ?? null]
+          "SELECT public.update_ton_testnet_observation_cursor($1, $2, $3, $4, $5)",
+          [organizationId, address, cursor?.lt ?? null, cursor?.hash ?? null, backfillComplete]
         );
         return inserted;
       });
