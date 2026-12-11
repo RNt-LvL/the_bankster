@@ -28,7 +28,7 @@ export function parseTestnetIncomingTransfers(
 
   const transfers: TestnetIncomingTransfer[] = [];
   const seenTransactions = new Set<string>();
-  for (const candidate of payload.result.slice(0, 20)) {
+  for (const candidate of payload.result.slice(0, 100)) {
     if (!isRecord(candidate)) continue;
     const transactionId = isRecord(candidate.transaction_id) ? candidate.transaction_id : null;
     const message = isRecord(candidate.in_msg) ? candidate.in_msg : null;
