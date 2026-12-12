@@ -1,11 +1,13 @@
 package verifier
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 
 	"github.com/xssnick/tonutils-go/tlb"
 	"github.com/xssnick/tonutils-go/ton"
+	"github.com/xssnick/tonutils-go/tvm/cell"
 )
 
 var (
@@ -32,6 +34,20 @@ func VerifyTransactionInShardAccountBlocks(
 		len(accountAddressHash) != 32 || shardAccountBlocks == nil ||
 		shardAccountBlocks.Accounts == nil || shardAccountBlocks.Accounts.AugmentedDictionary == nil {
 		return ErrInvalidTransactionProofInput
+	}
+	var accountValue, accountExtra cell.Slice
+	if err := shardAccountBlocks.Accounts.LoadValueExtraByBytesKeyInto(accountAddressHash, &accountValue, &accountExtra); err != nil {
+		return fmt.Errorf("%w: account block is absent from shard dictionary: %v", ErrTransactionNotIncluded, err)
+	}
+	if err := tlb.LoadFromCellAsProof(new(tlb.CurrencyCollection), &accountExtra); err != nil {
+		return fmt.Errorf("%w: invalid account augmentation proof: %v", ErrTransactionNotIncluded, err)
+	}
+	var accountBlock tlb.AccountBlock
+	if err := tlb.LoadFromCellAsProof(&accountBlock, &accountValue); err != nil {
+		return fmt.Errorf("%w: invalid account block proof: %v", ErrTransactionNotIncluded, err)
+	}
+	if !bytes.Equal(accountBlock.Addr, accountAddressHash) {
+		return fmt.Errorf("%w: embedded account address does not match dictionary key", ErrTransactionNotIncluded)
 	}
 	if err := ton.CheckTransactionProof(
 		transactionHash,
