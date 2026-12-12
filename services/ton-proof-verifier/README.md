@@ -62,3 +62,6 @@ The operator must provision the initial network-specific checkpoint out of band 
 
 
 Operational checkpoint provisioning is documented in [ton-verifier-checkpoint-operations.md](../../docs/ton-verifier-checkpoint-operations.md). The runbook requires an independently authenticated operator seed and a separate verifier database login; it does not enable deposits or a running worker.
+
+
+`deposit_semantics.go` adds a fail-closed policy check for an already authenticated native-TON transaction: the account hash and workchain must match the configured standard destination; the inbound message must be internal, directed to that exact address, non-bounced, and meet a positive minimum amount; the transaction must be ordinary, not aborted, without bounce phase, and without failed action phase. This is only a semantic gate. It is not connected to the ledger and must run only after independently authenticated block and transaction inclusion proofs.
