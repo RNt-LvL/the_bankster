@@ -65,3 +65,10 @@ Operational checkpoint provisioning is documented in [ton-verifier-checkpoint-op
 
 
 `deposit_semantics.go` adds a fail-closed policy check for an already authenticated native-TON transaction: the account hash and workchain must match the configured standard destination; the inbound message must be internal, directed to that exact address, non-bounced, and meet a positive minimum amount; the transaction must be ordinary, not aborted, without bounce phase, and without failed action phase. This is only a semantic gate. It is not connected to the ledger and must run only after independently authenticated block and transaction inclusion proofs.
+
+
+## Authenticated shard-to-masterchain transaction inclusion
+
+`authenticated_shard_transaction.go` now composes the pinned `tonutils-go` proof primitives for the shard boundary. Given a masterchain block that the caller has already authenticated from the persisted operator checkpoint, it verifies the two-root masterchain shard-state proof with `ton.CheckShardInMasterProofForAccount`, requiring the exact workchain, shard, seqno, root hash and file hash to be committed for the destination account. It then verifies the shard block root proof, checks the parsed block header identity against the requested shard block, parses `ShardAccountBlocks` as a proof, and verifies the exact transaction hash, logical time and account hash with `ton.CheckTransactionProof`.
+
+The helper accepts parsed cell objects; transport-layer BoC size/cell/depth limits must be applied before constructing them. It does not authenticate the masterchain block or its validator chain, prove that the selected masterchain block is the appropriate canonical/finalized reference, resolve forks, inspect transaction semantics, implement replay protection, or write a proof record/ledger entry. A real network fixture suite and full adversarial proof corpus remain required before any credit path can be enabled.
