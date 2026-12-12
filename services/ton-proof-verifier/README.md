@@ -38,7 +38,7 @@ These encodings follow the TON trustless-interaction reference and TON core impl
 
 ## ConfigParam 34 validator-set parser
 
-`validator_set.go` parses the extended `validators_ext#12` TL-B form used by the current validator set in ConfigParam 34. It checks the dictionary size and contiguous indices, descriptor/public-key constructors, non-zero weights, the active time interval, and the aggregate weight. It derives each TON validator node ID from the public key and returns only the first `main` validators for masterchain signature checks.
+`validator_set.go` parses the extended `validators_ext#12` TL-B form used by the current validator set in ConfigParam 34. It checks the dictionary size and contiguous indices, descriptor/public-key constructors, non-zero weights, the active time interval, and the aggregate weight. It derives each TON validator node ID from the public key and returns the complete raw validator set. `validator_selection.go` separately applies ConfigParam 28 Catchain rules and `ton.GetMainValidators` to derive the masterchain signing subset for a target block, including Catchain V2 selection. The complete raw set is retained because selection depends on the target block and Catchain configuration.
 
 The parser deliberately rejects the older `validators#11` constructor instead of guessing its layout. Most importantly, parsing is not authentication: the input cell must come from a masterchain state whose block and proof chain have already been independently verified. The parser does not fetch config data from a provider or establish that trust chain.
 
