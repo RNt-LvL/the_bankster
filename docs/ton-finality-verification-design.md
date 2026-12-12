@@ -86,3 +86,8 @@ The initial checkpoint is deliberately not auto-created. An operator must provis
 
 
 Operational provisioning steps and role-separation checks are in [ton-verifier-checkpoint-operations.md](ton-verifier-checkpoint-operations.md). The runbook intentionally leaves initial trust-anchor seeding and dedicated database credentials to an operator.
+
+
+## Inbound native-TON deposit semantics gate
+
+`deposit_semantics.go` checks an already authenticated `tlb.Transaction` against an explicitly configured standard destination and minimum nanoTON amount. It rejects account/workchain mismatches, missing or non-internal inbound messages, wrong destination, bounced messages, insufficient value, non-ordinary transaction descriptions, aborted transactions, bounce phases, and failed action phases. This is a fail-closed semantic primitive only: the caller must first verify masterchain continuity, shard inclusion, and exact transaction inclusion. It does not create verified-proof records, call the ledger, or permit customer crediting.
