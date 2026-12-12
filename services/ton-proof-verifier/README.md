@@ -59,3 +59,6 @@ This is still not a complete light client: there is no built-in canonical zero-s
 `postgres_checkpoint_store.go` implements the coordinator's checkpoint interface through two fixed-purpose database functions. Migration `0019_ton_keyblock_checkpoint_store.sql` creates a forced-RLS checkpoint table owned by a dedicated NOLOGIN role. A separate NOLOGIN verifier role receives EXECUTE on load/compare-and-swap functions only; it receives no direct table privileges. The normal application runtime and existing RLS definer cannot read or change the checkpoint.
 
 The operator must provision the initial network-specific checkpoint out of band after authenticating the network's zero-state or key block. The migration intentionally does not seed a checkpoint and the verifier function cannot create one. Production connection credentials and membership in `bankster_ton_verifier` must be provisioned separately; never reuse the app's DATABASE_URL. A successful CAS only persists the last verified block; it does not itself verify proofs or implement fork choice.
+
+
+Operational checkpoint provisioning is documented in [ton-verifier-checkpoint-operations.md](../../docs/ton-verifier-checkpoint-operations.md). The runbook requires an independently authenticated operator seed and a separate verifier database login; it does not enable deposits or a running worker.
