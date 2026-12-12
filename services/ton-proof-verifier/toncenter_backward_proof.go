@@ -7,7 +7,6 @@ import (
 
 	"github.com/xssnick/tonutils-go/ton"
 	"github.com/xssnick/tonutils-go/toncenter"
-	"github.com/xssnick/tonutils-go/tvm/cell"
 )
 
 var ErrInvalidToncenterBackwardProof = errors.New("invalid TON Center backward masterchain proof")
@@ -65,19 +64,19 @@ func VerifyToncenterBackwardKeyBlockLink(
 	return nil
 }
 
-// VerifyToncenterBackwardProofToCheckpoint walks a provider-supplied backward
-// proof chain only while every link begins at the exact previously verified
-// block. The final destination must equal the caller's independently trusted
-// checkpoint. No provider-supplied block is promoted to trust by this helper.
-func VerifyToncenterBackwardProofToCheckpoint(
-	start *ton.BlockIDExt,
-	links []toncenter.McProofV2,
+// VerifyToncenterBackwardProofFromCheckpoint walks backward from an independently
+// authenticated checkpoint. Every link must begin at the exact previously
+// verified block, and the final destination must equal the requested older
+// block. Never start this walk from the provider's untrusted mc_id.
+func VerifyToncenterBackwardProofFromCheckpoint(
 	trustedCheckpoint *ton.BlockIDExt,
+	links []toncenter.McProofV2,
+	expectedOlderBlock *ton.BlockIDExt,
 ) error {
-	if start == nil || trustedCheckpoint == nil || len(links) == 0 {
+	if trustedCheckpoint == nil || expectedOlderBlock == nil || len(links) == 0 {
 		return ErrInvalidToncenterBackwardProof
 	}
-	current := start.Copy()
+	current := trustedCheckpoint.Copy()
 	for i := range links {
 		if err := VerifyToncenterBackwardKeyBlockLink(current, &links[i]); err != nil {
 			return fmt.Errorf("%w: link %d: %v", ErrInvalidToncenterBackwardProof, i, err)
@@ -94,8 +93,8 @@ func VerifyToncenterBackwardProofToCheckpoint(
 			return ErrInvalidToncenterBackwardProof
 		}
 	}
-	if !current.Equals(trustedCheckpoint) {
-		return fmt.Errorf("%w: proof chain does not terminate at trusted checkpoint", ErrInvalidToncenterBackwardProof)
+	if !current.Equals(expectedOlderBlock) {
+		return fmt.Errorf("%w: proof chain does not terminate at requested older block", ErrInvalidToncenterBackwardProof)
 	}
 	return nil
 }
