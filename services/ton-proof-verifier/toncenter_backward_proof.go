@@ -116,3 +116,67 @@ func VerifyToncenterBackwardProofAnchor(
 	return nil
 }
 
+
+
+// ErrInvalidToncenterShardProofEnvelope marks malformed or oversized provider
+// responses. Passing this structural check is not cryptographic authentication.
+var ErrInvalidToncenterShardProofEnvelope = errors.New("invalid TON Center shard proof envelope")
+
+const maxToncenterShardProofLinks = 64
+const maxToncenterMasterchainProofLinks = 64
+
+func validToncenterBlockID(id toncenter.BlockID, masterchain bool) bool {
+	if len(id.RootHash) != 32 || len(id.FileHash) != 32 || id.Seqno == 0 {
+		return false
+	}
+	if masterchain {
+		return id.Workchain == -1 && id.Shard == -9223372036854775808
+	}
+	return id.Workchain != -1 && id.Shard != 0
+}
+
+// ValidateToncenterShardBlockProofEnvelope applies strict shape and size
+// limits to a parsed TON Center v2 getShardBlockProof response before callers
+// hand its cells to cryptographic verifiers. It does not trust mc_id, authenticate
+// any root, or establish that a shard block is committed by a trusted masterchain.
+func ValidateToncenterShardBlockProofEnvelope(
+	response *toncenter.ShardBlockProofV2,
+	expectedShardBlock *ton.BlockIDExt,
+) error {
+	if response == nil || expectedShardBlock == nil ||
+		len(response.Links) == 0 || len(response.Links) > maxToncenterShardProofLinks ||
+		len(response.McProof) == 0 || len(response.McProof) > maxToncenterMasterchainProofLinks {
+		return ErrInvalidToncenterShardProofEnvelope
+	}
+	if expectedShardBlock.SeqNo == 0 || len(expectedShardBlock.RootHash) != 32 ||
+		len(expectedShardBlock.FileHash) != 32 ||
+		expectedShardBlock.Workchain == -1 || expectedShardBlock.Shard == 0 {
+		return ErrInvalidToncenterShardProofEnvelope
+	}
+	from := response.From
+	if !validToncenterBlockID(from, false) ||
+		from.Workchain != expectedShardBlock.Workchain ||
+		from.Shard != expectedShardBlock.Shard ||
+		from.Seqno != uint64(expectedShardBlock.SeqNo) ||
+		!bytes.Equal(from.RootHash, expectedShardBlock.RootHash) ||
+		!bytes.Equal(from.FileHash, expectedShardBlock.FileHash) ||
+		!validToncenterBlockID(response.MasterID, true) {
+		return ErrInvalidToncenterShardProofEnvelope
+	}
+	for i := range response.Links {
+		link := response.Links[i]
+		if link.Proof == nil || !validToncenterBlockID(link.ID, false) {
+			return ErrInvalidToncenterShardProofEnvelope
+		}
+	}
+	for i := range response.McProof {
+		link := response.McProof[i]
+		if link.Proof == nil || link.DestProof == nil || link.StateProof == nil ||
+			!validToncenterBlockID(link.From, true) ||
+			!validToncenterBlockID(link.To, true) ||
+			link.To.Seqno >= link.From.Seqno || !link.ToKeyBlock {
+			return ErrInvalidToncenterShardProofEnvelope
+		}
+	}
+	return nil
+}
