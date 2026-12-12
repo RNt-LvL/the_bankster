@@ -25,6 +25,7 @@ func TestVerifyTransactionInShardAccountBlocksRejectsMalformedInputs(t *testing.
 		{name:"short account hash", hash:validHash, lt:1, account:validHash[:31], blocks:blocks},
 		{name:"nil dictionary", hash:validHash, lt:1, account:validHash, blocks:nil},
 		{name:"nil account dictionary", hash:validHash, lt:1, account:validHash, blocks:&tlb.ShardAccountBlocks{}},
+		{name:"nil augmented dictionary backing", hash:validHash, lt:1, account:validHash, blocks:&tlb.ShardAccountBlocks{Accounts:&tlb.ShardAccountBlocksAugDict{}}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
