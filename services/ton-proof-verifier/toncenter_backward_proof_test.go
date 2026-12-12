@@ -71,3 +71,38 @@ func TestValidateToncenterShardBlockProofEnvelopeRejectsProviderBlockMismatch(t 
 		t.Fatalf("expected shard identity mismatch rejection, got %v", err)
 	}
 }
+
+func TestValidateToncenterShardBlockProofEnvelopeAllowsIntermediateNonKeyBlockLinks(t *testing.T) {
+	expected := &ton.BlockIDExt{Workchain: 0, Shard: -9223372036854775808, SeqNo: 7, RootHash: make([]byte, 32), FileHash: make([]byte, 32)}
+	masterFrom := toncenter.BlockID{Workchain: -1, Shard: -9223372036854775808, Seqno: 10, RootHash: make([]byte, 32), FileHash: make([]byte, 32)}
+	masterTo := toncenter.BlockID{Workchain: -1, Shard: -9223372036854775808, Seqno: 9, RootHash: make([]byte, 32), FileHash: make([]byte, 32)}
+	response := &toncenter.ShardBlockProofV2{
+		From: expectedToToncenterBlockID(expected),
+		MasterID: masterFrom,
+		Links: []toncenter.ShardProofLinkV2{{
+			ID: expectedToToncenterBlockID(expected),
+			Proof: cell.BeginCell().EndCell(),
+		}},
+		McProof: []toncenter.McProofV2{{
+			From: masterFrom,
+			To: masterTo,
+			ToKeyBlock: false,
+			Proof: cell.BeginCell().EndCell(),
+			DestProof: cell.BeginCell().EndCell(),
+			StateProof: cell.BeginCell().EndCell(),
+		}},
+	}
+	if err := ValidateToncenterShardBlockProofEnvelope(response, expected); err != nil {
+		t.Fatalf("expected structurally valid intermediate non-key link to pass, got %v", err)
+	}
+}
+
+func expectedToToncenterBlockID(id *ton.BlockIDExt) toncenter.BlockID {
+	return toncenter.BlockID{
+		Workchain: id.Workchain,
+		Shard: id.Shard,
+		Seqno: uint64(id.SeqNo),
+		RootHash: append([]byte(nil), id.RootHash...),
+		FileHash: append([]byte(nil), id.FileHash...),
+	}
+}
