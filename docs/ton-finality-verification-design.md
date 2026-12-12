@@ -70,7 +70,7 @@ A forward-link wrapper calls the pinned `tonutils-go` `CheckForwardBlockProof` i
 
 The draft now also contains a coordinator that consumes an ordered batch of links from a durable checkpoint-store interface, requires exact source-to-previous-target continuity, verifies every link before writing, and uses an atomic compare-and-swap to persist only the final checkpoint. Failed verification, discontinuities, and concurrent checkpoint changes leave state unchanged. Unit tests cover the coordinator's ordering and atomicity using an injected test verifier; they do not prove TON cryptography.
 
-Still missing: a reviewed canonical checkpoint ceremony and network-specific pins, a concrete durable checkpoint-store adapter, proof acquisition, fork/rollback/fork-choice handling, real network fixtures for successful and adversarial transitions, shard/account/transaction inclusion verification, deposit semantic checks, and audited transaction-inclusion-to-credit wiring. No deposit can be credited by this verifier today.
+Still missing: a reviewed canonical checkpoint ceremony and network-specific pins, proof acquisition, fork/rollback/fork-choice handling, real network fixtures for successful and adversarial transitions, full shard-to-masterchain and account-block path verification, inbound message/destination/amount/aborted/bounced semantic checks, replay protection, and audited transaction-inclusion-to-credit wiring. The PostgreSQL adapter supplies persistence only; it does not close any of these verification gaps. No deposit can be credited by this verifier today.
 
 
 ## Transaction inclusion primitive
