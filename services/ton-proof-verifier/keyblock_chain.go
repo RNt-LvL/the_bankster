@@ -36,6 +36,26 @@ func (c TrustedCheckpoint) Validate(expectedNetwork string) error {
 	return nil
 }
 
+// VerifyForwardKeyBlockFromCheckpoint binds the source proof to the exact
+// operator-pinned checkpoint before validating the forward key-block link.
+func VerifyForwardKeyBlockFromCheckpoint(
+	checkpoint TrustedCheckpoint,
+	expectedNetwork string,
+	target *ton.BlockIDExt,
+	sourceBlockProof *cell.Cell,
+	targetBlockProof *cell.Cell,
+	signatures any,
+) error {
+	if err := checkpoint.Validate(expectedNetwork); err != nil {
+		return err
+	}
+	if target == nil {
+		return ErrInvalidKeyBlockLink
+	}
+	source := checkpoint.Block.Copy()
+	return VerifyForwardKeyBlockLink(&source, target, sourceBlockProof, targetBlockProof, signatures)
+}
+
 // VerifyForwardKeyBlockLink verifies one forward transition from an already
 // trusted masterchain key block to a later key block. The source proof must
 // expose ConfigParam 28 and 34; the destination proof must include a key block.
