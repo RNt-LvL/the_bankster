@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/xssnick/tonutils-go/ton"
 )
 
 var ErrCheckpointNotProvisioned = errors.New("operator-pinned TON checkpoint is not provisioned")
