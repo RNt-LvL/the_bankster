@@ -76,3 +76,10 @@ Still missing: a reviewed canonical checkpoint ceremony and network-specific pin
 ## Transaction inclusion primitive
 
 `services/ton-proof-verifier/transaction_inclusion.go` wraps the pinned `tonutils-go` `ton.CheckTransactionProof` function and requires a 32-byte transaction hash, non-zero logical time, 32-byte account hash, and a parsed `ShardAccountBlocks` dictionary. It rejects missing or malformed inputs and reports non-inclusion distinctly. The dictionary must come from a shard block whose block root and shard-to-masterchain commitment have already been authenticated. The wrapper does not establish that prerequisite, parse or authenticate a provider response, check inbound message destination/value, or promote finality. Unit tests cover malformed inputs and absent transactions; real proof fixtures remain required.
+
+
+## Durable TON checkpoint persistence
+
+Migration `0019_ton_keyblock_checkpoint_store.sql` adds a per-network masterchain checkpoint table. Its table owner and verifier caller are separate NOLOGIN roles. The verifier receives only fixed-purpose SECURITY DEFINER functions for reading the checkpoint and compare-and-swap advancement; it has no direct table access. The ordinary runtime and existing RLS definer have no checkpoint access.
+
+The initial checkpoint is deliberately not auto-created. An operator must provision a trusted mainchain zero-state/key-block identity out of band after independent authentication. A dedicated database login must be provisioned separately and granted membership in `bankster_ton_verifier`; application credentials must not be reused. The Go `PostgresCheckpointStore` adapter uses the fixed-purpose SQL functions. This supplies durable storage and atomic CAS, not proof validation, fork choice, or deposit authorization.
