@@ -83,3 +83,6 @@ Still missing: a reviewed canonical checkpoint ceremony and network-specific pin
 Migration `0019_ton_keyblock_checkpoint_store.sql` adds a per-network masterchain checkpoint table. Its table owner and verifier caller are separate NOLOGIN roles. The verifier receives only fixed-purpose SECURITY DEFINER functions for reading the checkpoint and compare-and-swap advancement; it has no direct table access. The ordinary runtime and existing RLS definer have no checkpoint access.
 
 The initial checkpoint is deliberately not auto-created. An operator must provision a trusted mainchain zero-state/key-block identity out of band after independent authentication. A dedicated database login must be provisioned separately and granted membership in `bankster_ton_verifier`; application credentials must not be reused. The Go `PostgresCheckpointStore` adapter uses the fixed-purpose SQL functions. This supplies durable storage and atomic CAS, not proof validation, fork choice, or deposit authorization.
+
+
+Operational provisioning steps and role-separation checks are in [ton-verifier-checkpoint-operations.md](ton-verifier-checkpoint-operations.md). The runbook intentionally leaves initial trust-anchor seeding and dedicated database credentials to an operator.
