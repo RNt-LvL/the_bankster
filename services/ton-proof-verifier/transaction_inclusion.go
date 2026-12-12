@@ -30,7 +30,7 @@ func VerifyTransactionInShardAccountBlocks(
 ) error {
 	if len(transactionHash) != 32 || logicalTime == 0 ||
 		len(accountAddressHash) != 32 || shardAccountBlocks == nil ||
-		shardAccountBlocks.Accounts == nil {
+		shardAccountBlocks.Accounts == nil || shardAccountBlocks.Accounts.AugmentedDictionary == nil {
 		return ErrInvalidTransactionProofInput
 	}
 	if err := ton.CheckTransactionProof(
