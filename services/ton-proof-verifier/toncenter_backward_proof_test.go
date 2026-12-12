@@ -135,3 +135,31 @@ func TestBackwardBlockLinkSupportsNonKeyDestinationWithoutWeakeningKeyBlockGuard
 		t.Fatal("general verifier must reach the cryptographic verifier for a structurally valid non-key link")
 	}
 }
+
+func TestMixedBackwardProofWalkerRejectsUnanchoredFirstLink(t *testing.T) {
+	trusted := &ton.BlockIDExt{
+		Workchain: -1, Shard: -9223372036854775808, SeqNo: 10,
+		RootHash: make([]byte, 32), FileHash: make([]byte, 32),
+	}
+	expected := &ton.BlockIDExt{
+		Workchain: -1, Shard: -9223372036854775808, SeqNo: 9,
+		RootHash: make([]byte, 32), FileHash: make([]byte, 32),
+	}
+	link := toncenter.McProofV2{
+		From: toncenter.BlockID{
+			Workchain: -1, Shard: -9223372036854775808, Seqno: 11,
+			RootHash: make([]byte, 32), FileHash: make([]byte, 32),
+		},
+		To: toncenter.BlockID{
+			Workchain: -1, Shard: -9223372036854775808, Seqno: 9,
+			RootHash: make([]byte, 32), FileHash: make([]byte, 32),
+		},
+		ToKeyBlock: false,
+		Proof: cell.BeginCell().EndCell(),
+		DestProof: cell.BeginCell().EndCell(),
+		StateProof: cell.BeginCell().EndCell(),
+	}
+	if err := VerifyToncenterBackwardProofFromAuthenticatedBlock(trusted, []toncenter.McProofV2{link}, expected); !errors.Is(err, ErrInvalidToncenterBackwardProof) {
+		t.Fatalf("expected unanchored first link to be rejected, got %v", err)
+	}
+}
