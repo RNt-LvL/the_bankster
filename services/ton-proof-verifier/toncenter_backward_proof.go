@@ -116,8 +116,6 @@ func VerifyToncenterBackwardProofAnchor(
 	return nil
 }
 
-
-
 // ErrInvalidToncenterShardProofEnvelope marks malformed or oversized provider
 // responses. Passing this structural check is not cryptographic authentication.
 var ErrInvalidToncenterShardProofEnvelope = errors.New("invalid TON Center shard proof envelope")
@@ -139,6 +137,10 @@ func validToncenterBlockID(id toncenter.BlockID, masterchain bool) bool {
 // limits to a parsed TON Center v2 getShardBlockProof response before callers
 // hand its cells to cryptographic verifiers. It does not trust mc_id, authenticate
 // any root, or establish that a shard block is committed by a trusted masterchain.
+//
+// TON Center may include intermediate backward links whose destination is not
+// a key block. Those links are structurally valid response members; the separate
+// trusted-checkpoint verifier intentionally accepts only links ending at key blocks.
 func ValidateToncenterShardBlockProofEnvelope(
 	response *toncenter.ShardBlockProofV2,
 	expectedShardBlock *ton.BlockIDExt,
@@ -174,7 +176,7 @@ func ValidateToncenterShardBlockProofEnvelope(
 		if link.Proof == nil || link.DestProof == nil || link.StateProof == nil ||
 			!validToncenterBlockID(link.From, true) ||
 			!validToncenterBlockID(link.To, true) ||
-			link.To.Seqno >= link.From.Seqno || !link.ToKeyBlock {
+			link.To.Seqno >= link.From.Seqno {
 			return ErrInvalidToncenterShardProofEnvelope
 		}
 	}
