@@ -8,7 +8,7 @@ BEGIN
   SELECT rolcanlogin, rolinherit, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication
     INTO r FROM pg_catalog.pg_roles WHERE rolname = 'bankster_ton_checkpoint_owner';
   IF NOT FOUND THEN
-    CREATE ROLE bankster_ton_checkpoint_owner NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+    EXECUTE 'CREATE ROLE bankster_ton_checkpoint_owner NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE';
   ELSIF r.rolcanlogin OR r.rolinherit OR r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication THEN
     RAISE EXCEPTION 'bankster_ton_checkpoint_owner has unsafe role attributes';
   END IF;
@@ -16,7 +16,7 @@ BEGIN
   SELECT rolcanlogin, rolinherit, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication
     INTO r FROM pg_catalog.pg_roles WHERE rolname = 'bankster_ton_verifier';
   IF NOT FOUND THEN
-    CREATE ROLE bankster_ton_verifier NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+    EXECUTE 'CREATE ROLE bankster_ton_verifier NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE';
   ELSIF r.rolcanlogin OR r.rolinherit OR r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication THEN
     RAISE EXCEPTION 'bankster_ton_verifier has unsafe role attributes';
   END IF;
