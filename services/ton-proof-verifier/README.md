@@ -4,6 +4,11 @@ This module is an isolated, fail-closed primitive for validating a TON Merkle-pr
 
 ## Current scope
 
+## Bounded provider BOC decoding
+
+`proof.go` exposes `DecodeSingleRootProofBOC` for transport adapters that receive TON Center's base64-encoded proof cells. It strictly decodes standard base64, rejects empty and oversized payloads before parsing, limits the BOC to 4,096 cells, and requires exactly one root. It does not authenticate that root or establish any block/transaction relationship; callers must pass the returned cell to the appropriate proof verifier with an independently authenticated commitment. Keep raw HTTP response limits in the transport layer as well: per-cell limits do not bound the total JSON response.
+
+
 - Strict base64 decoding.
 - 1 MiB maximum BOC payload.
 - 4,096-cell parser limit.
