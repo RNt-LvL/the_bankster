@@ -1,0 +1,64 @@
+# TON proof verifier component
+
+This module is an isolated, fail-closed primitive for validating a TON Merkle-proof cell against a root hash that has already been authenticated by a separate trust layer.
+
+## Current scope
+
+- Strict base64 decoding.
+- 1 MiB maximum BOC payload.
+- 4,096-cell parser limit.
+- Recompute/validate serialized cell hashes rather than trusting serialized hashes.
+- Require exactly one BOC root.
+- Verify the Merkle proof against a caller-supplied 32-byte root hash.
+- Unit tests cover a valid proof, a mismatched root, malformed inputs, and size limits.
+
+Dependency: `github.com/xssnick/tonutils-go v1.20.0`.
+
+## Explicitly not implemented
+
+This module does **not** authenticate the supplied root hash or verify masterchain signatures, validator-set transitions, masterchain continuity, shard commitments, shard-block proofs, account-block paths, inbound message semantics, bounced/aborted status, replay protection, or customer deposit amounts. `transaction_inclusion.go` adds a narrow wrapper around `ton.CheckTransactionProof` which checks the exact transaction hash + logical time + account hash against a caller-supplied `ShardAccountBlocks` dictionary. The caller must parse that dictionary from a shard block already authenticated against a trusted masterchain commitment. The wrapper does not authenticate the block or its shard-to-masterchain path.
+
+A caller must not interpret a successful result as transaction finality or permission to credit a deposit. The Bankster database continues to reject all deposit credits until the complete proof pipeline and a separately scoped proof writer have been reviewed and tested.
+
+The function contract requires the caller to supply a root hash that has already been authenticated independently. Never take that hash from the same untrusted provider response as the proof.
+
+## Weighted validator-signature primitive
+
+`validators.go` adds Ed25519 verification for a caller-supplied validator set and exact message. It rejects duplicate validator IDs, duplicate signatures, unknown signers, malformed keys/signatures, and invalid signatures. It sums validator weights using arbitrary-precision integers and requires a strict supermajority (`signed_weight * 3 > total_weight * 2`), so exactly two thirds is rejected.
+
+The caller must derive the 32-byte validator IDs and public keys from a key block whose provenance has already been authenticated. The caller must also construct the exact TON block-signature payload (including TON's required domain prefix and block root/file hashes). This primitive intentionally does not parse a TON key block, derive validator IDs, construct the signing payload, verify a key-block transition, or sync masterchain history.
+
+Tests cover exact-threshold rejection, weighted quorum, duplicate and unknown signers, duplicate validator IDs, and tampered signatures. A successful result is not standalone proof of a canonical TON block and must not unlock deposit credit.
+
+## TON-specific signing inputs
+
+`ton_signing.go` now builds the canonical 68-byte block-signature payload from the `0x706e0bc5` domain tag, the 32-byte root hash, and the 32-byte serialized file hash. It also derives `node_id_short` as SHA256 of the TL-serialized `pub.ed25519#4813b4c6` constructor plus the 32-byte public key. Validator records are rejected if their supplied ID does not match the derived ID.
+
+These encodings follow the TON trustless-interaction reference and TON core implementation. They are still primitives: the authenticated source of the validator public keys and weights, key-block transitions, and masterchain history are not implemented here.
+
+## ConfigParam 34 validator-set parser
+
+`validator_set.go` parses the extended `validators_ext#12` TL-B form used by the current validator set in ConfigParam 34. It checks the dictionary size and contiguous indices, descriptor/public-key constructors, non-zero weights, the active time interval, and the aggregate weight. It derives each TON validator node ID from the public key and returns the complete raw validator set. `validator_selection.go` separately applies ConfigParam 28 Catchain rules and `ton.GetMainValidators` to derive the masterchain signing subset for a target block, including Catchain V2 selection. The complete raw set is retained because selection depends on the target block and Catchain configuration.
+
+The parser deliberately rejects the older `validators#11` constructor instead of guessing its layout. Most importantly, parsing is not authentication: the input cell must come from a masterchain state whose block and proof chain have already been independently verified. The parser does not fetch config data from a provider or establish that trust chain.
+
+
+## Pinned checkpoint and forward key-block links
+
+`keyblock_chain.go` adds a typed `TrustedCheckpoint` which is bound to an explicit network and validates masterchain block identity/hash shape. The checkpoint is an operator trust decision: provision it out of band after authenticating the zero-state or key block. Never accept it from the proof provider or an unauthenticated API response.
+
+`VerifyForwardKeyBlockLink` wraps `ton.CheckForwardBlockProof` from the pinned `tonutils-go` version. It validates a forward proof from a trusted source block to a later key block, checks the destination key-block flag and verifies its weighted signatures using ConfigParam 28/34 from the source proof. The caller must persist each accepted key block as the next checkpoint and fail closed on any missing or invalid link.
+
+`keyblock_sync.go` adds a coordinator over an injected durable checkpoint store. It loads the operator-pinned checkpoint, requires every supplied link to begin at the exact previously accepted block, verifies the entire ordered batch, and performs one atomic compare-and-swap to persist only the final checkpoint. Failed proofs, discontinuities, and concurrent checkpoint changes leave the stored checkpoint unchanged. The storage interface deliberately has no default in-memory or provider-backed production implementation; a real deployment must supply a durable transactional store with exact network/seqno/root/file-hash CAS semantics.
+
+This is still not a complete light client: there is no built-in canonical zero-state hash, concrete durable checkpoint-store adapter, proof fetcher, multi-provider strategy, rollback/fork-choice policy, or integration with deposit credit. Coordinator unit tests use an injected verifier to test ordering and atomicity; they are not cryptographic proof fixtures. End-to-end cryptographic fixtures for a real network key-block transition remain a launch gate.
+
+
+## Durable PostgreSQL checkpoint adapter
+
+`postgres_checkpoint_store.go` implements the coordinator's checkpoint interface through two fixed-purpose database functions. Migration `0019_ton_keyblock_checkpoint_store.sql` creates a forced-RLS checkpoint table owned by a dedicated NOLOGIN role. A separate NOLOGIN verifier role receives EXECUTE on load/compare-and-swap functions only; it receives no direct table privileges. The normal application runtime and existing RLS definer cannot read or change the checkpoint.
+
+The operator must provision the initial network-specific checkpoint out of band after authenticating the network's zero-state or key block. The migration intentionally does not seed a checkpoint and the verifier function cannot create one. Production connection credentials and membership in `bankster_ton_verifier` must be provisioned separately; never reuse the app's DATABASE_URL. A successful CAS only persists the last verified block; it does not itself verify proofs or implement fork choice.
+
+
+Operational checkpoint provisioning is documented in [ton-verifier-checkpoint-operations.md](../../docs/ton-verifier-checkpoint-operations.md). The runbook requires an independently authenticated operator seed and a separate verifier database login; it does not enable deposits or a running worker.

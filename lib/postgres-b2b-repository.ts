@@ -27,6 +27,21 @@ export type PostgresB2BRepository = OrganizationDataRepository & {
   revokeAuthSession(sessionId: string): Promise<void>;
   listUserOrganizations(telegramUserId: number): Promise<UserOrganization[]>;
   ensureTelegramWorkspace(telegramUserId: number): Promise<{ userId: string; organizationId: string }>;
+  getTonTestnetObservationCursor(organizationId: string, address: string): Promise<{ lt: string | null; hash: string | null; backfillComplete: boolean }>;
+  recordTonTestnetObservationPage(organizationId: string, address: string, transfers: Array<{
+    transactionHash: string; logicalTime: string | null; timestamp: number | null;
+    source: string | null; destination: string; amountNano: string;
+  }>, cursor: { lt: string; hash: string } | null, backfillComplete: boolean): Promise<number>;
+  getTonTestnetObservationTarget(organizationId: string, transactionHash: string): Promise<{ address: string; logicalTime: string } | null>;
+  recordTonTestnetObservationCheck(organizationId: string, transactionHash: string, result: "provider_seen" | "provider_not_found" | "provider_unavailable"): Promise<void>;
+  recordTonTestnetObservations(organizationId: string, address: string, transfers: Array<{
+    transactionHash: string; logicalTime: string | null; timestamp: number | null;
+    source: string | null; destination: string; amountNano: string;
+  }>): Promise<number>;
+  listTonTestnetObservations(organizationId: string, address?: string, limit?: number): Promise<Array<{
+    transactionHash: string; logicalTime: string | null; source: string | null;
+    destination: string; amountNano: string; timestamp: number | null; observedAt: string; finalityStatus: "unverified";
+  }>>;
   createOrganizationInvitation(organizationId: string, actorUserId: string, actorRole: "owner" | "admin", role: "admin" | "accountant" | "viewer", tokenHash: string, expiresAt: Date): Promise<{ id: string; role: "admin" | "accountant" | "viewer"; expiresAt: string }>;
   listOrganizationInvitations(organizationId: string): Promise<Array<{ id: string; role: "admin" | "accountant" | "viewer"; createdAt: string; expiresAt: string; status: "active" | "accepted" | "revoked" | "expired" }>>;
   revokeOrganizationInvitation(organizationId: string, invitationId: string, actorUserId: string, actorRole: "owner" | "admin"): Promise<boolean>;
@@ -137,6 +152,129 @@ export function createPostgresB2BRepository(sql: SqlExecutor): PostgresB2BReposi
         const row = result.rows[0];
         if (!row) throw new Error("TELEGRAM_WORKSPACE_BOOTSTRAP_FAILED");
         return { userId: row.user_id, organizationId: row.organization_id };
+      });
+    },
+
+    async getTonTestnetObservationCursor(organizationId, address) {
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<{
+          history_cursor_lt: string | null;
+          history_cursor_hash: string | null;
+          history_backfill_complete: boolean;
+        }>(
+          `SELECT history_cursor_lt, history_cursor_hash, history_backfill_complete
+             FROM public.asset_chain_watch_addresses
+            WHERE organization_id = $1 AND network = 'ton-testnet' AND address = $2
+            LIMIT 1`,
+          [organizationId, address]
+        );
+        const row = result.rows[0];
+        if (!row) return { lt: null, hash: null, backfillComplete: false };
+        return {
+          lt: row.history_cursor_lt,
+          hash: row.history_cursor_hash,
+          backfillComplete: row.history_backfill_complete === true
+        };
+      });
+    },
+
+    async recordTonTestnetObservationPage(organizationId, address, transfers, cursor, backfillComplete) {
+      if (!Array.isArray(transfers) || transfers.length > 100) throw new Error("INVALID_TESTNET_OBSERVATIONS");
+      if (cursor && (!/^\d{1,24}$/.test(cursor.lt) || !/^[A-Za-z0-9_+/=-]{16,128}$/.test(cursor.hash))) {
+        throw new Error("INVALID_TESTNET_CURSOR");
+      }
+      if (backfillComplete && cursor) throw new Error("INVALID_TESTNET_CURSOR");
+      if (!backfillComplete && !cursor) throw new Error("INVALID_TESTNET_CURSOR");
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<{ inserted_count: number | string }>(
+          "SELECT public.record_ton_testnet_observations($1, $2, $3::jsonb) AS inserted_count",
+          [organizationId, address, JSON.stringify(transfers)]
+        );
+        const inserted = Number(result.rows[0]?.inserted_count ?? 0);
+        if (!Number.isSafeInteger(inserted) || inserted < 0 || inserted > transfers.length) {
+          throw new Error("INVALID_TESTNET_OBSERVATION_RESULT");
+        }
+        await tx.query(
+          "SELECT public.update_ton_testnet_observation_cursor($1, $2, $3, $4, $5)",
+          [organizationId, address, cursor?.lt ?? null, cursor?.hash ?? null, backfillComplete]
+        );
+        return inserted;
+      });
+    },
+
+    async getTonTestnetObservationTarget(organizationId, transactionHash) {
+      if (!/^[A-Za-z0-9_+/=-]{16,128}$/.test(transactionHash)) throw new Error("INVALID_TESTNET_OBSERVATION_HASH");
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<{ address: string; logical_time: string | null }>(
+          `SELECT w.address, o.logical_time
+             FROM public.asset_chain_observations AS o
+             INNER JOIN public.asset_chain_watch_addresses AS w
+               ON w.id = o.watch_address_id AND w.organization_id = o.organization_id
+            WHERE o.organization_id = $1 AND o.network = 'ton-testnet'
+              AND o.transaction_hash = $2
+            LIMIT 1`,
+          [organizationId, transactionHash]
+        );
+        const row = result.rows[0];
+        return row?.logical_time ? { address: row.address, logicalTime: row.logical_time } : null;
+      });
+    },
+
+    async recordTonTestnetObservationCheck(organizationId, transactionHash, result) {
+      if (!/^[A-Za-z0-9_+/=-]{16,128}$/.test(transactionHash)) throw new Error("INVALID_TESTNET_OBSERVATION_HASH");
+      if (!["provider_seen", "provider_not_found", "provider_unavailable"].includes(result)) throw new Error("INVALID_TESTNET_OBSERVATION_CHECK");
+      await withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        await tx.query(
+          "SELECT public.record_ton_testnet_observation_check($1, $2, $3)",
+          [organizationId, transactionHash, result]
+        );
+      });
+    },
+
+    async recordTonTestnetObservations(organizationId, address, transfers) {
+      if (!Array.isArray(transfers) || transfers.length > 100) throw new Error("INVALID_TESTNET_OBSERVATIONS");
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<{ inserted_count: number | string }>(
+          "SELECT public.record_ton_testnet_observations($1, $2, $3::jsonb) AS inserted_count",
+          [organizationId, address, JSON.stringify(transfers)]
+        );
+        const inserted = Number(result.rows[0]?.inserted_count ?? 0);
+        if (!Number.isSafeInteger(inserted) || inserted < 0 || inserted > transfers.length) {
+          throw new Error("INVALID_TESTNET_OBSERVATION_RESULT");
+        }
+        return inserted;
+      });
+    },
+
+    async listTonTestnetObservations(organizationId, address, limit = 100) {
+      const safeLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
+      return withPostgresOrganizationContext(sql, organizationId, async (tx) => {
+        const result = await tx.query<{
+          transaction_hash: string; logical_time: string | null; source_address: string | null;
+          destination_address: string; amount_atomic: string | number; block_utime: string | number | null;
+          observed_at: Date | string; finality_status: "unverified";
+        }>(
+          `SELECT o.transaction_hash, o.logical_time, o.source_address, o.destination_address,
+                  o.amount_atomic::text AS amount_atomic, o.block_utime, o.observed_at, o.finality_status
+             FROM public.asset_chain_observations AS o
+             INNER JOIN public.asset_chain_watch_addresses AS w
+               ON w.id = o.watch_address_id AND w.organization_id = o.organization_id
+            WHERE o.organization_id = $1
+              AND ($2::text IS NULL OR w.address = $2)
+            ORDER BY o.observed_at DESC, o.transaction_hash
+            LIMIT $3`,
+          [organizationId, address ?? null, safeLimit]
+        );
+        return result.rows.map((row) => ({
+          transactionHash: row.transaction_hash,
+          logicalTime: row.logical_time,
+          source: row.source_address,
+          destination: row.destination_address,
+          amountNano: String(row.amount_atomic),
+          timestamp: row.block_utime === null ? null : Number(row.block_utime),
+          observedAt: new Date(row.observed_at).toISOString(),
+          finalityStatus: row.finality_status
+        }));
       });
     },
 

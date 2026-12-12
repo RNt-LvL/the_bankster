@@ -673,3 +673,217 @@ test("customer deletion locks the customer, refuses linked invoices, and writes 
   };
   await assert.rejects(createPostgresB2BRepository(linkedSql).deleteCustomer("org_a", "owner_1", "c1"), /CUSTOMER_HAS_INVOICES/);
 });
+
+
+test("persists TON testnet observations through the tenant-scoped database function", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      assert.equal(inTransaction, true);
+      if (text.includes("record_ton_testnet_observations")) {
+        return { rows: [{ inserted_count: 1 } as unknown as Row] };
+      }
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const transfers = [{
+    transactionHash: "A".repeat(64), logicalTime: "123", timestamp: 1796800000,
+    source: null, destination: "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    amountNano: "1000000000"
+  }];
+  assert.equal(await repo.recordTonTestnetObservations("org_a", transfers[0].destination, transfers), 1);
+  const call = calls.find((entry) => entry.text.includes("record_ton_testnet_observations"));
+  assert.ok(call);
+  assert.match(call.text, /public\.record_ton_testnet_observations\(\$1, \$2, \$3::jsonb\)/);
+  assert.deepEqual(call.values.slice(0, 2), ["org_a", transfers[0].destination]);
+  assert.deepEqual(JSON.parse(String(call.values[2])), transfers);
+  assert.deepEqual(calls.find((entry) => entry.text.includes("set_config"))?.values, ["org_a"]);
+});
+
+test("looks up the exact tenant-scoped TON observation target for reconciliation", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      assert.equal(inTransaction, true);
+      if (text.includes("asset_chain_observations AS o")) {
+        return { rows: [{ address: "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", logical_time: "12345" } as unknown as Row] };
+      }
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  assert.deepEqual(await repo.getTonTestnetObservationTarget("org_a", "A".repeat(64)), {
+    address: "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    logicalTime: "12345"
+  });
+  const call = calls.find((entry) => entry.text.includes("asset_chain_observations AS o"));
+  assert.ok(call);
+  assert.match(call.text, /o\.transaction_hash = \$2/);
+  assert.deepEqual(call.values, ["org_a", "A".repeat(64)]);
+  assert.deepEqual(calls.find((entry) => entry.text.includes("set_config"))?.values, ["org_a"]);
+});
+
+test("records append-only TON provider checks through the tenant-scoped database function", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      assert.equal(inTransaction, true);
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  await repo.recordTonTestnetObservationCheck("org_a", "A".repeat(64), "provider_seen");
+  const call = calls.find((entry) => entry.text.includes("record_ton_testnet_observation_check"));
+  assert.ok(call);
+  assert.match(call.text, /public\.record_ton_testnet_observation_check\(\$1, \$2, \$3\)/);
+  assert.deepEqual(call.values, ["org_a", "A".repeat(64), "provider_seen"]);
+  assert.deepEqual(calls.find((entry) => entry.text.includes("set_config"))?.values, ["org_a"]);
+  await assert.rejects(repo.recordTonTestnetObservationCheck("org_a", "bad hash", "provider_seen"), /INVALID_TESTNET_OBSERVATION_HASH/);
+ });
+
+test("reads and advances the TON testnet cursor in the same tenant-scoped transaction as a page", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      assert.equal(inTransaction, true);
+      if (text.includes("SELECT history_cursor_lt")) {
+        return { rows: [{ history_cursor_lt: "456", history_cursor_hash: "B".repeat(64), history_backfill_complete: false } as unknown as Row] };
+      }
+      if (text.includes("record_ton_testnet_observations")) {
+        return { rows: [{ inserted_count: 1 } as unknown as Row] };
+      }
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const address = "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  assert.deepEqual(await repo.getTonTestnetObservationCursor("org_a", address), {
+    lt: "456", hash: "B".repeat(64), backfillComplete: false
+  });
+  const transfers = [{
+    transactionHash: "A".repeat(64), logicalTime: "123", timestamp: 1796800000,
+    source: null, destination: address, amountNano: "1000000000"
+  }];
+  assert.equal(await repo.recordTonTestnetObservationPage(
+    "org_a", address, transfers, { lt: "123", hash: "A".repeat(64) }, false
+  ), 1);
+  const cursorUpdate = calls.find((entry) => entry.text.includes("update_ton_testnet_observation_cursor"));
+  assert.deepEqual(cursorUpdate?.values, ["org_a", address, "123", "A".repeat(64), false]);
+  assert.ok(calls.findIndex((entry) => entry.text.includes("record_ton_testnet_observations")) <
+    calls.findIndex((entry) => entry.text.includes("update_ton_testnet_observation_cursor")));
+  assert.equal(calls.filter((entry) => entry.text.includes("set_config")).length, 2);
+});
+
+test("keeps a completed TON history backfill in latest-page polling mode", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      if (text.includes("SELECT history_cursor_lt")) {
+        return { rows: [{
+          history_cursor_lt: null,
+          history_cursor_hash: null,
+          history_backfill_complete: true
+        } as unknown as Row] };
+      }
+      if (text.includes("record_ton_testnet_observations")) {
+        return { rows: [{ inserted_count: 0 } as unknown as Row] };
+      }
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const address = "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  const state = await repo.getTonTestnetObservationCursor("org_a", address);
+  assert.deepEqual(state, { lt: null, hash: null, backfillComplete: true });
+  assert.equal(await repo.recordTonTestnetObservationPage("org_a", address, [], null, true), 0);
+  const update = calls.find((entry) => entry.text.includes("update_ton_testnet_observation_cursor"));
+  assert.deepEqual(update?.values, ["org_a", address, null, null, true]);
+});
+
+test("rejects TON testnet observation batches above one hundred before database work", async () => {
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(): Promise<{ rows: Row[] }> {
+      throw new Error("Database should not be called");
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      return callback(sql);
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  await assert.rejects(
+    repo.recordTonTestnetObservations("org_a", "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      Array.from({ length: 101 }, () => ({
+        transactionHash: "A".repeat(64), logicalTime: null, timestamp: null,
+        source: null, destination: "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        amountNano: "1"
+      }))),
+    /INVALID_TESTNET_OBSERVATIONS/
+  );
+});
+
+
+test("lists persisted TON testnet observations under the selected tenant context", async () => {
+  const calls: Array<{ text: string; values: readonly unknown[] }> = [];
+  let inTransaction = false;
+  const sql: SqlExecutor = {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(text: string, values: readonly unknown[] = []): Promise<{ rows: Row[] }> {
+      calls.push({ text, values });
+      assert.equal(inTransaction, true);
+      if (text.includes("FROM public.asset_chain_observations")) {
+        return { rows: [{
+          transaction_hash: "A".repeat(64), logical_time: "123", source_address: null,
+          destination_address: "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          amount_atomic: "1000000000", block_utime: "1796800000", observed_at: "2026-12-09T12:00:00Z", finality_status: "unverified"
+        } as unknown as Row] };
+      }
+      return { rows: [] as Row[] };
+    },
+    async transaction<T>(callback: (transaction: SqlExecutor) => Promise<T>): Promise<T> {
+      inTransaction = true;
+      try { return await callback(sql); } finally { inTransaction = false; }
+    }
+  };
+  const repo = createPostgresB2BRepository(sql);
+  const observations = await repo.listTonTestnetObservations(
+    "org_a", "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 25
+  );
+  assert.equal(observations.length, 1);
+  assert.equal(observations[0].amountNano, "1000000000");
+  assert.equal(observations[0].timestamp, 1796800000);
+  assert.equal(observations[0].finalityStatus, "unverified");
+  const query = calls.find((entry) => entry.text.includes("FROM public.asset_chain_observations"))!;
+  assert.deepEqual(query.values, [
+    "org_a", "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 25
+  ]);
+  assert.match(query.text, /o\.organization_id = \$1/);
+  assert.deepEqual(calls.find((entry) => entry.text.includes("set_config"))?.values, ["org_a"]);
+});
