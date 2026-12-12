@@ -75,6 +75,43 @@ func VerifyToncenterBackwardKeyBlockLink(
 	return VerifyToncenterBackwardBlockLink(trustedFrom, link)
 }
 
+// VerifyToncenterBackwardProofFromAuthenticatedBlock walks a mixed-key-status
+// mc_proof chain from an independently authenticated masterchain block. The
+// starting block must be authenticated outside this provider response (for
+// example, by a separately verified forward proof). This function verifies
+// continuity and every link but does not advance the persisted key-block
+// checkpoint when a link ends at a non-key block.
+func VerifyToncenterBackwardProofFromAuthenticatedBlock(
+	trustedStart *ton.BlockIDExt,
+	links []toncenter.McProofV2,
+	expectedOlderBlock *ton.BlockIDExt,
+) error {
+	if trustedStart == nil || expectedOlderBlock == nil || len(links) == 0 {
+		return ErrInvalidToncenterBackwardProof
+	}
+	current := trustedStart.Copy()
+	for i := range links {
+		if err := VerifyToncenterBackwardBlockLink(current, &links[i]); err != nil {
+			return fmt.Errorf("%w: link %d: %v", ErrInvalidToncenterBackwardProof, i, err)
+		}
+		to := links[i].To
+		current = &ton.BlockIDExt{
+			Workchain: to.Workchain,
+			Shard:     to.Shard,
+			SeqNo:     uint32(to.Seqno),
+			RootHash:  append([]byte(nil), to.RootHash...),
+			FileHash:  append([]byte(nil), to.FileHash...),
+		}
+		if uint64(current.SeqNo) != to.Seqno {
+			return ErrInvalidToncenterBackwardProof
+		}
+	}
+	if !current.Equals(expectedOlderBlock) {
+		return fmt.Errorf("%w: proof chain does not terminate at requested older block", ErrInvalidToncenterBackwardProof)
+	}
+	return nil
+}
+
 // VerifyToncenterBackwardProofFromCheckpoint walks backward from an independently
 // authenticated checkpoint through key-block destinations only. Every link must
 // begin at the exact previously verified block and terminate at expectedOlderBlock.
