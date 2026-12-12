@@ -106,3 +106,32 @@ func expectedToToncenterBlockID(id *ton.BlockIDExt) toncenter.BlockID {
 		FileHash: append([]byte(nil), id.FileHash...),
 	}
 }
+
+func TestBackwardBlockLinkSupportsNonKeyDestinationWithoutWeakeningKeyBlockGuard(t *testing.T) {
+	trusted := &ton.BlockIDExt{
+		Workchain: -1, Shard: -9223372036854775808, SeqNo: 10,
+		RootHash: make([]byte, 32), FileHash: make([]byte, 32),
+	}
+	link := &toncenter.McProofV2{
+		From: toncenter.BlockID{
+			Workchain: -1, Shard: -9223372036854775808, Seqno: 10,
+			RootHash: make([]byte, 32), FileHash: make([]byte, 32),
+		},
+		To: toncenter.BlockID{
+			Workchain: -1, Shard: -9223372036854775808, Seqno: 9,
+			RootHash: make([]byte, 32), FileHash: make([]byte, 32),
+		},
+		ToKeyBlock: false,
+		Proof: cell.BeginCell().EndCell(),
+		DestProof: cell.BeginCell().EndCell(),
+		StateProof: cell.BeginCell().EndCell(),
+	}
+	if err := VerifyToncenterBackwardKeyBlockLink(trusted, link); err != ErrInvalidToncenterBackwardProof {
+		t.Fatalf("key-block-only verifier must reject non-key destination before proof evaluation, got %v", err)
+	}
+	if err := VerifyToncenterBackwardBlockLink(trusted, link); err == nil {
+		t.Fatal("general backward verifier must still cryptographically evaluate the proof")
+	} else if err == ErrInvalidToncenterBackwardProof {
+		t.Fatal("general verifier must reach the cryptographic verifier for a structurally valid non-key link")
+	}
+}
