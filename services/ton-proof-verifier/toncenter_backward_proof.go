@@ -11,11 +11,11 @@ import (
 
 var ErrInvalidToncenterBackwardProof = errors.New("invalid TON Center backward masterchain proof")
 
-// VerifyToncenterBackwardKeyBlockLink verifies one TON Center v2 mc_proof
-// link using tonutils-go's backward-proof verifier. The from block MUST already
-// be an independently authenticated masterchain checkpoint. This function
-// never authenticates a provider-supplied from block on its own.
-func VerifyToncenterBackwardKeyBlockLink(
+// VerifyToncenterBackwardBlockLink verifies one TON Center v2 mc_proof link
+// against an independently authenticated source block. The toKey flag is
+// authenticated as part of the proof by tonutils-go; callers must not infer
+// trust in the destination merely because the proof is structurally valid.
+func VerifyToncenterBackwardBlockLink(
 	trustedFrom *ton.BlockIDExt,
 	link *toncenter.McProofV2,
 ) error {
@@ -38,8 +38,7 @@ func VerifyToncenterBackwardKeyBlockLink(
 		!bytes.Equal(from.FileHash, trustedFrom.FileHash) ||
 		to.Workchain != -1 || to.Shard != -9223372036854775808 ||
 		to.Seqno == 0 || to.Seqno >= from.Seqno ||
-		len(to.RootHash) != 32 || len(to.FileHash) != 32 ||
-		!link.ToKeyBlock {
+		len(to.RootHash) != 32 || len(to.FileHash) != 32 {
 		return ErrInvalidToncenterBackwardProof
 	}
 
@@ -64,10 +63,22 @@ func VerifyToncenterBackwardKeyBlockLink(
 	return nil
 }
 
+// VerifyToncenterBackwardKeyBlockLink is the stricter key-block-only wrapper.
+// It refuses non-key destinations before cryptographic verification.
+func VerifyToncenterBackwardKeyBlockLink(
+	trustedFrom *ton.BlockIDExt,
+	link *toncenter.McProofV2,
+) error {
+	if link == nil || !link.ToKeyBlock {
+		return ErrInvalidToncenterBackwardProof
+	}
+	return VerifyToncenterBackwardBlockLink(trustedFrom, link)
+}
+
 // VerifyToncenterBackwardProofFromCheckpoint walks backward from an independently
-// authenticated checkpoint. Every link must begin at the exact previously
-// verified block, and the final destination must equal the requested older
-// block. Never start this walk from the provider's untrusted mc_id.
+// authenticated checkpoint through key-block destinations only. Every link must
+// begin at the exact previously verified block and terminate at expectedOlderBlock.
+// Never start this walk from the provider's untrusted mc_id.
 func VerifyToncenterBackwardProofFromCheckpoint(
 	trustedCheckpoint *ton.BlockIDExt,
 	links []toncenter.McProofV2,
@@ -139,8 +150,9 @@ func validToncenterBlockID(id toncenter.BlockID, masterchain bool) bool {
 // any root, or establish that a shard block is committed by a trusted masterchain.
 //
 // TON Center may include intermediate backward links whose destination is not
-// a key block. Those links are structurally valid response members; the separate
-// trusted-checkpoint verifier intentionally accepts only links ending at key blocks.
+// a key block. These links are structurally valid response members. Verify them
+// with VerifyToncenterBackwardBlockLink; use the key-block-only wrapper when
+// advancing the independently trusted key-block checkpoint.
 func ValidateToncenterShardBlockProofEnvelope(
 	response *toncenter.ShardBlockProofV2,
 	expectedShardBlock *ton.BlockIDExt,
