@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/xssnick/tonutils-go/ton"
+	"github.com/xssnick/tonutils-go/tlb"
 	"github.com/xssnick/tonutils-go/tvm/cell"
 )
 
@@ -83,8 +84,28 @@ func VerifyForwardKeyBlockLink(
 		target.SeqNo <= source.SeqNo {
 		return ErrInvalidKeyBlockLink
 	}
+	sourceBlock, err := ton.CheckBlockProof(sourceBlockProof, source.RootHash)
+	if err != nil || !matchesMasterchainBlockIdentity(sourceBlock, source) || !sourceBlock.BlockInfo.KeyBlock {
+		return fmt.Errorf("%w: source proof does not match the pinned masterchain key block", ErrInvalidKeyBlockLink)
+	}
+	targetBlock, err := ton.CheckBlockProof(targetBlockProof, target.RootHash)
+	if err != nil || !matchesMasterchainBlockIdentity(targetBlock, target) || !targetBlock.BlockInfo.KeyBlock {
+		return fmt.Errorf("%w: target proof does not match the requested masterchain key block", ErrInvalidKeyBlockLink)
+	}
 	if err := ton.CheckForwardBlockProof(source, target, true, sourceBlockProof, targetBlockProof, signatures); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidKeyBlockLink, err)
 	}
 	return nil
+}
+
+
+// matchesMasterchainBlockIdentity binds the parsed block header to the complete
+// masterchain BlockIDExt supplied by the caller. Root-hash verification alone
+// does not check the seqno/workchain/shard fields carried alongside the root.
+func matchesMasterchainBlockIdentity(block *tlb.Block, id *ton.BlockIDExt) bool {
+	return block != nil && id != nil &&
+		!block.BlockInfo.NotMaster &&
+		block.BlockInfo.SeqNo == id.SeqNo &&
+		block.BlockInfo.Shard.WorkchainID == id.Workchain &&
+		uint64(block.BlockInfo.Shard.GetShardID()) == uint64(id.Shard)
 }
