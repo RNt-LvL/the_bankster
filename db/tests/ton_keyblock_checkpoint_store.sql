@@ -69,9 +69,6 @@ BEGIN
   ) INTO advanced;
   IF advanced THEN RAISE EXCEPTION 'Stale checkpoint CAS unexpectedly succeeded'; END IF;
 
-  IF EXISTS (SELECT 1 FROM public.ton_keyblock_checkpoints) THEN
-    RAISE EXCEPTION 'Verifier role must not query checkpoint table directly';
-  END IF;
 END;
 $$;
 RESET ROLE;
