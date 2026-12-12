@@ -16,7 +16,7 @@ Dependency: `github.com/xssnick/tonutils-go v1.20.0`.
 
 ## Explicitly not implemented
 
-This module does **not** authenticate the supplied root hash or verify masterchain signatures, validator-set transitions, masterchain continuity, shard commitments, shard-block proofs, account-block paths, transaction inclusion, inbound message semantics, bounced/aborted status, replay protection, or customer deposit amounts.
+This module does **not** authenticate the supplied root hash or verify masterchain signatures, validator-set transitions, masterchain continuity, shard commitments, shard-block proofs, account-block paths, inbound message semantics, bounced/aborted status, replay protection, or customer deposit amounts. `transaction_inclusion.go` adds a narrow wrapper around `ton.CheckTransactionProof` which checks the exact transaction hash + logical time + account hash against a caller-supplied `ShardAccountBlocks` dictionary. The caller must parse that dictionary from a shard block already authenticated against a trusted masterchain commitment. The wrapper does not authenticate the block or its shard-to-masterchain path.
 
 A caller must not interpret a successful result as transaction finality or permission to credit a deposit. The Bankster database continues to reject all deposit credits until the complete proof pipeline and a separately scoped proof writer have been reviewed and tested.
 
