@@ -77,3 +77,6 @@ The helper accepts parsed cell objects; transport-layer BoC size/cell/depth limi
 ## Proof-bound inbound deposit pipeline
 
 `deposit_proof_pipeline.go` composes the inclusion and semantic checks. It serializes the supplied `tlb.Transaction` back to its canonical TON cell, derives the transaction hash locally, checks the supplied logical time and account address against the configured destination, verifies shard inclusion against the already-authenticated masterchain commitment, and only then evaluates native-TON inbound semantics. This prevents a caller from supplying one transaction's proof identity alongside a different parsed transaction. It still returns only validation success/error: there is no ledger authorization token, verified-proof insertion, balance update, or public credit endpoint.
+
+
+The transaction inclusion wrapper also rejects nil augmented-dictionary backing data and independently checks that the account block's embedded 256-bit address matches the dictionary key before accepting the transaction proof. This is an additional consistency check around the pinned library verifier.
