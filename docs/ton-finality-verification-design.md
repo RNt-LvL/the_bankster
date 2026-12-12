@@ -106,3 +106,8 @@ The helper accepts parsed cell objects; transport-layer BoC size/cell/depth limi
 
 
 The transaction inclusion wrapper also rejects nil augmented-dictionary backing data and independently checks that the account block's embedded 256-bit address matches the dictionary key before accepting the transaction proof. This is an additional consistency check around the pinned library verifier.
+
+
+## TON Center masterchain signature adapter and block identity binding
+
+`toncenter_signatures.go` adapts TON Center v2 `getMasterchainBlockSignatures` responses into the pinned `tonutils-go` signature-set type. It requires the provider response's complete block identity and root/file hashes to match the requested masterchain key block, verifies the target block proof and exact header identity locally, derives validator-set hash and Catchain sequence from the parsed key-block header rather than provider metadata, checks each supplied 32-byte validator key derives the supplied 32-byte node ID, and rejects malformed/duplicate signatures. The resulting signature set is then passed to `ton.CheckForwardBlockProof`, which checks it against ConfigParam 28/34 proven under the source block. `keyblock_chain.go` now also binds both source and target proofs to the complete masterchain header identity and requires both to be key blocks. The provider only transports candidate signature bytes; it does not establish trust.
