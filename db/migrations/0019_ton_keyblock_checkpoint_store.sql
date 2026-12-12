@@ -20,9 +20,20 @@ BEGIN
   ELSIF r.rolcanlogin OR r.rolinherit OR r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication THEN
     RAISE EXCEPTION 'bankster_ton_verifier has unsafe role attributes';
   END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_auth_members
+     WHERE roleid IN (
+       'bankster_ton_checkpoint_owner'::pg_catalog.regrole,
+       'bankster_ton_verifier'::pg_catalog.regrole
+     )
+       AND member <> current_user::pg_catalog.regrole
+  ) THEN
+    RAISE EXCEPTION 'Unexpected members of TON checkpoint roles exist';
+  END IF;
 END;
-$$;
+$;
 
+GRANT USAGE ON SCHEMA public TO bankster_ton_checkpoint_owner, bankster_ton_verifier;
 GRANT bankster_ton_checkpoint_owner TO CURRENT_USER WITH SET TRUE, INHERIT TRUE;
 GRANT CREATE ON SCHEMA public TO bankster_ton_checkpoint_owner;
 SET ROLE bankster_ton_checkpoint_owner;
