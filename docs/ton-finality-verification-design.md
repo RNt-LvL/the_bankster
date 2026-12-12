@@ -71,3 +71,8 @@ A forward-link wrapper calls the pinned `tonutils-go` `CheckForwardBlockProof` i
 The draft now also contains a coordinator that consumes an ordered batch of links from a durable checkpoint-store interface, requires exact source-to-previous-target continuity, verifies every link before writing, and uses an atomic compare-and-swap to persist only the final checkpoint. Failed verification, discontinuities, and concurrent checkpoint changes leave state unchanged. Unit tests cover the coordinator's ordering and atomicity using an injected test verifier; they do not prove TON cryptography.
 
 Still missing: a reviewed canonical checkpoint ceremony and network-specific pins, a concrete durable checkpoint-store adapter, proof acquisition, fork/rollback/fork-choice handling, real network fixtures for successful and adversarial transitions, shard/account/transaction inclusion verification, deposit semantic checks, and audited transaction-inclusion-to-credit wiring. No deposit can be credited by this verifier today.
+
+
+## Transaction inclusion primitive
+
+`services/ton-proof-verifier/transaction_inclusion.go` wraps the pinned `tonutils-go` `ton.CheckTransactionProof` function and requires a 32-byte transaction hash, non-zero logical time, 32-byte account hash, and a parsed `ShardAccountBlocks` dictionary. It rejects missing or malformed inputs and reports non-inclusion distinctly. The dictionary must come from a shard block whose block root and shard-to-masterchain commitment have already been authenticated. The wrapper does not establish that prerequisite, parse or authenticate a provider response, check inbound message destination/value, or promote finality. Unit tests cover malformed inputs and absent transactions; real proof fixtures remain required.
