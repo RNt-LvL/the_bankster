@@ -41,3 +41,12 @@ These encodings follow the TON trustless-interaction reference and TON core impl
 `validator_set.go` parses the extended `validators_ext#12` TL-B form used by the current validator set in ConfigParam 34. It checks the dictionary size and contiguous indices, descriptor/public-key constructors, non-zero weights, the active time interval, and the aggregate weight. It derives each TON validator node ID from the public key and returns only the first `main` validators for masterchain signature checks.
 
 The parser deliberately rejects the older `validators#11` constructor instead of guessing its layout. Most importantly, parsing is not authentication: the input cell must come from a masterchain state whose block and proof chain have already been independently verified. The parser does not fetch config data from a provider or establish that trust chain.
+
+
+## Pinned checkpoint and forward key-block links
+
+`keyblock_chain.go` adds a typed `TrustedCheckpoint` which is bound to an explicit network and validates masterchain block identity/hash shape. The checkpoint is an operator trust decision: provision it out of band after authenticating the zero-state or key block. Never accept it from the proof provider or an unauthenticated API response.
+
+`VerifyForwardKeyBlockLink` wraps `ton.CheckForwardBlockProof` from the pinned `tonutils-go` version. It validates a forward proof from a trusted source block to a later key block, checks the destination key-block flag and verifies its weighted signatures using ConfigParam 28/34 from the source proof. The caller must persist each accepted key block as the next checkpoint and fail closed on any missing or invalid link.
+
+This is still not a complete light client: there is no built-in canonical zero-state hash, no durable checkpoint store, no multi-link sync coordinator, no rollback/fork policy, and no integration with deposit credit. The current tests exercise strict input and trust-boundary guards; end-to-end cryptographic fixtures for a real network key-block transition remain a launch gate.
