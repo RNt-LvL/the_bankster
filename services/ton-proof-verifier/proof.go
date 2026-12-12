@@ -25,6 +25,42 @@ var (
 	ErrMerkleProofCheck = errors.New("Merkle proof does not match the trusted root")
 )
 
+// DecodeSingleRootProofBOC strictly decodes one base64-encoded TON BOC root.
+// It bounds both the encoded and decoded payload before parsing and limits the
+// number of materialized cells. Callers must still authenticate the root and
+// apply the proof-specific verifier; successful decoding is not authentication.
+func DecodeSingleRootProofBOC(encodedBOC string) (*cell.Cell, error) {
+	if encodedBOC == "" {
+		return nil, ErrEmptyProof
+	}
+	if len(encodedBOC) > base64.StdEncoding.EncodedLen(MaxProofBOCBytes)+4 {
+		return nil, ErrProofTooLarge
+	}
+
+	boc, err := base64.StdEncoding.Strict().DecodeString(encodedBOC)
+	if err != nil {
+		return nil, fmt.Errorf("%w: base64 decode failed", ErrInvalidProofBOC)
+	}
+	if len(boc) == 0 {
+		return nil, ErrEmptyProof
+	}
+	if len(boc) > MaxProofBOCBytes {
+		return nil, ErrProofTooLarge
+	}
+
+	roots, err := cell.FromBOCMultiRootWithOptions(boc, cell.BOCParseOptions{
+		TrustedHashes: false,
+		MaxCells:      MaxProofCells,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidProofBOC, err)
+	}
+	if len(roots) != 1 {
+		return nil, ErrUnexpectedRoots
+	}
+	return roots[0], nil
+}
+
 // VerifyMerkleProofAgainstTrustedRoot validates a TON Merkle-proof cell against
 // a 32-byte root hash that the caller has already authenticated independently.
 //
@@ -33,40 +69,16 @@ var (
 // transaction inclusion, transaction semantics, or deposit amount. Its result
 // must never be treated as TON finality or as authorization to credit funds.
 func VerifyMerkleProofAgainstTrustedRoot(encodedBOC, trustedRootHash string) error {
-	if encodedBOC == "" {
-		return ErrEmptyProof
-	}
-	if len(encodedBOC) > base64.StdEncoding.EncodedLen(MaxProofBOCBytes)+4 {
-		return ErrProofTooLarge
-	}
-
 	rootHash, err := hex.DecodeString(trustedRootHash)
 	if err != nil || len(rootHash) != 32 {
 		return ErrInvalidRootHash
 	}
 
-	boc, err := base64.StdEncoding.Strict().DecodeString(encodedBOC)
+	root, err := DecodeSingleRootProofBOC(encodedBOC)
 	if err != nil {
-		return fmt.Errorf("%w: base64 decode failed", ErrInvalidProofBOC)
+		return err
 	}
-	if len(boc) == 0 {
-		return ErrEmptyProof
-	}
-	if len(boc) > MaxProofBOCBytes {
-		return ErrProofTooLarge
-	}
-
-	roots, err := cell.FromBOCMultiRootWithOptions(boc, cell.BOCParseOptions{
-		TrustedHashes: false,
-		MaxCells:      MaxProofCells,
-	})
-	if err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidProofBOC, err)
-	}
-	if len(roots) != 1 {
-		return ErrUnexpectedRoots
-	}
-	if err := cell.CheckProof(roots[0], rootHash); err != nil {
+	if err := cell.CheckProof(root, rootHash); err != nil {
 		return fmt.Errorf("%w: %v", ErrMerkleProofCheck, err)
 	}
 	return nil
