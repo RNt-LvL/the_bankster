@@ -53,7 +53,7 @@ func VerifyForwardKeyBlockFromCheckpoint(
 		return ErrInvalidKeyBlockLink
 	}
 	source := checkpoint.Block.Copy()
-	return VerifyForwardKeyBlockLink(&source, target, sourceBlockProof, targetBlockProof, signatures)
+	return VerifyForwardKeyBlockLink(source, target, sourceBlockProof, targetBlockProof, signatures)
 }
 
 // VerifyForwardKeyBlockLink verifies one forward transition from an already
