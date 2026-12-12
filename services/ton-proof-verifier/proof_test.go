@@ -21,6 +21,26 @@ func makeProof(t *testing.T, value uint64) (string, string) {
 	return base64.StdEncoding.EncodeToString(boc), hex.EncodeToString(body.Hash())
 }
 
+func TestDecodeSingleRootProofBOC(t *testing.T) {
+	proof, _ := makeProof(t, 42)
+	root, err := DecodeSingleRootProofBOC(proof)
+	if err != nil || root == nil {
+		t.Fatalf("expected one decoded proof root, got root=%v err=%v", root, err)
+	}
+}
+
+func TestDecodeSingleRootProofBOCRejectsInvalidAndOversizedInput(t *testing.T) {
+	if _, err := DecodeSingleRootProofBOC(""); !errors.Is(err, ErrEmptyProof) {
+		t.Fatalf("expected empty proof error, got %v", err)
+	}
+	if _, err := DecodeSingleRootProofBOC("not base64!"); !errors.Is(err, ErrInvalidProofBOC) {
+		t.Fatalf("expected malformed base64 error, got %v", err)
+	}
+	if _, err := DecodeSingleRootProofBOC(strings.Repeat("A", base64.StdEncoding.EncodedLen(MaxProofBOCBytes)+8)); !errors.Is(err, ErrProofTooLarge) {
+		t.Fatalf("expected size limit error, got %v", err)
+	}
+}
+
 func TestVerifyMerkleProofAgainstTrustedRoot(t *testing.T) {
 	proof, root := makeProof(t, 42)
 	if err := VerifyMerkleProofAgainstTrustedRoot(proof, root); err != nil {
