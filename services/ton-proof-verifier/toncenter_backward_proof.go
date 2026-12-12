@@ -116,5 +116,3 @@ func VerifyToncenterBackwardProofAnchor(
 	return nil
 }
 
-// Keep the cell import explicit in this adapter's public contract tests.
-var _ *cell.Cell
