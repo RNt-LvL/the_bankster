@@ -25,7 +25,15 @@ func (s PostgresCheckpointStore) Load(ctx context.Context, network string) (Trus
 	var workchain int32
 	var shard int64
 	var seqno int64
-	err := s.DB.QueryRowContext(ctx,
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return TrustedCheckpoint{}, fmt.Errorf("begin TON checkpoint read: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "SET LOCAL ROLE bankster_ton_verifier"); err != nil {
+		return TrustedCheckpoint{}, fmt.Errorf("assume TON verifier role: %w", err)
+	}
+	err = tx.QueryRowContext(ctx,
 		`SELECT network, workchain, shard, masterchain_seqno, root_hash, file_hash
 		   FROM public.load_ton_keyblock_checkpoint($1)`, network,
 	).Scan(&loaded.Network, &workchain, &shard, &seqno, &loaded.Block.RootHash, &loaded.Block.FileHash)
@@ -34,6 +42,9 @@ func (s PostgresCheckpointStore) Load(ctx context.Context, network string) (Trus
 	}
 	if err != nil {
 		return TrustedCheckpoint{}, fmt.Errorf("load TON checkpoint from PostgreSQL: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return TrustedCheckpoint{}, fmt.Errorf("commit TON checkpoint read: %w", err)
 	}
 	if seqno <= 0 || seqno > int64(^uint32(0)) {
 		return TrustedCheckpoint{}, ErrInvalidTrustedCheckpoint
@@ -60,8 +71,16 @@ func (s PostgresCheckpointStore) CompareAndSwap(ctx context.Context, expected Tr
 	if next.Block.SeqNo <= expected.Block.SeqNo {
 		return ErrInvalidKeyBlockLink
 	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin TON checkpoint advance: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "SET LOCAL ROLE bankster_ton_verifier"); err != nil {
+		return fmt.Errorf("assume TON verifier role: %w", err)
+	}
 	var advanced bool
-	err := s.DB.QueryRowContext(ctx,
+	err = tx.QueryRowContext(ctx,
 		`SELECT public.advance_ton_keyblock_checkpoint($1, $2, $3, $4, $5, $6, $7)`,
 		expected.Network,
 		int64(expected.Block.SeqNo), expected.Block.RootHash, expected.Block.FileHash,
@@ -72,6 +91,9 @@ func (s PostgresCheckpointStore) CompareAndSwap(ctx context.Context, expected Tr
 	}
 	if !advanced {
 		return ErrCheckpointConflict
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit TON checkpoint advance: %w", err)
 	}
 	return nil
 }
