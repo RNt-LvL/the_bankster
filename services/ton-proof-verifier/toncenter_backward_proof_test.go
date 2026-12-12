@@ -6,6 +6,7 @@ import (
 
 	"github.com/xssnick/tonutils-go/ton"
 	"github.com/xssnick/tonutils-go/toncenter"
+	"github.com/xssnick/tonutils-go/tvm/cell"
 )
 
 func TestVerifyToncenterBackwardKeyBlockLinkRejectsMissingProofCells(t *testing.T) {
@@ -39,5 +40,34 @@ func TestVerifyToncenterBackwardProofAnchorRequiresExactIdentity(t *testing.T) {
 	provider.Seqno++
 	if err := VerifyToncenterBackwardProofAnchor(provider, expected); !errors.Is(err, ErrInvalidToncenterBackwardProof) {
 		t.Fatalf("expected sequence mismatch rejection, got %v", err)
+	}
+}
+
+
+func TestValidateToncenterShardBlockProofEnvelopeRejectsEmptyAndOversizedResponses(t *testing.T) {
+	expected := &ton.BlockIDExt{Workchain: 0, Shard: -9223372036854775808, SeqNo: 7, RootHash: make([]byte, 32), FileHash: make([]byte, 32)}
+	if err := ValidateToncenterShardBlockProofEnvelope(nil, expected); !errors.Is(err, ErrInvalidToncenterShardProofEnvelope) {
+		t.Fatalf("expected nil response rejection, got %v", err)
+	}
+	response := &toncenter.ShardBlockProofV2{}
+	if err := ValidateToncenterShardBlockProofEnvelope(response, expected); !errors.Is(err, ErrInvalidToncenterShardProofEnvelope) {
+		t.Fatalf("expected empty response rejection, got %v", err)
+	}
+	response.Links = make([]toncenter.ShardProofLinkV2, maxToncenterShardProofLinks+1)
+	response.McProof = make([]toncenter.McProofV2, 1)
+	if err := ValidateToncenterShardBlockProofEnvelope(response, expected); !errors.Is(err, ErrInvalidToncenterShardProofEnvelope) {
+		t.Fatalf("expected oversized response rejection, got %v", err)
+	}
+}
+
+func TestValidateToncenterShardBlockProofEnvelopeRejectsProviderBlockMismatch(t *testing.T) {
+	expected := &ton.BlockIDExt{Workchain: 0, Shard: -9223372036854775808, SeqNo: 7, RootHash: make([]byte, 32), FileHash: make([]byte, 32)}
+	response := &toncenter.ShardBlockProofV2{}
+	response.From = toncenter.BlockID{Workchain: 0, Shard: -9223372036854775808, Seqno: 8, RootHash: make([]byte, 32), FileHash: make([]byte, 32)}
+	response.MasterID = toncenter.BlockID{Workchain: -1, Shard: -9223372036854775808, Seqno: 10, RootHash: make([]byte, 32), FileHash: make([]byte, 32)}
+	response.Links = []toncenter.ShardProofLinkV2{{ID: toncenter.BlockID{Workchain: 0, Shard: -9223372036854775808, Seqno: 7, RootHash: make([]byte, 32), FileHash: make([]byte, 32)}, Proof: cell.BeginCell().EndCell()}}
+	response.McProof = []toncenter.McProofV2{{From: response.MasterID, To: toncenter.BlockID{Workchain: -1, Shard: -9223372036854775808, Seqno: 9, RootHash: make([]byte, 32), FileHash: make([]byte, 32)}, ToKeyBlock: true, Proof: cell.BeginCell().EndCell(), DestProof: cell.BeginCell().EndCell(), StateProof: cell.BeginCell().EndCell()}}
+	if err := ValidateToncenterShardBlockProofEnvelope(response, expected); !errors.Is(err, ErrInvalidToncenterShardProofEnvelope) {
+		t.Fatalf("expected shard identity mismatch rejection, got %v", err)
 	}
 }
