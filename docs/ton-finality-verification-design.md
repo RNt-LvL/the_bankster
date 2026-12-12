@@ -60,3 +60,12 @@ The encodings are grounded in the TON trustless-interaction reference and TON co
 The isolated Go verifier parses the extended `validators_ext#12` structure and validates descriptor encodings, dictionary shape, non-zero weights, total-weight consistency, and the validator-set time interval. A separate `ParseMainchainValidators` helper consumes both ConfigParam 28 (Catchain) and ConfigParam 34, checks the target block identity and active time interval, and delegates validator selection—including Catchain V2 masterchain shuffling—to the pinned `tonutils-go` implementation. It derives the selected validators' canonical TON node IDs locally. Tests cover selection and malformed/inactive inputs.
 
 The structural parser's raw dictionary order is not sufficient to identify the signing set when Catchain shuffling is enabled; only the Catchain-aware selector should be used to prepare a candidate signing set. Neither helper authenticates the config cells or target block. Key-block inclusion, validator-set transition authorization, masterchain continuity, and trusted checkpoint persistence remain unimplemented. These helpers must not be used to authorize deposit credit.
+
+
+## Pinned key-block checkpoint and forward link
+
+The verifier now has a typed operator-pinned `TrustedCheckpoint` bound to an explicit network and masterchain block identity. The checkpoint validator checks structure and network binding only; it cannot establish that the configured hashes are canonical. Operators must provision the checkpoint out of band after authenticating the network zero-state or a key block. The checkpoint must never be sourced from the same HTTP provider that supplies candidate proofs.
+
+A forward-link wrapper calls the pinned `tonutils-go` `CheckForwardBlockProof` implementation. It verifies the destination is a key block and checks its weighted signatures using ConfigParam 28/34 proven under the source block. Each accepted key block must become the next persisted checkpoint. A missing, invalid, or non-advancing link fails closed.
+
+Still missing: a reviewed canonical checkpoint ceremony and network-specific pins, durable checkpoint storage, a coordinator that obtains and validates every link, fork/rollback handling, real network fixtures for successful and adversarial transitions, and audited transaction-inclusion-to-credit wiring. No deposit can be credited by this verifier today.
