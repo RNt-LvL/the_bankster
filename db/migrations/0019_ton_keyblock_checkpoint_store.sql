@@ -31,7 +31,7 @@ BEGIN
     RAISE EXCEPTION 'Unexpected members of TON checkpoint roles exist';
   END IF;
 END;
-$;
+$$;
 
 GRANT USAGE ON SCHEMA public TO bankster_ton_checkpoint_owner, bankster_ton_verifier;
 GRANT bankster_ton_checkpoint_owner TO CURRENT_USER WITH SET TRUE, INHERIT TRUE;
