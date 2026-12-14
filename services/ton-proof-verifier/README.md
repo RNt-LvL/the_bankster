@@ -135,3 +135,7 @@ Required environment:
 Run locally from this module with go run ./cmd/checkpoint-monitor. The worker exits non-zero on missing credentials, unavailable/unseeded checkpoint, config mismatch, database-role failure, liteserver connection failure, or initial proof failure. It never seeds a checkpoint, writes deposit observations, writes verified proofs, or credits a ledger.
 
 This is a real proof-checked checkpoint monitor, not yet a deposit watcher. It does not discover deposit candidates or process account histories. Those remain separate work; do not deploy it as a customer deposit service or enable crediting.
+
+### One-shot testnet deposit verification harness
+
+Set TON_VERIFY_ONCE=true and provide TON_VERIFY_DESTINATION (standard TON address), TON_VERIFY_TX_HASH (64 hex characters), TON_VERIFY_TX_LT (positive logical time), and TON_VERIFY_MIN_NANO (positive nanotons integer). The worker first performs the same TLS database connection, checkpoint-to-global-config match, and secure liteserver bootstrap; it then checks that exact candidate using VerifyIncomingTONDeposit and exits. A successful result is logged as an observation with ledger_credited=false. No database rows are written. Missing, malformed, absent, or semantically invalid candidates fail closed. Use only a testnet transaction and never treat this output as a customer balance or credit authorization.
