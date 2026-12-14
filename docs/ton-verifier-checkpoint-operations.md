@@ -6,9 +6,11 @@ This is an operator-only procedure. Do not run it with the ordinary Bankster app
 
 - Use a dedicated verifier database login, separate from the web application's database login.
 - The verifier login must be a non-superuser, non-owner role with no BYPASSRLS, no CREATEROLE, and no inherited application roles.
-- Obtain and independently authenticate the initial TON masterchain zero-state/key-block checkpoint using a trusted process. Do not copy hashes from the same HTTP provider that will later supply proofs.
+- Obtain the initial masterchain trust anchor from `validator.init_block` in the official TON testnet global configuration (`https://ton.org/testnet-global.config.json`). Verify the network, workchain `-1`, all-shard ID, positive seqno, and both 32-byte hashes. Do not use `zero_state` here: the secure `tonutils-go` API's `SetTrustedBlockFromConfig` uses `validator.init_block` as the proof-chain starting point.
+- Independently review the official configuration before provisioning. Do not copy a current block hash from the same liteserver that will later supply proofs.
 - Start with ton-testnet. Do not enable mainnet processing based only on a testnet rehearsal.
-- The migration 0019_ton_keyblock_checkpoint_store.sql must already be applied.
+- Migrations 0019_ton_keyblock_checkpoint_store.sql and 0021_allow_ton_zero_state_checkpoint.sql must already be applied.
+- A zero-state seed uses masterchain seqno `0`; obtain its root/file hashes from the official TON testnet global configuration (`https://ton.org/testnet-global.config.json`) and independently validate the source before provisioning. Do not use the explorer's current head as a substitute for the genesis trust anchor.
 
 ## Provision the initial checkpoint
 
@@ -27,9 +29,9 @@ INSERT INTO public.ton_keyblock_checkpoints (
   'ton-testnet',
   -1,
   -9223372036854775808,
-  <AUTHENTICATED_MASTERCHAIN_SEQNO>,
-  decode('<64_HEX_ROOT_HASH>', 'hex'),
-  decode('<64_HEX_FILE_HASH>', 'hex')
+  <AUTHENTICATED_INIT_BLOCK_SEQNO>,
+  decode('<INIT_BLOCK_ROOT_HASH>', 'hex'),
+  decode('<INIT_BLOCK_FILE_HASH>', 'hex')
 );
 
 RESET ROLE;

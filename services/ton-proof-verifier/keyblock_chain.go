@@ -16,7 +16,7 @@ var (
 )
 
 // TrustedCheckpoint is an operator-pinned trust anchor. It must be provisioned
-// out of band after independently authenticating the zero-state or a key block.
+// out of band from the official network configuration's validator.init_block or a later independently authenticated key block.
 // It must never be populated from the same HTTP provider that supplies proofs.
 type TrustedCheckpoint struct {
 	Network string
