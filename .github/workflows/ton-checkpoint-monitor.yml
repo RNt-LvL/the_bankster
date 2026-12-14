@@ -36,7 +36,9 @@ concurrency:
 
 jobs:
   monitor:
-    if: ${{ vars.TON_VERIFIER_ENABLED == 'true' }}
+    # The job receives a production database credential. Never execute a
+    # workflow-dispatch-selected branch with that secret.
+    if: ${{ vars.TON_VERIFIER_ENABLED == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 4
     env:
