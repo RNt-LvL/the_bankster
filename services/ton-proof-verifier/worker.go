@@ -74,6 +74,17 @@ func (c *ProofCheckedLiteClient) CheckCurrentMasterchain(ctx context.Context) (*
 	return block, nil
 }
 
+func validateMasterchainHeadTime(genUtime uint32, now time.Time) error {
+	if genUtime == 0 {
+		return ErrStaleMasterchainHead
+	}
+	generatedAt := time.Unix(int64(genUtime), 0)
+	if generatedAt.After(now.Add(maxMasterchainFutureSkew)) || now.Sub(generatedAt) > maxMasterchainHeadAge {
+		return fmt.Errorf("%w: generated_at=%s now=%s", ErrStaleMasterchainHead, generatedAt.UTC().Format(time.RFC3339), now.UTC().Format(time.RFC3339))
+	}
+	return nil
+}
+
 func equalWorkerBytes(a, b []byte) bool {
 	if len(a) != len(b) {
 		return false
