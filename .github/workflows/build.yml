@@ -175,6 +175,7 @@ jobs:
           SQL
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0020_revoke_asset_runtime_login_write_privileges.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/asset_runtime_login_privileges.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE bankster_ton_checkpoint_owner' -f db/migrations/0021_allow_ton_zero_state_checkpoint.sql
           # Syntax-check the read-only preflight against the disposable CI database.
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/diagnostics/rls_preflight.sql
       - uses: actions/setup-node@v4
