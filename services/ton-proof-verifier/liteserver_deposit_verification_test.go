@@ -60,6 +60,10 @@ func validHistoryDeposit() (*tlb.Transaction, *address.Address, *big.Int) {
 	tx.LT = 10
 	tx.PrevTxLT = 5
 	tx.PrevTxHash = bytes32(0x05)
+	tx.OrigStatus = tlb.AccountStatusUninit
+	tx.EndStatus = tlb.AccountStatusActive
+	tx.TotalFees = tlb.CurrencyCollection{Coins: tlb.FromNanoTON(big.NewInt(0))}
+	tx.StateUpdate = tlb.HashUpdate{OldHash: bytes32(0x31), NewHash: bytes32(0x32)}
 	setCanonicalHistoryHash(tx)
 	return tx, destination, minimum
 }
