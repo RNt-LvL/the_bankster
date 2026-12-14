@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/big"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -40,14 +41,8 @@ func run() error {
 		return fmt.Errorf("TON_VERIFIER_NETWORK must be %q; mainnet is not enabled by this worker", networkName)
 	}
 	dsn := strings.TrimSpace(os.Getenv("TON_VERIFIER_DATABASE_URL"))
-	if dsn == "" {
-		return errors.New("TON_VERIFIER_DATABASE_URL is required")
-	}
-	if !strings.HasPrefix(dsn, "postgres://") && !strings.HasPrefix(dsn, "postgresql://") {
-		return errors.New("TON_VERIFIER_DATABASE_URL must be a PostgreSQL URL")
-	}
-	if !strings.Contains(dsn, "sslmode=require") && !strings.Contains(dsn, "sslmode=verify-full") {
-		return errors.New("TON_VERIFIER_DATABASE_URL must enable TLS with sslmode=require or sslmode=verify-full")
+	if err := validateDatabaseURL(dsn); err != nil {
+		return fmt.Errorf("invalid TON_VERIFIER_DATABASE_URL: %w", err)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -101,9 +96,6 @@ func run() error {
 	if err := checkHead(ctx, proofClient); err != nil {
 		return err
 	}
-	if err := checkHead(ctx, proofClient); err != nil {
-		return err
-	}
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("TON_VERIFY_ONCE")), "true") {
 		return verifyOneCandidate(ctx, proofClient)
 	}
@@ -125,6 +117,31 @@ func run() error {
 			}
 		}
 	}
+}
+
+func validateDatabaseURL(dsn string) error {
+	if strings.TrimSpace(dsn) == "" {
+		return errors.New("value is required")
+	}
+	parsed, err := url.Parse(dsn)
+	if err != nil {
+		return fmt.Errorf("parse PostgreSQL URL: %w", err)
+	}
+	if parsed.Scheme != "postgres" && parsed.Scheme != "postgresql" {
+		return errors.New("must use postgres:// or postgresql://")
+	}
+	if parsed.Hostname() == "" {
+		return errors.New("must include a database host")
+	}
+	query, err := url.ParseQuery(parsed.RawQuery)
+	if err != nil {
+		return fmt.Errorf("parse PostgreSQL URL query: %w", err)
+	}
+	modes := query["sslmode"]
+	if len(modes) != 1 || (modes[0] != "require" && modes[0] != "verify-full") {
+		return errors.New("must set exactly one sslmode=require or sslmode=verify-full query parameter")
+	}
+	return nil
 }
 
 func checkHead(parent context.Context, client *verifier.ProofCheckedLiteClient) error {
