@@ -4,12 +4,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/xssnick/tonutils-go/liteclient"
 	"github.com/xssnick/tonutils-go/ton"
 )
 
-var ErrCheckpointConfigMismatch = errors.New("stored TON checkpoint does not match the configured network init_block")
+var (
+	ErrCheckpointConfigMismatch = errors.New("stored TON checkpoint does not match the configured network init_block")
+	ErrStaleMasterchainHead     = errors.New("TON masterchain head timestamp is stale or in the future")
+)
+
+const (
+	maxMasterchainHeadAge = 5 * time.Minute
+	maxMasterchainFutureSkew = 30 * time.Second
+)
 
 // ValidateCheckpointAgainstGlobalConfig ensures the database trust anchor is
 // exactly the validator.init_block published in the selected network config.
@@ -47,6 +56,20 @@ func (c *ProofCheckedLiteClient) CheckCurrentMasterchain(ctx context.Context) (*
 	if block == nil || block.Workchain != -1 || block.Shard != -9223372036854775808 ||
 		block.SeqNo == 0 || len(block.RootHash) != 32 || len(block.FileHash) != 32 {
 		return nil, ErrInvalidProvedAccountHistory
+	}
+
+	// The masterchain proof authenticates a block, but a liteserver can still
+	// answer with an old, valid head. Authenticate the header against this
+	// block's root hash, then enforce a wall-clock freshness bound.
+	header, err := c.api.GetBlockHeader(ctx, block)
+	if err != nil {
+		return nil, fmt.Errorf("load authenticated TON masterchain header: %w", err)
+	}
+	if header == nil || header.NotMaster || header.SeqNo != block.SeqNo {
+		return nil, ErrInvalidProvedAccountHistory
+	}
+	if err := validateMasterchainHeadTime(header.GenUtime, time.Now()); err != nil {
+		return nil, err
 	}
 	return block, nil
 }
