@@ -101,8 +101,15 @@ func run() error {
 	if err := checkHead(ctx, proofClient); err != nil {
 		return err
 	}
+	if err := checkHead(ctx, proofClient); err != nil {
+		return err
+	}
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("TON_VERIFY_ONCE")), "true") {
 		return verifyOneCandidate(ctx, proofClient)
+	}
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("TON_MONITOR_ONCE")), "true") {
+		slog.Info("single proof-checked masterchain poll completed; no deposits credited", "network", networkName)
+		return nil
 	}
 	slog.Info("TON checkpoint monitor started; deposit crediting is disabled", "network", networkName, "poll_interval", pollInterval)
 
