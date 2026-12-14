@@ -118,7 +118,7 @@ func TestVerifyIncomingTONDepositFromProvedHistoryPaginatesToOlderTransaction(t 
 		master: validMasterchainID(),
 		account: &tlb.Account{IsActive: true, LastTxLT: newer.LT, LastTxHash: newer.Hash},
 		pages: []historyPage{
-			{lt: newer.LT, hash: newer.Hash, txs: []*tlb.Transaction{newer}},
+			{lt: newer.LT, hash: newer.Hash, txs: []*tlb.Transaction{&newer}},
 			{lt: target.LT, hash: target.Hash, txs: []*tlb.Transaction{target}},
 		},
 	}
@@ -166,7 +166,7 @@ func TestVerifyIncomingTONDepositFromProvedHistoryRejectsBrokenHashChain(t *test
 	api := &mockProvedAccountHistoryAPI{
 		master: validMasterchainID(),
 		account: &tlb.Account{IsActive: true, LastTxLT: newer.LT, LastTxHash: newer.Hash},
-		pages: []historyPage{{lt: newer.LT, hash: newer.Hash, txs: []*tlb.Transaction{target, newer}}},
+		pages: []historyPage{{lt: newer.LT, hash: newer.Hash, txs: []*tlb.Transaction{target, &newer}}},
 	}
 
 	_, err := verifyIncomingTONDepositFromProvedAccountHistory(
