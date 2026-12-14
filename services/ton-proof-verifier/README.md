@@ -126,7 +126,7 @@ The cmd/checkpoint-monitor command is the first standalone process for the verif
 2. Loads (but never inserts or changes) the ton-testnet checkpoint through the restricted SECURITY DEFINER function.
 3. Fetches the official TON testnet global config and requires an exact match with validator.init_block (workchain, shard, seqno, root hash, and file hash).
 4. Connects to the liteservers listed in that config and constructs ProofCheckedLiteClient with the stored checkpoint.
-5. Polls the current masterchain head every 30 seconds through tonutils-go's secure proof-check policy, then verifies the returned block header against that head's root hash and rejects timestamps older than five minutes or more than 30 seconds in the future. This freshness gate prevents accepting a valid but stale head as current.
+5. Polls the current masterchain head every 30 seconds through tonutils-go's secure proof-check policy. It independently re-verifies every advancing head from the immutable operator-pinned checkpoint (including a guard against lower sequence numbers or conflicting hashes), then verifies the returned block header against that head's root hash and rejects timestamps older than five minutes or more than 30 seconds in the future.
 
 Required environment:
 - TON_VERIFIER_DATABASE_URL: PostgreSQL URL with TLS (sslmode=require or sslmode=verify-full), supplied through the worker's secret manager.
