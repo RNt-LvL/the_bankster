@@ -160,8 +160,9 @@ func TestVerifyIncomingTONDepositFromProvedHistoryRejectsSameLTWrongHash(t *test
 func TestVerifyIncomingTONDepositFromProvedHistoryRejectsParsedTransactionHashMismatch(t *testing.T) {
 	target, destination, minimum := validHistoryDeposit()
 	tampered := *target
-	tampered.IO.In = target.IO.In.Copy()
-	tampered.IO.In.AsInternal().Amount = tlb.FromNanoTON(big.NewInt(9_000_000_000))
+	internal := *target.IO.In.AsInternal()
+	internal.Amount = tlb.FromNanoTON(big.NewInt(9_000_000_000))
+	tampered.IO.In = &tlb.Message{MsgType: tlb.MsgTypeInternal, Msg: &internal}
 	api := &mockProvedAccountHistoryAPI{
 		master: validMasterchainID(),
 		account: &tlb.Account{IsActive: true, LastTxLT: tampered.LT, LastTxHash: append([]byte(nil), target.Hash...)},
