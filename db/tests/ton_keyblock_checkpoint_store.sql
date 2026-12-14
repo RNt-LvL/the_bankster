@@ -40,7 +40,7 @@ $$;
 GRANT bankster_ton_checkpoint_owner TO CURRENT_USER WITH SET TRUE, INHERIT TRUE;
 SET ROLE bankster_ton_checkpoint_owner;
 INSERT INTO public.ton_keyblock_checkpoints(network, masterchain_seqno, root_hash, file_hash)
-VALUES ('ton-testnet', 100, pg_catalog.decode(pg_catalog.repeat('11', 32), 'hex'), pg_catalog.decode(pg_catalog.repeat('22', 32), 'hex'));
+VALUES ('ton-testnet', 0, pg_catalog.decode(pg_catalog.repeat('11', 32), 'hex'), pg_catalog.decode(pg_catalog.repeat('22', 32), 'hex'));
 RESET ROLE;
 REVOKE bankster_ton_checkpoint_owner FROM CURRENT_USER;
 
@@ -50,20 +50,20 @@ DO $$
 DECLARE loaded RECORD; advanced BOOLEAN;
 BEGIN
   SELECT * INTO loaded FROM public.load_ton_keyblock_checkpoint('ton-testnet');
-  IF loaded.masterchain_seqno <> 100 OR pg_catalog.encode(loaded.root_hash, 'hex') <> pg_catalog.repeat('11', 32) THEN
+  IF loaded.masterchain_seqno <> 0 OR pg_catalog.encode(loaded.root_hash, 'hex') <> pg_catalog.repeat('11', 32) THEN
     RAISE EXCEPTION 'TON checkpoint load returned an unexpected seed';
   END IF;
   SELECT public.advance_ton_keyblock_checkpoint(
-    'ton-testnet', 100, pg_catalog.decode(pg_catalog.repeat('11', 32), 'hex'),
-    pg_catalog.decode(pg_catalog.repeat('22', 32), 'hex'), 101,
+    'ton-testnet', 0, pg_catalog.decode(pg_catalog.repeat('11', 32), 'hex'),
+    pg_catalog.decode(pg_catalog.repeat('22', 32), 'hex'), 1,
     pg_catalog.decode(pg_catalog.repeat('33', 32), 'hex'),
     pg_catalog.decode(pg_catalog.repeat('44', 32), 'hex')
   ) INTO advanced;
   IF NOT advanced THEN RAISE EXCEPTION 'Expected checkpoint CAS to advance'; END IF;
 
   SELECT public.advance_ton_keyblock_checkpoint(
-    'ton-testnet', 100, pg_catalog.decode(pg_catalog.repeat('11', 32), 'hex'),
-    pg_catalog.decode(pg_catalog.repeat('22', 32), 'hex'), 102,
+    'ton-testnet', 0, pg_catalog.decode(pg_catalog.repeat('11', 32), 'hex'),
+    pg_catalog.decode(pg_catalog.repeat('22', 32), 'hex'), 2,
     pg_catalog.decode(pg_catalog.repeat('55', 32), 'hex'),
     pg_catalog.decode(pg_catalog.repeat('66', 32), 'hex')
   ) INTO advanced;
