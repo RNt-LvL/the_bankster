@@ -259,3 +259,35 @@ func TestProofCheckedLiteClientRequiresTestnetCheckpoint(t *testing.T) {
 		t.Fatalf("expected mainnet checkpoint rejection, got %v", err)
 	}
 }
+
+
+func TestPinnedMasterchainHistoryAPIReturnsAuthenticatedHead(t *testing.T) {
+	underlying := &mockProvedAccountHistoryAPI{master: validMasterchainID()}
+	authenticated := validMasterchainID()
+	authenticated.SeqNo = 101
+	authenticated.RootHash = bytes32(0xb1)
+	api := pinnedMasterchainHistoryAPI{
+		provedAccountHistoryAPI: underlying,
+		masterchain:             authenticated,
+	}
+
+	got, err := api.CurrentMasterchainInfo(context.Background())
+	if err != nil {
+		t.Fatalf("authenticated head was rejected: %v", err)
+	}
+	if got != authenticated || got.SeqNo != 101 || !bytes.Equal(got.RootHash, authenticated.RootHash) {
+		t.Fatalf("adapter did not return the authenticated head: got %+v", got)
+	}
+	if underlying.master.SeqNo == got.SeqNo {
+		t.Fatal("adapter unexpectedly returned the underlying unpinned head")
+	}
+}
+
+func TestPinnedMasterchainHistoryAPIRejectsNilAuthenticatedHead(t *testing.T) {
+	api := pinnedMasterchainHistoryAPI{
+		provedAccountHistoryAPI: &mockProvedAccountHistoryAPI{master: validMasterchainID()},
+	}
+	if _, err := api.CurrentMasterchainInfo(context.Background()); !errors.Is(err, ErrInvalidProvedAccountHistory) {
+		t.Fatalf("expected nil authenticated head rejection, got %v", err)
+	}
+}
