@@ -62,10 +62,10 @@ export async function withProviderRateLimit<T>(
   const result = activeQueue.tail.then(async () => {
     try {
       if (signal?.aborted) throw signal.reason ?? new Error("Provider request aborted.");
-      const waitMs = Math.max(0, activeQueue.nextAt - Date.now());
+      const waitMs = Math.max(0, activeQueue.nextAt - performance.now());
       if (waitMs > 0) await waitForProviderSlot(waitMs, signal);
       if (signal?.aborted) throw signal.reason ?? new Error("Provider request aborted.");
-      activeQueue.nextAt = Date.now() + minimumIntervalMs;
+      activeQueue.nextAt = performance.now() + minimumIntervalMs;
       return await request();
     } finally {
       release();

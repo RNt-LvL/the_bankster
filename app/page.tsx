@@ -5,6 +5,7 @@ import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react";
 
 import { buildCsv } from "../lib/csv.ts";
 import BrandMark from "../components/BrandMark";
+import TonTestnetDeposits from "../components/TonTestnetDeposits";
 import { isTonAddress, parseTonAmountToNano } from "../lib/ton-transfer.ts";
 import { isOverdueInvoice } from "../lib/invoice-status.ts";
 
@@ -926,7 +927,7 @@ export default function Home() {
 
   const nav = mode === "personal"
     ? ["Home", "Analytics", "Accounts", "Cards", "Activity", "Settings"]
-    : ["Overview", "Analytics", "Invoices", "Customers", "Team", "Audit log", "Settings"];
+    : ["Overview", "Analytics", "Invoices", "Deposits", "Customers", "Team", "Audit log", "Settings"];
 
   return (
     <main className="app-shell" dir={language === "ar" ? "rtl" : "ltr"}>
@@ -946,7 +947,7 @@ export default function Home() {
         <nav className="nav-list">
           {nav.map((item) => (
             <button key={item} className={active === item ? "nav-item active" : "nav-item"} onClick={() => setActive(item)}>
-              <span className="nav-icon">{({Home:"⌂",Overview:"⌂",Analytics:"▥",Accounts:"◎",Cards:"▤",Activity:"↔",Invoices:"▧",Customers:"♙",Team:"♧","Audit log":"≡",Settings:"⚙"} as Record<string,string>)[item]}</span>{t(item)}
+              <span className="nav-icon">{({Home:"⌂",Overview:"⌂",Analytics:"▥",Accounts:"◎",Cards:"▤",Activity:"↔",Invoices:"▧",Deposits:"↧",Customers:"♙",Team:"♧","Audit log":"≡",Settings:"⚙"} as Record<string,string>)[item]}</span>{t(item)}
             </button>
           ))}
         </nav>
@@ -1122,6 +1123,7 @@ export default function Home() {
             </div>)}
           </div> : <div className="empty-transactions"><b>{auditEvents.length ? t("No events match this filter.") : t("No audit events yet")}</b><small>{auditEvents.length ? t("Choose another filter.") : t("Customer created") + " / " + t("Invoice created")}</small></div>}
         </section>}
+        {mode === "business" && active === "Deposits" && <TonTestnetDeposits organizationId={organizationId} connectedAddress={address} language={language} enabled={storageReady} />}
         {mode === "business" && active === "Invoices" && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">▧</span><h2>{t("Invoices")}</h2></div><div className="demo-heading-actions"><span className="count">{t("DRAFTS ONLY")}</span><button type="button" className="export-button" onClick={exportInvoices} disabled={!demoInvoices.length}>{t("Export CSV ↓")}</button></div></div>
           <div className="demo-heading-actions invoice-filters" aria-label={t("Filter invoices")}><label>{t("Show")}<select value={invoiceFilter} onChange={(event) => setInvoiceFilter(event.target.value as InvoiceFilter)}><option value="all">{t("All invoices")}</option><option value="draft">{t("Draft")}</option><option value="overdue">{t("Overdue")}</option><option value="void">{t("Void")}</option></select></label><span className="count">{filteredInvoices.length} / {demoInvoices.length}</span></div>
@@ -1151,7 +1153,7 @@ export default function Home() {
             </section>
           </div>}
         </section>}
-        {active !== "Accounts" && active !== "Home" && active !== "Overview" && active !== "Activity" && !(mode === "business" && active === "Analytics") && active !== "Customers" && active !== "Invoices" && active !== "Audit log" && !(mode === "business" && active === "Team") && <section className="data-card workspace-placeholder">
+        {active !== "Accounts" && active !== "Home" && active !== "Overview" && active !== "Activity" && !(mode === "business" && active === "Analytics") && active !== "Customers" && active !== "Invoices" && active !== "Deposits" && active !== "Audit log" && !(mode === "business" && active === "Team") && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">{active === "Analytics" ? "▥" : active === "Settings" ? "⚙" : "◇"}</span><h2>{active}</h2></div><span className="count">{t("NOT CONNECTED")}</span></div>
           <div className="placeholder-content"><span className="empty-mark">◇</span><b>{t(active)} {t("is not connected yet")}</b><p>{active === "Analytics" ? t("Verified reporting will appear here when the required account and transaction data sources are connected.") : active === "Cards" ? t("Card issuing and card transaction services are not integrated in this preview.") : active === "Invoices" ? t("Business invoicing is not connected. No invoices can be created or paid here.") : active === "Customers" ? t("Customer records and a secure business database have not been connected.") : active === "Team" ? t("Business users, invitations and role permissions are not configured yet.") : t("Account preferences and security controls will be added when the authenticated account service is available.")}</p></div>
         </section>}

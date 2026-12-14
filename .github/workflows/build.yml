@@ -4,7 +4,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bankster-ci-${{ github.ref }}
+  group: bankster-ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 on:
@@ -61,7 +61,36 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ownership_transfer.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0010_invoice_due_dates.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/invoice_due_dates.sql
-
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0011_asset_custody_staking_foundation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/asset_ledger_foundation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0012_immutable_balanced_asset_ledger.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/asset_ledger_posting_invariants.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          SET ROLE bankster_migrator;
+          \i db/migrations/0013_persist_ton_testnet_observations.sql
+          RESET ROLE;
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/asset_chain_observation_persistence.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          SET ROLE bankster_migrator;
+          \i db/migrations/0014_ton_testnet_pagination_cursor.sql
+          RESET ROLE;
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_testnet_pagination_cursor.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          SET ROLE bankster_migrator;
+          \i db/migrations/0015_ton_testnet_backfill_completion.sql
+          RESET ROLE;
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_testnet_backfill_completion.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0016_unverified_ton_observation_finality.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_observation_finality.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0017_ton_testnet_observation_checks.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_testnet_observation_checks.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0018_require_verified_proof_for_deposit_credit.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/verified_deposit_credit_guard.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE bankster_migrator' -f db/migrations/0019_ton_keyblock_checkpoint_store.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_keyblock_checkpoint_store.sql
   build:
     runs-on: ubuntu-latest
     services:
@@ -101,6 +130,24 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ownership_transfer.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0010_invoice_due_dates.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/invoice_due_dates.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0011_asset_custody_staking_foundation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/asset_ledger_foundation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0012_immutable_balanced_asset_ledger.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/asset_ledger_posting_invariants.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0013_persist_ton_testnet_observations.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/asset_chain_observation_persistence.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0014_ton_testnet_pagination_cursor.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_testnet_pagination_cursor.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0015_ton_testnet_backfill_completion.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_testnet_backfill_completion.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0016_unverified_ton_observation_finality.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_observation_finality.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0017_ton_testnet_observation_checks.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_testnet_observation_checks.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0018_require_verified_proof_for_deposit_credit.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/verified_deposit_credit_guard.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0019_ton_keyblock_checkpoint_store.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_keyblock_checkpoint_store.sql
           # Syntax-check the read-only preflight against the disposable CI database.
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/diagnostics/rls_preflight.sql
       - uses: actions/setup-node@v4
@@ -113,3 +160,18 @@ jobs:
           BANKSTER_RUN_POSTGRES_INTEGRATION: "1"
       - run: npm run lint
       - run: npm run build
+
+  ton-proof-verifier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/ton-proof-verifier/go.mod
+          cache-dependency-path: services/ton-proof-verifier/go.mod
+      - name: Test bounded TON Merkle proof primitive
+        working-directory: services/ton-proof-verifier
+        run: |
+          go mod tidy
+          go test -race -count=1 ./...
+          go vet ./...

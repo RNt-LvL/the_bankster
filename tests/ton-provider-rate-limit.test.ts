@@ -8,7 +8,7 @@ test("provider limiter serializes concurrent calls and spaces their start times"
 
   const requests = Array.from({ length: 3 }, (_, index) =>
     withProviderRateLimit(host, 20, async () => {
-      starts.push(Date.now());
+      starts.push(performance.now());
       await new Promise((resolve) => setTimeout(resolve, 2));
       return index;
     })

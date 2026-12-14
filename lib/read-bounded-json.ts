@@ -1,6 +1,6 @@
 /** Read and parse a JSON response while enforcing a strict byte limit. */
 export async function readBoundedJson(
-  response: Response,
+  response: Pick<Response, "headers" | "body">,
   maxBytes = 1_048_576
 ): Promise<unknown> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
