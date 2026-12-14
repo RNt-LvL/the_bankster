@@ -101,8 +101,20 @@ func (c *ProofCheckedLiteClient) VerifyIncomingTONDeposit(
 	// Keep all reads for this verification on one liteserver. This prevents
 	// a load-balanced pool from mixing nodes at different sync heights.
 	stickyCtx := c.api.Client().StickyContext(ctx)
+
+	// Do not call CurrentMasterchainInfo directly here: the SDK may reuse a
+	// cached trusted head without re-verifying it from our immutable operator
+	// checkpoint. Run the full pinned-checkpoint and freshness gate first.
+	masterchain, err := c.CheckCurrentMasterchain(stickyCtx)
+	if err != nil {
+		return VerifiedTONDepositObservation{}, fmt.Errorf("authenticate fresh TON masterchain head: %w", err)
+	}
+	historyAPI := pinnedMasterchainHistoryAPI{
+		provedAccountHistoryAPI: c.api,
+		masterchain:             masterchain,
+	}
 	return verifyIncomingTONDepositFromProvedAccountHistory(
-		stickyCtx, c.api, c.network, destination, transactionHash,
+		stickyCtx, historyAPI, c.network, destination, transactionHash,
 		logicalTime, minimumAmountNano,
 	)
 }
@@ -111,6 +123,20 @@ type provedAccountHistoryAPI interface {
 	CurrentMasterchainInfo(context.Context) (*ton.BlockIDExt, error)
 	GetAccount(context.Context, *ton.BlockIDExt, *address.Address) (*tlb.Account, error)
 	ListTransactions(context.Context, *address.Address, uint32, uint64, []byte) ([]*tlb.Transaction, error)
+}
+
+// pinnedMasterchainHistoryAPI binds account-state/history reads to the exact
+// masterchain head already authenticated from the immutable operator pin.
+type pinnedMasterchainHistoryAPI struct {
+	provedAccountHistoryAPI
+	masterchain *ton.BlockIDExt
+}
+
+func (p pinnedMasterchainHistoryAPI) CurrentMasterchainInfo(context.Context) (*ton.BlockIDExt, error) {
+	if p.masterchain == nil {
+		return nil, ErrInvalidProvedAccountHistory
+	}
+	return p.masterchain, nil
 }
 
 func verifyIncomingTONDepositFromProvedAccountHistory(
