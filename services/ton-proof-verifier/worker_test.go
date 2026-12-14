@@ -68,3 +68,26 @@ func TestValidateMasterchainHeadTime(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateHeadAgainstCheckpoint(t *testing.T) {
+	checkpoint := validCheckpoint().Block
+	head := checkpoint
+	head.SeqNo++
+	if err := validateHeadAgainstCheckpoint(head, checkpoint); err != nil {
+		t.Fatalf("expected advancing head to pass: %v", err)
+	}
+	if err := validateHeadAgainstCheckpoint(checkpoint, checkpoint); err != nil {
+		t.Fatalf("expected exact checkpoint identity to pass: %v", err)
+	}
+	older := checkpoint
+	older.SeqNo--
+	if err := validateHeadAgainstCheckpoint(older, checkpoint); !errors.Is(err, ErrMasterchainHeadBeforeCheckpoint) {
+		t.Fatalf("expected older head rejection, got %v", err)
+	}
+	conflicting := checkpoint
+	conflicting.RootHash = append([]byte(nil), checkpoint.RootHash...)
+	conflicting.RootHash[0] ^= 0xff
+	if err := validateHeadAgainstCheckpoint(conflicting, checkpoint); !errors.Is(err, ErrMasterchainHeadBeforeCheckpoint) {
+		t.Fatalf("expected same-seqno conflicting identity rejection, got %v", err)
+	}
+}
