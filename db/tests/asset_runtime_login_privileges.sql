@@ -4,6 +4,7 @@ BEGIN;
 DO $test$
 DECLARE
   target_table TEXT;
+  privilege_name TEXT;
   read_only_tables TEXT[] := ARRAY[
     'asset_accounts',
     'asset_ledger_transactions',
