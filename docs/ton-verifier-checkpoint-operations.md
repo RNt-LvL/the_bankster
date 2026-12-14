@@ -10,6 +10,25 @@ This is an operator-only procedure. Do not run it with the ordinary Bankster app
 - Start with ton-testnet. Do not enable mainnet processing based only on a testnet rehearsal.
 - The migration 0019_ton_keyblock_checkpoint_store.sql must already be applied.
 
+## Public testnet config cross-check (observed 2026-12-14)
+
+The following two published config locations were checked during development:
+
+- `https://ton.org/testnet-global.config.json`
+- `https://ton-blockchain.github.io/testnet-global.config.json`
+
+At that observation time, both exposed the same `validator.init_block` identity:
+
+- workchain: `-1`
+- shard: `-9223372036854775808`
+- seqno: `58834988`
+- root hash (base64): `jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=`
+- file hash (base64): `iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc=`
+- root hash (hex): `8c711614c06a513e026dd1456f2f01a3b5b412f5a99ff1b050e23e9b103231d9`
+- file hash (hex): `898c25a4599a33bea0b442e80ec3877461eaac824b497ebbbc670f7d077925d7`
+
+This is a reproducible consistency observation, **not an authenticated trust-anchor decision**. The two URLs may distribute the same upstream configuration, so agreement between them is not independent cryptographic authentication. The values are time-sensitive and must be fetched and checked again at provisioning time. Do not seed the database from this documentation. An operator must authenticate the selected init block/zero-state through a separate trusted procedure and preserve evidence of that procedure before running the SQL below.
+
 ## Provision the initial checkpoint
 
 Replace every placeholder with the independently authenticated value. Hashes are exactly 32 bytes encoded as 64 lowercase hexadecimal characters. Never use example or fabricated hashes.
