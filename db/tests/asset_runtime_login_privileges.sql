@@ -37,6 +37,13 @@ BEGIN
     END IF;
   END LOOP;
 
+  IF pg_catalog.has_table_privilege('bankster_runtime', 'public.ton_keyblock_checkpoints', 'SELECT') THEN
+    RAISE EXCEPTION 'bankster_runtime unexpectedly has SELECT on TON checkpoint table';
+  END IF;
+  IF pg_catalog.to_regrole('bankster_runtime_login') IS NOT NULL
+     AND pg_catalog.has_table_privilege('bankster_runtime_login', 'public.ton_keyblock_checkpoints', 'SELECT') THEN
+    RAISE EXCEPTION 'bankster_runtime_login unexpectedly has SELECT on TON checkpoint table';
+  END IF;
   FOREACH privilege_name IN ARRAY write_privileges LOOP
     IF pg_catalog.has_table_privilege('bankster_runtime', 'public.ton_keyblock_checkpoints', privilege_name) THEN
       RAISE EXCEPTION 'bankster_runtime unexpectedly has % on TON checkpoint table', privilege_name;
