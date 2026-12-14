@@ -8,7 +8,8 @@ This is an operator-only procedure. Do not run it with the ordinary Bankster app
 - The verifier login must be a non-superuser, non-owner role with no BYPASSRLS, no CREATEROLE, and no inherited application roles.
 - Obtain and independently authenticate the initial TON masterchain zero-state/key-block checkpoint using a trusted process. Do not copy hashes from the same HTTP provider that will later supply proofs.
 - Start with ton-testnet. Do not enable mainnet processing based only on a testnet rehearsal.
-- The migration 0019_ton_keyblock_checkpoint_store.sql must already be applied.
+- Migrations 0019_ton_keyblock_checkpoint_store.sql and 0021_allow_ton_zero_state_checkpoint.sql must already be applied.
+- A zero-state seed uses masterchain seqno `0`; obtain its root/file hashes from the official TON testnet global configuration (`https://ton.org/testnet-global.config.json`) and independently validate the source before provisioning. Do not use the explorer's current head as a substitute for the genesis trust anchor.
 
 ## Provision the initial checkpoint
 
