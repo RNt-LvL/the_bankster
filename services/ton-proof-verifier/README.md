@@ -79,6 +79,21 @@ Operational checkpoint provisioning is documented in [ton-verifier-checkpoint-op
 The helper accepts parsed cell objects; transport-layer BoC size/cell/depth limits must be applied before constructing them. It does not authenticate the masterchain block or its validator chain, prove that the selected masterchain block is the appropriate canonical/finalized reference, resolve forks, inspect transaction semantics, implement replay protection, or write a proof record/ledger entry. A real network fixture suite and full adversarial proof corpus remain required before any credit path can be enabled.
 
 
+## Proof-checked testnet account-history verifier
+
+`liteserver_deposit_verification.go` adds a narrow end-to-end verification path using the TON native liteserver protocol rather than trusting an indexed HTTP transaction record. Its constructor always creates `tonutils-go` with `ProofCheckPolicySecure` and sets the operator-pinned `ton-testnet` masterchain checkpoint as the trust anchor. The caller supplies the liteserver connection pool; the checkpoint must be authenticated independently and must not be copied from the provider being queried.
+
+For each requested transaction, the verifier:
+1. obtains the current masterchain block and verifies its proof chain from the pinned checkpoint;
+2. requests the destination account state at that exact masterchain block, letting tonutils-go verify the shard/state proof;
+3. starts from the transaction hash and logical time authenticated in that account state;
+4. pages backwards through the account transaction history, requiring the SDK to verify the transaction hash chain and checking page cursor continuity;
+5. binds the exact requested hash + logical time + account, then applies the native-TON inbound semantic checks.
+
+The scan is capped at 2,000 transactions and uses a sticky liteserver context for the complete verification. The result is a `VerifiedTONDepositObservation` for testnet only. It is not a ledger authorization, it does not persist proof records, it does not post customer balances, and it is not wired to a public deposit-credit endpoint. The application still treats observed deposits as uncredited until a separately reviewed proof-writer, replay protection, finality/reorg policy, and audited ledger integration exist.
+
+Unit tests exercise exact transaction matching, backwards pagination, hash-chain discontinuity, malformed anchors, and wrong-network rejection. They test orchestration logic with a fake history source; they are not substitutes for adversarial fixtures from a live TON testnet liteserver.
+
 ## Proof-bound inbound deposit pipeline
 
 `deposit_proof_pipeline.go` composes the inclusion and semantic checks. It serializes the supplied `tlb.Transaction` back to its canonical TON cell, derives the transaction hash locally, checks the supplied logical time and account address against the configured destination, verifies shard inclusion against the already-authenticated masterchain commitment, and only then evaluates native-TON inbound semantics. This prevents a caller from supplying one transaction's proof identity alongside a different parsed transaction. It still returns only validation success/error: there is no ledger authorization token, verified-proof insertion, balance update, or public credit endpoint.
