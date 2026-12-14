@@ -13,6 +13,7 @@ import (
 var (
 	ErrCheckpointConfigMismatch = errors.New("stored TON checkpoint does not match the configured network init_block")
 	ErrStaleMasterchainHead     = errors.New("TON masterchain head timestamp is stale or in the future")
+	ErrMasterchainHeadBeforeCheckpoint = errors.New("TON masterchain head is older than or conflicts with the pinned checkpoint")
 )
 
 const (
@@ -58,9 +59,20 @@ func (c *ProofCheckedLiteClient) CheckCurrentMasterchain(ctx context.Context) (*
 		return nil, ErrInvalidProvedAccountHistory
 	}
 
-	// The masterchain proof authenticates a block, but a liteserver can still
-	// answer with an old, valid head. Authenticate the header against this
-	// block's root hash, then enforce a wall-clock freshness bound.
+	// tonutils-go's secure CurrentMasterchainInfo can skip proof verification
+	// when a server returns a block at or below its internally cached trusted
+	// seqno. Re-verify every advancing head from our immutable operator pin.
+	if err := validateHeadAgainstCheckpoint(*block, c.checkpoint); err != nil {
+		return nil, err
+	}
+	if block.SeqNo > c.checkpoint.SeqNo {
+		if err := c.api.VerifyProofChain(ctx, &c.checkpoint, block); err != nil {
+			return nil, fmt.Errorf("re-verify masterchain proof from pinned checkpoint: %w", err)
+		}
+	}
+
+	// Authenticate the header against this block's root hash, then enforce a
+	// wall-clock freshness bound so an old but valid head is not called current.
 	header, err := c.api.GetBlockHeader(ctx, block)
 	if err != nil {
 		return nil, fmt.Errorf("load authenticated TON masterchain header: %w", err)
@@ -72,6 +84,18 @@ func (c *ProofCheckedLiteClient) CheckCurrentMasterchain(ctx context.Context) (*
 		return nil, err
 	}
 	return block, nil
+}
+
+func validateHeadAgainstCheckpoint(head, checkpoint ton.BlockIDExt) error {
+	if head.Workchain != checkpoint.Workchain || head.Shard != checkpoint.Shard ||
+		head.SeqNo < checkpoint.SeqNo {
+		return ErrMasterchainHeadBeforeCheckpoint
+	}
+	if head.SeqNo == checkpoint.SeqNo &&
+		(!equalWorkerBytes(head.RootHash, checkpoint.RootHash) || !equalWorkerBytes(head.FileHash, checkpoint.FileHash)) {
+		return ErrMasterchainHeadBeforeCheckpoint
+	}
+	return nil
 }
 
 func validateMasterchainHeadTime(genUtime uint32, now time.Time) error {
