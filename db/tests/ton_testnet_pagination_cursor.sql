@@ -27,7 +27,7 @@ BEGIN
     '[]'::jsonb
   );
   PERFORM public.update_ton_testnet_observation_cursor(
-    'test_ton_cursor_org', test_address, '123456789', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+    'test_ton_cursor_org', test_address, '123456789', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', FALSE
   );
 
   SELECT history_cursor_lt, history_cursor_hash
@@ -41,7 +41,7 @@ BEGIN
   END IF;
 
   PERFORM public.update_ton_testnet_observation_cursor(
-    'test_ton_cursor_org', test_address, NULL, NULL
+    'test_ton_cursor_org', test_address, NULL, NULL, TRUE
   );
   SELECT history_cursor_lt, history_cursor_hash
     INTO saved_lt, saved_hash
@@ -53,7 +53,7 @@ BEGIN
 
   BEGIN
     PERFORM public.update_ton_testnet_observation_cursor(
-      'another_org', test_address, '123456789', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+      'another_org', test_address, '123456789', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', FALSE
     );
     RAISE EXCEPTION 'Cross-tenant cursor update unexpectedly succeeded';
   EXCEPTION WHEN insufficient_privilege THEN
@@ -62,7 +62,7 @@ BEGIN
 
   BEGIN
     PERFORM public.update_ton_testnet_observation_cursor(
-      'test_ton_cursor_org', test_address, '123456789', NULL
+      'test_ton_cursor_org', test_address, '123456789', NULL, FALSE
     );
     RAISE EXCEPTION 'Partial cursor unexpectedly succeeded';
   EXCEPTION WHEN invalid_parameter_value THEN
