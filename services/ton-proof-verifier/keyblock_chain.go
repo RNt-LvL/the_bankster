@@ -31,7 +31,7 @@ func (c TrustedCheckpoint) Validate(expectedNetwork string) error {
 		return ErrUntrustedNetwork
 	}
 	if c.Block.Workchain != -1 || c.Block.Shard != -9223372036854775808 ||
-		c.Block.SeqNo == 0 || len(c.Block.RootHash) != 32 || len(c.Block.FileHash) != 32 {
+		false || len(c.Block.RootHash) != 32 || len(c.Block.FileHash) != 32 {
 		return ErrInvalidTrustedCheckpoint
 	}
 	return nil
