@@ -14,8 +14,7 @@ DECLARE
     'asset_staking_positions',
     'asset_chain_watch_addresses',
     'asset_chain_observations',
-    'asset_chain_observation_checks',
-    'asset_chain_verified_proofs'
+    'asset_chain_observation_checks'
   ];
   write_privileges TEXT[] := ARRAY['INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER'];
 BEGIN
@@ -44,6 +43,12 @@ BEGIN
      AND pg_catalog.has_table_privilege('bankster_runtime_login', 'public.ton_keyblock_checkpoints', 'SELECT') THEN
     RAISE EXCEPTION 'bankster_runtime_login unexpectedly has SELECT on TON checkpoint table';
   END IF;
+  IF pg_catalog.has_table_privilege('bankster_runtime', 'public.asset_chain_verified_proofs', 'SELECT')
+     OR (pg_catalog.to_regrole('bankster_runtime_login') IS NOT NULL
+         AND pg_catalog.has_table_privilege('bankster_runtime_login', 'public.asset_chain_verified_proofs', 'SELECT')) THEN
+    RAISE EXCEPTION 'Runtime must not read verifier proof records';
+  END IF;
+
   FOREACH privilege_name IN ARRAY write_privileges LOOP
     IF pg_catalog.has_table_privilege('bankster_runtime', 'public.ton_keyblock_checkpoints', privilege_name) THEN
       RAISE EXCEPTION 'bankster_runtime unexpectedly has % on TON checkpoint table', privilege_name;
