@@ -3,16 +3,20 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/big"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
+	"strconv"
 	"time"
 
 	_ "github.com/lib/pq"
+	"github.com/xssnick/tonutils-go/address"
 	"github.com/xssnick/tonutils-go/liteclient"
 
 	verifier "github.com/RNt-LvL/the_bankster/services/ton-proof-verifier"
@@ -97,6 +101,9 @@ func run() error {
 	if err := checkHead(ctx, proofClient); err != nil {
 		return err
 	}
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("TON_VERIFY_ONCE")), "true") {
+		return verifyOneCandidate(ctx, proofClient)
+	}
 	slog.Info("TON checkpoint monitor started; deposit crediting is disabled", "network", networkName, "poll_interval", pollInterval)
 
 	ticker := time.NewTicker(pollInterval)
@@ -121,5 +128,50 @@ func checkHead(parent context.Context, client *verifier.ProofCheckedLiteClient) 
 		return err
 	}
 	slog.Info("TON masterchain proof verified from stored trust anchor", "network", networkName, "seqno", head.SeqNo)
+	return nil
+}
+
+func verifyOneCandidate(parent context.Context, client *verifier.ProofCheckedLiteClient) error {
+	get := func(key string) (string, error) {
+		value := strings.TrimSpace(os.Getenv(key))
+		if value == "" {
+			return "", fmt.Errorf("%s is required when TON_VERIFY_ONCE=true", key)
+		}
+		return value, nil
+	}
+	addressText, err := get("TON_VERIFY_DESTINATION")
+	if err != nil { return err }
+	destination, err := address.ParseAddr(addressText)
+	if err != nil { return fmt.Errorf("parse TON_VERIFY_DESTINATION: %w", err) }
+	hashText, err := get("TON_VERIFY_TX_HASH")
+	if err != nil { return err }
+	txHash, err := hex.DecodeString(strings.TrimPrefix(hashText, "0x"))
+	if err != nil || len(txHash) != 32 {
+		return errors.New("TON_VERIFY_TX_HASH must be exactly 64 hexadecimal characters")
+	}
+	ltText, err := get("TON_VERIFY_TX_LT")
+	if err != nil { return err }
+	logicalTime, err := strconv.ParseUint(ltText, 10, 64)
+	if err != nil || logicalTime == 0 { return errors.New("TON_VERIFY_TX_LT must be a positive uint64") }
+	minimumText, err := get("TON_VERIFY_MIN_NANO")
+	if err != nil { return err }
+	minimumAmount, ok := new(big.Int).SetString(minimumText, 10)
+	if !ok || minimumAmount.Sign() <= 0 {
+		return errors.New("TON_VERIFY_MIN_NANO must be a positive integer in nanotons")
+	}
+	ctx, cancel := context.WithTimeout(parent, 90*time.Second)
+	defer cancel()
+	observation, err := client.VerifyIncomingTONDeposit(ctx, destination, txHash, logicalTime, minimumAmount)
+	if err != nil { return fmt.Errorf("proof-checked testnet deposit candidate rejected or inconclusive: %w", err) }
+	slog.Info("TON testnet deposit candidate cryptographically observed; NOT credited",
+		"network", observation.Network,
+		"destination", observation.Destination,
+		"transaction_hash", hex.EncodeToString(observation.TransactionHash),
+		"logical_time", observation.LogicalTime,
+		"amount_nano", observation.AmountAtomic.String(),
+		"masterchain_seqno", observation.MasterchainSeqno,
+		"verification_method", observation.VerificationMethod,
+		"ledger_credited", false,
+	)
 	return nil
 }
