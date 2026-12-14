@@ -156,6 +156,26 @@ func TestVerifyIncomingTONDepositFromProvedHistoryRejectsSameLTWrongHash(t *test
 	}
 }
 
+
+func TestVerifyIncomingTONDepositFromProvedHistoryRejectsParsedTransactionHashMismatch(t *testing.T) {
+	target, destination, minimum := validHistoryDeposit()
+	tampered := *target
+	tampered.IO.In = target.IO.In.Copy()
+	tampered.IO.In.AsInternal().Amount = tlb.FromNanoTON(big.NewInt(9_000_000_000))
+	api := &mockProvedAccountHistoryAPI{
+		master: validMasterchainID(),
+		account: &tlb.Account{IsActive: true, LastTxLT: tampered.LT, LastTxHash: append([]byte(nil), target.Hash...)},
+		pages: []historyPage{{lt: tampered.LT, hash: target.Hash, txs: []*tlb.Transaction{&tampered}}},
+	}
+	_, err := verifyIncomingTONDepositFromProvedAccountHistory(
+		context.Background(), api, tonTestnetNetwork, destination,
+		target.Hash, target.LT, minimum,
+	)
+	if !errors.Is(err, ErrInvalidProvedAccountHistory) {
+		t.Fatalf("expected parsed transaction/hash mismatch rejection, got %v", err)
+	}
+}
+
 func TestVerifyIncomingTONDepositFromProvedHistoryRejectsBrokenHashChain(t *testing.T) {
 	target, destination, minimum := validHistoryDeposit()
 	newer := *target
