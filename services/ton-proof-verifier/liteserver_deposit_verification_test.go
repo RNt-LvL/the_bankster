@@ -85,7 +85,7 @@ func TestVerifyIncomingTONDepositFromProvedHistoryAcceptsExactTransaction(t *tes
 		pages: []historyPage{{
 			lt: newer.LT,
 			hash: newer.Hash,
-			txs: []*tlb.Transaction{target, newer},
+			txs: []*tlb.Transaction{target, &newer},
 		}},
 	}
 
@@ -158,13 +158,11 @@ func TestVerifyIncomingTONDepositFromProvedHistoryRejectsSameLTWrongHash(t *test
 
 func TestVerifyIncomingTONDepositFromProvedHistoryRejectsBrokenHashChain(t *testing.T) {
 	target, destination, minimum := validHistoryDeposit()
-	newer := &tlb.Transaction{
-		AccountAddr: bytes32(0x42),
-		LT: 20,
-		Hash: bytes32(0x20),
-		PrevTxLT: target.LT,
-		PrevTxHash: bytes32(0xee),
-	}
+	newer := *target
+	newer.LT = 20
+	newer.PrevTxLT = target.LT
+	newer.PrevTxHash = bytes32(0xee)
+	setCanonicalHistoryHash(&newer)
 	api := &mockProvedAccountHistoryAPI{
 		master: validMasterchainID(),
 		account: &tlb.Account{IsActive: true, LastTxLT: newer.LT, LastTxHash: newer.Hash},
