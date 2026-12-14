@@ -30,8 +30,9 @@ const (
 // operator-pinned testnet checkpoint. The underlying lite client is supplied by
 // the caller and should use the official TON testnet liteserver configuration.
 type ProofCheckedLiteClient struct {
-	api     ton.APIClientWrapped
-	network string
+	api        ton.APIClientWrapped
+	network    string
+	checkpoint ton.BlockIDExt
 }
 
 // NewProofCheckedLiteClient creates a secure TON testnet API client. The
@@ -49,8 +50,9 @@ func NewProofCheckedLiteClient(client ton.LiteClient, checkpoint TrustedCheckpoi
 	api := ton.NewAPIClient(client, ton.ProofCheckPolicySecure)
 	api.SetTrustedBlock(&checkpoint.Block)
 	return &ProofCheckedLiteClient{
-		api:     api,
-		network: tonTestnetNetwork,
+		api:        api,
+		network:    tonTestnetNetwork,
+		checkpoint: checkpoint.Block,
 	}, nil
 }
 
