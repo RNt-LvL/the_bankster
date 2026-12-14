@@ -58,21 +58,27 @@ func validMasterchainID() *ton.BlockIDExt {
 func validHistoryDeposit() (*tlb.Transaction, *address.Address, *big.Int) {
 	tx, destination, minimum := validIncomingDeposit()
 	tx.LT = 10
-	tx.Hash = bytes32(0x10)
 	tx.PrevTxLT = 5
 	tx.PrevTxHash = bytes32(0x05)
+	setCanonicalHistoryHash(tx)
 	return tx, destination, minimum
+}
+
+func setCanonicalHistoryHash(tx *tlb.Transaction) {
+	canonical, err := tlb.ToCell(tx)
+	if err != nil {
+		panic(err)
+	}
+	tx.Hash = canonical.Hash()
 }
 
 func TestVerifyIncomingTONDepositFromProvedHistoryAcceptsExactTransaction(t *testing.T) {
 	target, destination, minimum := validHistoryDeposit()
-	newer := &tlb.Transaction{
-		AccountAddr: bytes32(0x42),
-		LT: 20,
-		Hash: bytes32(0x20),
-		PrevTxLT: target.LT,
-		PrevTxHash: append([]byte(nil), target.Hash...),
-	}
+	newer := *target
+	newer.LT = 20
+	newer.PrevTxLT = target.LT
+	newer.PrevTxHash = append([]byte(nil), target.Hash...)
+	setCanonicalHistoryHash(&newer)
 	api := &mockProvedAccountHistoryAPI{
 		master: validMasterchainID(),
 		account: &tlb.Account{IsActive: true, LastTxLT: newer.LT, LastTxHash: newer.Hash},
@@ -103,13 +109,11 @@ func TestVerifyIncomingTONDepositFromProvedHistoryAcceptsExactTransaction(t *tes
 
 func TestVerifyIncomingTONDepositFromProvedHistoryPaginatesToOlderTransaction(t *testing.T) {
 	target, destination, minimum := validHistoryDeposit()
-	newer := &tlb.Transaction{
-		AccountAddr: bytes32(0x42),
-		LT: 20,
-		Hash: bytes32(0x20),
-		PrevTxLT: target.LT,
-		PrevTxHash: append([]byte(nil), target.Hash...),
-	}
+	newer := *target
+	newer.LT = 20
+	newer.PrevTxLT = target.LT
+	newer.PrevTxHash = append([]byte(nil), target.Hash...)
+	setCanonicalHistoryHash(&newer)
 	api := &mockProvedAccountHistoryAPI{
 		master: validMasterchainID(),
 		account: &tlb.Account{IsActive: true, LastTxLT: newer.LT, LastTxHash: newer.Hash},
@@ -134,7 +138,9 @@ func TestVerifyIncomingTONDepositFromProvedHistoryPaginatesToOlderTransaction(t 
 func TestVerifyIncomingTONDepositFromProvedHistoryRejectsSameLTWrongHash(t *testing.T) {
 	target, destination, minimum := validHistoryDeposit()
 	wrong := *target
-	wrong.Hash = bytes32(0x99)
+	wrong.LT = target.LT
+	wrong.PrevTxHash = bytes32(0x77)
+	setCanonicalHistoryHash(&wrong)
 	api := &mockProvedAccountHistoryAPI{
 		master: validMasterchainID(),
 		account: &tlb.Account{IsActive: true, LastTxLT: wrong.LT, LastTxHash: wrong.Hash},
