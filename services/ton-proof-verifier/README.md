@@ -116,3 +116,22 @@ The transaction inclusion wrapper also rejects nil augmented-dictionary backing 
 
 
 The same adapter exposes `ValidateToncenterShardBlockProofEnvelope` for the parsed TON Center v2 `getShardBlockProof` response. It bounds shard and masterchain proof-link counts, requires all proof cells and complete 32-byte root/file hashes, and binds the response's shard `from` identity to the exact requested shard block. This is only a transport-envelope gate: TON Center's `mc_id` remains untrusted, parsed cells still need bounded BOC decoding at the transport boundary, and every proof must still be passed through the authenticated masterchain/key-block and shard-commitment verifiers. Passing this check does not establish finality or authorize deposits.
+
+
+## Standalone checkpoint monitor worker (observation-only)
+
+The cmd/checkpoint-monitor command is the first standalone process for the verifier. It is intentionally limited to proving that the operator-provisioned testnet trust anchor can authenticate the current masterchain head:
+
+1. Requires TON_VERIFIER_DATABASE_URL and a dedicated database login that is a member of bankster_ton_verifier. The application runtime login is not suitable.
+2. Loads (but never inserts or changes) the ton-testnet checkpoint through the restricted SECURITY DEFINER function.
+3. Fetches the official TON testnet global config and requires an exact match with validator.init_block (workchain, shard, seqno, root hash, and file hash).
+4. Connects to the liteservers listed in that config and constructs ProofCheckedLiteClient with the stored checkpoint.
+5. Polls the current masterchain head every 30 seconds through tonutils-go's secure proof-check policy. A successful poll means the proof chain from the stored anchor was accepted by the library.
+
+Required environment:
+- TON_VERIFIER_DATABASE_URL: PostgreSQL URL with TLS (sslmode=require or sslmode=verify-full), supplied through the worker's secret manager.
+- TON_VERIFIER_NETWORK: optional; if set, must be ton-testnet.
+
+Run locally from this module with go run ./cmd/checkpoint-monitor. The worker exits non-zero on missing credentials, unavailable/unseeded checkpoint, config mismatch, database-role failure, liteserver connection failure, or initial proof failure. It never seeds a checkpoint, writes deposit observations, writes verified proofs, or credits a ledger.
+
+This is a real proof-checked checkpoint monitor, not yet a deposit watcher. It does not discover deposit candidates or process account histories. Those remain separate work; do not deploy it as a customer deposit service or enable crediting.
