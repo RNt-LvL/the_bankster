@@ -208,12 +208,22 @@ func TestVerifyIncomingTONDepositFromProvedHistoryRejectsWrongNetworkAndInvalidI
 	}
 }
 
-func TestNewProofCheckedLiteClientRequiresTestnetCheckpoint(t *testing.T) {
+func TestNewProofCheckedLiteClientRejectsNilLiteClient(t *testing.T) {
 	checkpoint := TrustedCheckpoint{
-		Network: "ton-mainnet",
+		Network: tonTestnetNetwork,
 		Block: *validMasterchainID(),
 	}
 	if _, err := NewProofCheckedLiteClient(nil, checkpoint); !errors.Is(err, ErrCheckpointStoreUnavailable) {
 		t.Fatalf("expected nil lite client rejection, got %v", err)
+	}
+}
+
+func TestProofCheckedLiteClientRequiresTestnetCheckpoint(t *testing.T) {
+	checkpoint := TrustedCheckpoint{
+		Network: "ton-mainnet",
+		Block: *validMasterchainID(),
+	}
+	if err := checkpoint.Validate(tonTestnetNetwork); !errors.Is(err, ErrUntrustedNetwork) {
+		t.Fatalf("expected mainnet checkpoint rejection, got %v", err)
 	}
 }
