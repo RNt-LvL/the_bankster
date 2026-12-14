@@ -247,6 +247,13 @@ func validateProvedTransactionPage(
 			len(tx.AccountAddr) != 32 || !bytes.Equal(tx.AccountAddr, destination.Data()) {
 			return ErrInvalidProvedAccountHistory
 		}
+		// Bind the parsed transaction fields to the hash returned by the
+		// proof-checked SDK. The account-history chain is only meaningful if
+		// the locally serialized transaction reproduces that exact hash.
+		canonicalCell, err := tlb.ToCell(tx)
+		if err != nil || !bytes.Equal(canonicalCell.Hash(), tx.Hash) {
+			return ErrInvalidProvedAccountHistory
+		}
 		if i == 0 {
 			continue
 		}
