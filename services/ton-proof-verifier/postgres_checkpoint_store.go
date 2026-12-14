@@ -46,7 +46,7 @@ func (s PostgresCheckpointStore) Load(ctx context.Context, network string) (Trus
 	if err := tx.Commit(); err != nil {
 		return TrustedCheckpoint{}, fmt.Errorf("commit TON checkpoint read: %w", err)
 	}
-	if seqno <= 0 || seqno > int64(^uint32(0)) {
+	if seqno < 0 || seqno > int64(^uint32(0)) {
 		return TrustedCheckpoint{}, ErrInvalidTrustedCheckpoint
 	}
 	loaded.Block.Workchain = workchain
