@@ -1,0 +1,219 @@
+package verifier
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"math/big"
+	"testing"
+
+	"github.com/xssnick/tonutils-go/address"
+	"github.com/xssnick/tonutils-go/tlb"
+	"github.com/xssnick/tonutils-go/ton"
+)
+
+type historyPage struct {
+	lt   uint64
+	hash []byte
+	txs  []*tlb.Transaction
+}
+
+type mockProvedAccountHistoryAPI struct {
+	master *ton.BlockIDExt
+	account *tlb.Account
+	pages []historyPage
+	calls int
+}
+
+func (m *mockProvedAccountHistoryAPI) CurrentMasterchainInfo(context.Context) (*ton.BlockIDExt, error) {
+	return m.master, nil
+}
+
+func (m *mockProvedAccountHistoryAPI) GetAccount(context.Context, *ton.BlockIDExt, *address.Address) (*tlb.Account, error) {
+	return m.account, nil
+}
+
+func (m *mockProvedAccountHistoryAPI) ListTransactions(_ context.Context, _ *address.Address, _ uint32, lt uint64, hash []byte) ([]*tlb.Transaction, error) {
+	if m.calls >= len(m.pages) {
+		return nil, ton.ErrNoTransactionsWereFound
+	}
+	page := m.pages[m.calls]
+	m.calls++
+	if lt != page.lt || !bytes.Equal(hash, page.hash) {
+		return nil, ErrInvalidProvedAccountHistory
+	}
+	return page.txs, nil
+}
+
+func validMasterchainID() *ton.BlockIDExt {
+	return &ton.BlockIDExt{
+		Workchain: -1,
+		Shard: -9223372036854775808,
+		SeqNo: 100,
+		RootHash: bytes32(0xa1),
+		FileHash: bytes32(0xa2),
+	}
+}
+
+func validHistoryDeposit() (*tlb.Transaction, *address.Address, *big.Int) {
+	tx, destination, minimum := validIncomingDeposit()
+	tx.LT = 10
+	tx.Hash = bytes32(0x10)
+	tx.PrevTxLT = 5
+	tx.PrevTxHash = bytes32(0x05)
+	return tx, destination, minimum
+}
+
+func TestVerifyIncomingTONDepositFromProvedHistoryAcceptsExactTransaction(t *testing.T) {
+	target, destination, minimum := validHistoryDeposit()
+	newer := &tlb.Transaction{
+		AccountAddr: bytes32(0x42),
+		LT: 20,
+		Hash: bytes32(0x20),
+		PrevTxLT: target.LT,
+		PrevTxHash: append([]byte(nil), target.Hash...),
+	}
+	api := &mockProvedAccountHistoryAPI{
+		master: validMasterchainID(),
+		account: &tlb.Account{IsActive: true, LastTxLT: newer.LT, LastTxHash: newer.Hash},
+		pages: []historyPage{{
+			lt: newer.LT,
+			hash: newer.Hash,
+			txs: []*tlb.Transaction{target, newer},
+		}},
+	}
+
+	result, err := verifyIncomingTONDepositFromProvedAccountHistory(
+		context.Background(), api, tonTestnetNetwork, destination,
+		target.Hash, target.LT, minimum,
+	)
+	if err != nil {
+		t.Fatalf("valid proved deposit rejected: %v", err)
+	}
+	if result.Network != tonTestnetNetwork || result.LogicalTime != target.LT ||
+		!bytes.Equal(result.TransactionHash, target.Hash) ||
+		result.AmountAtomic.Cmp(big.NewInt(2_000_000_000)) != 0 ||
+		result.MasterchainSeqno != 100 {
+		t.Fatalf("unexpected verified observation: %+v", result)
+	}
+	if api.calls != 1 {
+		t.Fatalf("expected one history page, got %d", api.calls)
+	}
+}
+
+func TestVerifyIncomingTONDepositFromProvedHistoryPaginatesToOlderTransaction(t *testing.T) {
+	target, destination, minimum := validHistoryDeposit()
+	newer := &tlb.Transaction{
+		AccountAddr: bytes32(0x42),
+		LT: 20,
+		Hash: bytes32(0x20),
+		PrevTxLT: target.LT,
+		PrevTxHash: append([]byte(nil), target.Hash...),
+	}
+	api := &mockProvedAccountHistoryAPI{
+		master: validMasterchainID(),
+		account: &tlb.Account{IsActive: true, LastTxLT: newer.LT, LastTxHash: newer.Hash},
+		pages: []historyPage{
+			{lt: newer.LT, hash: newer.Hash, txs: []*tlb.Transaction{newer}},
+			{lt: target.LT, hash: target.Hash, txs: []*tlb.Transaction{target}},
+		},
+	}
+
+	result, err := verifyIncomingTONDepositFromProvedAccountHistory(
+		context.Background(), api, tonTestnetNetwork, destination,
+		target.Hash, target.LT, minimum,
+	)
+	if err != nil {
+		t.Fatalf("valid older proved deposit rejected: %v", err)
+	}
+	if result.LogicalTime != target.LT || api.calls != 2 {
+		t.Fatalf("expected exact older transaction after two pages, got %+v and %d calls", result, api.calls)
+	}
+}
+
+func TestVerifyIncomingTONDepositFromProvedHistoryRejectsSameLTWrongHash(t *testing.T) {
+	target, destination, minimum := validHistoryDeposit()
+	wrong := *target
+	wrong.Hash = bytes32(0x99)
+	api := &mockProvedAccountHistoryAPI{
+		master: validMasterchainID(),
+		account: &tlb.Account{IsActive: true, LastTxLT: wrong.LT, LastTxHash: wrong.Hash},
+		pages: []historyPage{{lt: wrong.LT, hash: wrong.Hash, txs: []*tlb.Transaction{&wrong}}},
+	}
+
+	_, err := verifyIncomingTONDepositFromProvedAccountHistory(
+		context.Background(), api, tonTestnetNetwork, destination,
+		target.Hash, target.LT, minimum,
+	)
+	if !errors.Is(err, ErrDepositTransactionMismatch) {
+		t.Fatalf("expected transaction identity mismatch, got %v", err)
+	}
+}
+
+func TestVerifyIncomingTONDepositFromProvedHistoryRejectsBrokenHashChain(t *testing.T) {
+	target, destination, minimum := validHistoryDeposit()
+	newer := &tlb.Transaction{
+		AccountAddr: bytes32(0x42),
+		LT: 20,
+		Hash: bytes32(0x20),
+		PrevTxLT: target.LT,
+		PrevTxHash: bytes32(0xee),
+	}
+	api := &mockProvedAccountHistoryAPI{
+		master: validMasterchainID(),
+		account: &tlb.Account{IsActive: true, LastTxLT: newer.LT, LastTxHash: newer.Hash},
+		pages: []historyPage{{lt: newer.LT, hash: newer.Hash, txs: []*tlb.Transaction{target, newer}}},
+	}
+
+	_, err := verifyIncomingTONDepositFromProvedAccountHistory(
+		context.Background(), api, tonTestnetNetwork, destination,
+		target.Hash, target.LT, minimum,
+	)
+	if !errors.Is(err, ErrInvalidProvedAccountHistory) {
+		t.Fatalf("expected broken history rejection, got %v", err)
+	}
+}
+
+func TestVerifyIncomingTONDepositFromProvedHistoryRejectsInvalidAccountAnchor(t *testing.T) {
+	target, destination, minimum := validHistoryDeposit()
+	api := &mockProvedAccountHistoryAPI{
+		master: validMasterchainID(),
+		account: &tlb.Account{IsActive: true, LastTxLT: 20, LastTxHash: []byte{1, 2, 3}},
+	}
+
+	_, err := verifyIncomingTONDepositFromProvedAccountHistory(
+		context.Background(), api, tonTestnetNetwork, destination,
+		target.Hash, target.LT, minimum,
+	)
+	if !errors.Is(err, ErrInvalidProvedAccountHistory) {
+		t.Fatalf("expected invalid account anchor rejection, got %v", err)
+	}
+}
+
+func TestVerifyIncomingTONDepositFromProvedHistoryRejectsWrongNetworkAndInvalidInputs(t *testing.T) {
+	target, destination, minimum := validHistoryDeposit()
+	api := &mockProvedAccountHistoryAPI{master: validMasterchainID()}
+
+	_, err := verifyIncomingTONDepositFromProvedAccountHistory(
+		context.Background(), api, "ton-mainnet", destination, target.Hash, target.LT, minimum,
+	)
+	if !errors.Is(err, ErrInvalidProvedDepositRequest) {
+		t.Fatalf("expected mainnet request rejection, got %v", err)
+	}
+	_, err = verifyIncomingTONDepositFromProvedAccountHistory(
+		context.Background(), api, tonTestnetNetwork, destination, target.Hash[:31], target.LT, minimum,
+	)
+	if !errors.Is(err, ErrInvalidProvedDepositRequest) {
+		t.Fatalf("expected malformed transaction hash rejection, got %v", err)
+	}
+}
+
+func TestNewProofCheckedLiteClientRequiresTestnetCheckpoint(t *testing.T) {
+	checkpoint := TrustedCheckpoint{
+		Network: "ton-mainnet",
+		Block: *validMasterchainID(),
+	}
+	if _, err := NewProofCheckedLiteClient(nil, checkpoint); !errors.Is(err, ErrCheckpointStoreUnavailable) {
+		t.Fatalf("expected nil lite client rejection, got %v", err)
+	}
+}
