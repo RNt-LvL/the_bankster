@@ -1,0 +1,64 @@
+package verifier
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/xssnick/tonutils-go/liteclient"
+	"github.com/xssnick/tonutils-go/ton"
+)
+
+var ErrCheckpointConfigMismatch = errors.New("stored TON checkpoint does not match the configured network init_block")
+
+// ValidateCheckpointAgainstGlobalConfig ensures the database trust anchor is
+// exactly the validator.init_block published in the selected network config.
+// It never writes or seeds a checkpoint. A mismatch requires operator review.
+func ValidateCheckpointAgainstGlobalConfig(checkpoint TrustedCheckpoint, network string, config *liteclient.GlobalConfig) error {
+	if config == nil || network != tonTestnetNetwork {
+		return ErrCheckpointConfigMismatch
+	}
+	if err := checkpoint.Validate(network); err != nil {
+		return err
+	}
+	init := config.Validator.InitBlock
+	if init.Workchain != checkpoint.Block.Workchain ||
+		init.Shard != checkpoint.Block.Shard ||
+		init.SeqNo != checkpoint.Block.SeqNo ||
+		len(init.RootHash) != 32 || len(init.FileHash) != 32 ||
+		!equalWorkerBytes(init.RootHash, checkpoint.Block.RootHash) ||
+		!equalWorkerBytes(init.FileHash, checkpoint.Block.FileHash) {
+		return ErrCheckpointConfigMismatch
+	}
+	return nil
+}
+
+// CheckCurrentMasterchain asks the secure TON API client for the current
+// masterchain head. tonutils-go verifies the proof chain back to the pinned
+// checkpoint supplied when this client was constructed.
+func (c *ProofCheckedLiteClient) CheckCurrentMasterchain(ctx context.Context) (*ton.BlockIDExt, error) {
+	if c == nil || c.api == nil || c.network != tonTestnetNetwork {
+		return nil, ErrCheckpointStoreUnavailable
+	}
+	block, err := c.api.CurrentMasterchainInfo(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("verify TON masterchain from trusted checkpoint: %w", err)
+	}
+	if block == nil || block.Workchain != -1 || block.Shard != -9223372036854775808 ||
+		block.SeqNo == 0 || len(block.RootHash) != 32 || len(block.FileHash) != 32 {
+		return nil, ErrInvalidProvedAccountHistory
+	}
+	return block, nil
+}
+
+func equalWorkerBytes(a, b []byte) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
