@@ -92,13 +92,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE bankster_migrator' -f db/migrations/0019_ton_keyblock_checkpoint_store.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_keyblock_checkpoint_store.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
-          BEGIN
-            IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'bankster_runtime_login') THEN
-              CREATE ROLE bankster_runtime_login NOLOGIN;
-            END IF;
-          END;
-          $;
+          CREATE ROLE bankster_runtime_login NOLOGIN;
           GRANT bankster_runtime TO bankster_runtime_login;
           GRANT ALL PRIVILEGES ON TABLE
             public.asset_accounts, public.asset_ledger_transactions, public.asset_ledger_entries,
@@ -167,6 +161,19 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/verified_deposit_credit_guard.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0019_ton_keyblock_checkpoint_store.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_keyblock_checkpoint_store.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE bankster_runtime_login NOLOGIN;
+          GRANT bankster_runtime TO bankster_runtime_login;
+          GRANT ALL PRIVILEGES ON TABLE
+            public.asset_accounts, public.asset_ledger_transactions, public.asset_ledger_entries,
+            public.asset_deposits, public.asset_receive_addresses, public.asset_staking_positions,
+            public.asset_chain_watch_addresses, public.asset_chain_observations,
+            public.asset_chain_observation_checks, public.asset_chain_verified_proofs,
+            public.ton_keyblock_checkpoints
+            TO bankster_runtime_login;
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0020_revoke_asset_runtime_login_write_privileges.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/asset_runtime_login_privileges.sql
           # Syntax-check the read-only preflight against the disposable CI database.
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/diagnostics/rls_preflight.sql
       - uses: actions/setup-node@v4
