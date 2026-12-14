@@ -3,6 +3,7 @@ package verifier
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/xssnick/tonutils-go/liteclient"
 )
@@ -38,5 +39,32 @@ func TestValidateCheckpointAgainstGlobalConfigRejectsWrongNetworkAndMissingConfi
 	}
 	if err := ValidateCheckpointAgainstGlobalConfig(checkpoint, tonTestnetNetwork, nil); !errors.Is(err, ErrCheckpointConfigMismatch) {
 		t.Fatalf("expected missing-config rejection, got %v", err)
+	}
+}
+
+func TestValidateMasterchainHeadTime(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	tests := []struct {
+		name string
+		genUtime uint32
+		wantErr bool
+	}{
+		{name: "fresh", genUtime: uint32(now.Add(-time.Minute).Unix())},
+		{name: "at maximum age", genUtime: uint32(now.Add(-maxMasterchainHeadAge).Unix())},
+		{name: "stale", genUtime: uint32(now.Add(-maxMasterchainHeadAge-time.Second).Unix()), wantErr: true},
+		{name: "future within skew", genUtime: uint32(now.Add(maxMasterchainFutureSkew).Unix())},
+		{name: "future beyond skew", genUtime: uint32(now.Add(maxMasterchainFutureSkew+time.Second).Unix()), wantErr: true},
+		{name: "zero timestamp", genUtime: 0, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateMasterchainHeadTime(tt.genUtime, now)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("validateMasterchainHeadTime() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if tt.wantErr && !errors.Is(err, ErrStaleMasterchainHead) {
+				t.Fatalf("expected ErrStaleMasterchainHead, got %v", err)
+			}
+		})
 	}
 }
