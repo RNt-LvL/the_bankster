@@ -88,7 +88,6 @@ export default function Home() {
   const [tonError, setTonError] = useState("");
   const [tonLoading, setTonLoading] = useState(false);
   const [assetFilter, setAssetFilter] = useState<AssetFilter>("all");
-  const assetView = getAssetFilterView(assetFilter, tonAccount !== null, usdtAmount !== null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [demoCustomers, setDemoCustomers] = useState<DemoCustomer[]>([]);
   const [demoInvoices, setDemoInvoices] = useState<DemoInvoice[]>([]);
@@ -846,6 +845,7 @@ export default function Home() {
     : null;
   const usdtAmount = tonAccount?.usdtBalance !== null && tonAccount?.usdtBalance !== undefined
     ? Number(BigInt(tonAccount.usdtBalance)) / 1_000_000 : null;
+  const assetView = getAssetFilterView(assetFilter, tonAccount !== null, usdtAmount !== null);
   const usdtValueUsd = usdtAmount !== null && tonAccount?.usdtPriceUsd !== null && tonAccount?.usdtPriceUsd !== undefined
     ? usdtAmount * tonAccount.usdtPriceUsd : null;
   const totalValueUsd = tonValueUsd !== null || usdtValueUsd !== null
