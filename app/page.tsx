@@ -925,9 +925,12 @@ export default function Home() {
     }
   }
 
+  // Keep navigation limited to sections with implemented, working flows.
+  // B2C analytics/cards/settings and B2B settings are intentionally omitted
+  // until their underlying data/services and controls are available.
   const nav = mode === "personal"
-    ? ["Home", "Analytics", "Accounts", "Cards", "Activity", "Settings"]
-    : ["Overview", "Analytics", "Invoices", "Deposits", "Customers", "Team", "Audit log", "Settings"];
+    ? ["Accounts", "Activity"]
+    : ["Overview", "Analytics", "Invoices", "Deposits", "Customers", "Team", "Audit log"];
 
   return (
     <main className="app-shell" dir={language === "ar" ? "rtl" : "ltr"}>
