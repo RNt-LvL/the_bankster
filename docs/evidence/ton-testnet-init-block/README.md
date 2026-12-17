@@ -1,0 +1,38 @@
+# TON testnet init_block evidence package
+
+Preserved exact public source artifacts for independent review.
+
+## Upstream provenance
+- Official repository: https://github.com/ton-blockchain/ton-blockchain.github.io
+- Merged PR: https://github.com/ton-blockchain/ton-blockchain.github.io/pull/24
+- Signed commit: https://github.com/ton-blockchain/ton-blockchain.github.io/commit/2e2565db2b57756ac56a0e0dd058e1fc4b6a1204
+- Commit API response: https://api.github.com/repos/ton-blockchain/ton-blockchain.github.io/commits/2e2565db2b57756ac56a0e0dd058e1fc4b6a1204
+- Source config: https://raw.githubusercontent.com/ton-blockchain/ton-blockchain.github.io/2e2565db2b57756ac56a0e0dd058e1fc4b6a1204/testnet-global.config.json
+- Current config: https://raw.githubusercontent.com/ton-blockchain/ton-blockchain.github.io/main/testnet-global.config.json
+
+GitHub reports the signed commit as `verified=true`, reason `valid`. The PR metadata records the merge event and repository context. Exact config bytes from the signed commit and current main are stored here. See `SHA256SUMS`.
+
+## Exact init_block identity
+
+```json
+{
+  "workchain": -1,
+  "shard": -9223372036854776000,
+  "seqno": 58834988,
+  "root_hash": "jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=",
+  "file_hash": "iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc="
+}
+```
+
+All five identity fields match between the preserved signed-commit config and current official main config.
+
+## Reproduce artifact checks
+
+```sh
+sha256sum -c SHA256SUMS
+```
+
+Then independently authenticate the signing-key fingerprint and official repository context, inspect the PR merge event, and compare the five init_block fields.
+
+## Limits and safety
+This is not a Bankster approval bundle. GitHub's verified flag alone is not an independent trust root. Reviewers must authenticate signer identity/key fingerprint and repository context through separate trust paths. No Bankster reviewer signatures are included. No database checkpoint is seeded, no deposit is credited, and no production system is changed by this package.
