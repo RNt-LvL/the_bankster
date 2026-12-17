@@ -43,3 +43,13 @@ The CI job `ton-testnet-live-proof` runs the combined live test on every PR/push
 ## Safety boundary
 
 These tests never connect to Neon, never write a checkpoint, never create a verified-proof record, and never post a ledger entry. They validate proof verification only. The two independent Bankster reviewer signatures and deployment-pinned reviewer keys remain a separate mandatory operational gate before the checkpoint monitor can start.
+
+## Recorded live CI proof result
+
+Run [#49958514296](https://github.com/RNt-LvL/the_bankster/actions/runs/49958514296) passed on 2026-12-17:
+- Authenticated testnet masterchain head seqno: `104769080`.
+- Inbound transaction hash: `154af7f701e6ac20b12b84a40c723b57824cb6ea07014de059738af7754d924a`.
+- Transaction logical time: `116739557000002`.
+- Verified inbound amount: `2700000000` nanotons (2.7 TON).
+
+This is a proof-verification result only. The test did not write a Bankster observation, verified-proof row, checkpoint, or ledger entry and did not credit the deposit.
