@@ -38,7 +38,7 @@ jobs:
   monitor:
     # The job receives a production database credential. Never execute a
     # workflow-dispatch-selected branch with that secret.
-    if: ${{ vars.TON_VERIFIER_ENABLED == 'true' && github.ref == 'refs/heads/main' }}
+    if: ${{ vars.TON_VERIFIER_ENABLED == 'true' && vars.TON_CHECKPOINT_APPROVAL_BUNDLE_READY == 'true' && vars.TON_CHECKPOINT_REVIEWER_ONE_ID != '' && vars.TON_CHECKPOINT_REVIEWER_ONE_PUBKEY_HEX != '' && vars.TON_CHECKPOINT_REVIEWER_TWO_ID != '' && vars.TON_CHECKPOINT_REVIEWER_TWO_PUBKEY_HEX != '' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
@@ -65,6 +65,12 @@ jobs:
         run: |
           if [ -z "$TON_VERIFIER_DATABASE_URL" ]; then
             echo "Missing repository secret TON_VERIFIER_DATABASE_URL"
+            exit 1
+          fi
+      - name: Require committed dual-approval bundle
+        run: |
+          if [ ! -s "$TON_CHECKPOINT_APPROVAL_BUNDLE_PATH" ]; then
+            echo "Missing signed checkpoint approval bundle at $TON_CHECKPOINT_APPROVAL_BUNDLE_PATH"
             exit 1
           fi
       - name: Verify pinned testnet checkpoint and masterchain head
