@@ -1,0 +1,47 @@
+{
+  "schema": "bankster-ton-init-block-evidence-v1",
+  "retrieved_date_utc": "2026-12-17",
+  "source_repository": "ton-blockchain/ton-blockchain.github.io",
+  "source_commit": "2e2565db2b57756ac56a0e0dd058e1fc4b6a1204",
+  "source_commit_signature": {
+    "verified": true,
+    "reason": "valid",
+    "verified_at": "2026-05-27T09:37:45Z"
+  },
+  "source_pr": {
+    "number": 24,
+    "merged_at": "2026-05-27T09:37:44Z",
+    "merge_commit_sha": "2e2565db2b57756ac56a0e0dd058e1fc4b6a1204",
+    "author": "sonofmom",
+    "author_association": "MEMBER",
+    "merged_by": "EmelyanenkoK"
+  },
+  "init_block": {
+    "workchain": -1,
+    "shard": -9223372036854776000,
+    "seqno": 58834988,
+    "root_hash": "jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=",
+    "file_hash": "iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc="
+  },
+  "artifacts": {
+    "testnet-global.config.signed-commit.json": {
+      "url": "https://raw.githubusercontent.com/ton-blockchain/ton-blockchain.github.io/2e2565db2b57756ac56a0e0dd058e1fc4b6a1204/testnet-global.config.json",
+      "sha256": "8f71ff8ed7dea4741dd7af9252e20b1a067a1c5effb3cf08474f92e0009a4998",
+      "bytes": 6196
+    },
+    "testnet-global.config.current-main.json": {
+      "url": "https://raw.githubusercontent.com/ton-blockchain/ton-blockchain.github.io/main/testnet-global.config.json",
+      "sha256": "9903abd4b48d1207cf0ab1f9e18d5a5f1ba51de44802ef2375c611e84e750456",
+      "bytes": 6147
+    }
+  },
+  "comparison": {
+    "all_init_block_identity_fields_match": true
+  },
+  "caveats": [
+    "GitHub verified flag does not independently authenticate the maintainer's identity; reviewers must authenticate the signing-key fingerprint and official repository context.",
+    "Exact source and current config bytes are preserved.",
+    "Fetch connector does not expose response headers or precise retrieval time; only retrieval date is recorded.",
+    "This is source evidence only, not Bankster approval and not authorization to provision a checkpoint."
+  ]
+}
