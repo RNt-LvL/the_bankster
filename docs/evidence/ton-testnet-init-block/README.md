@@ -9,6 +9,7 @@ Preserved exact public source artifacts for independent review.
 - Commit API response: https://api.github.com/repos/ton-blockchain/ton-blockchain.github.io/commits/2e2565db2b57756ac56a0e0dd058e1fc4b6a1204
 - Source config: https://raw.githubusercontent.com/ton-blockchain/ton-blockchain.github.io/2e2565db2b57756ac56a0e0dd058e1fc4b6a1204/testnet-global.config.json
 - Current config: https://raw.githubusercontent.com/ton-blockchain/ton-blockchain.github.io/main/testnet-global.config.json
+- Mainline comparison: `official-mainline-comparison.json` (15 commits from the signed init_block commit to current main)
 
 GitHub reports the signed commit as `verified=true`, reason `valid`. The PR metadata records the merge event and repository context. Exact config bytes from the signed commit and current main are stored here. See `SHA256SUMS`.
 
