@@ -4,6 +4,8 @@ This is an operator-only procedure. Do not run it with the ordinary Bankster app
 
 ## Preconditions
 
+- Before any seed operation, complete [TON checkpoint dual approval](TON_CHECKPOINT_DUAL_APPROVAL.md), verify the two Ed25519 signatures against independently pinned reviewer public keys, and retain the evidence package. A matching public config alone is not sufficient.
+
 - Use a dedicated verifier database login, separate from the web application's database login.
 - The verifier login must be a non-superuser, non-owner role with no BYPASSRLS, no CREATEROLE, and no inherited application roles.
 - Obtain and independently authenticate the initial TON masterchain zero-state/key-block checkpoint using a trusted process. Do not copy hashes from the same HTTP provider that will later supply proofs.
