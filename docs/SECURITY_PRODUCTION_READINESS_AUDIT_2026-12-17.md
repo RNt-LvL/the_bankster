@@ -14,8 +14,10 @@ This is an engineering readiness review, not an independent penetration test, ex
 
 - The official TON testnet `validator.init_block` source has been preserved on PR #48 under `docs/evidence/ton-testnet-init-block/`.
 - The source commit is reported as PGP-verified by GitHub; the complete 15-commit comparison to current official `main` shows only liteserver endpoint changes in `testnet-global.config.json`, with the `validator.init_block` unchanged.
-- PR #48 implements two distinct Ed25519 approvals and fails closed unless the bundle and both deployment-pinned public keys are present.
+- PR #48 implements two distinct Ed25519 approvals and fails closed unless the bundle and both deployment-pinned public keys are present. The evidence manifest hashes all five raw artifacts, and the approval template pins the exact manifest digest and int64 shard.
+- The monitor workflow additionally requires `TON_CHECKPOINT_APPROVAL_BUNDLE_READY=true`, both reviewer IDs/public-key pins, and a non-empty signed bundle before it can run. The proof context is five minutes, the Actions timeout is eight minutes, and the schedule is every ten minutes.
 - The Bankster approval bundle and reviewer public-key pins are not yet provisioned. No real Bankster signatures exist in the repository.
+- No separate key-block synchronizer/advancer login exists yet. The monitor remains read-only and re-verifies from its stored checkpoint each run; incremental advancement requires a separately reviewed process and credential.
 - Production `ton_keyblock_checkpoints` contains zero rows. The test branch contains a synthetic checkpoint fixture (seqno 101, repeated placeholder hashes); it is not the official trust anchor and must never be copied to production.
 
 **Remaining gate:** two independent Bankster reviewers must authenticate the upstream signer/key fingerprint through an independent trust path, inspect the preserved raw evidence, sign the exact payload offline, and have their distinct public keys pinned out-of-band. The monitor must remain disabled/fail-closed until then.
@@ -29,7 +31,7 @@ This is an engineering readiness review, not an independent penetration test, ex
 - Existing observations are append-only and remain `unverified`; the database has no credited status transition until an exact verified proof exists.
 - PR #51 adds a live TON testnet proof integration job and a regression for a candidate absent from the current authenticated account history. The first live attempt timed out on one liteserver after 180 seconds while requesting a masterchain proof from seqno 77,554,804 to 104,767,948. Bounded 15-second retries across configured liteservers resolved this. The retry-enabled live test passed in [run #49958514296](https://github.com/RNt-LvL/the_bankster/actions/runs/49958514296): authenticated masterchain seqno `104769080`, real inbound transaction `154af7f701e6ac20b12b84a40c723b57824cb6ea07014de059738af7754d924a`, LT `116739557000002`, amount `2700000000` nanotons. All four PR #51 jobs passed. An earlier setup-only failure caused by a missing `go mod tidy` step was also corrected. This proves live testnet proof verification in CI, but does not write a Bankster proof row or credit a deposit.
 
-**Remaining gate:** obtain/verify a real inbound testnet transaction against the signed testnet init block, preserve the successful liteserver proof test output, and design a durable append-only canonicality/reorg evidence model before any deposit credit path exists.
+**Remaining gate:** persist an auditable raw proof/BOC fixture where available, design a durable append-only canonicality/reorg evidence model, and implement the separately reviewed verifier-to-ledger writer before any deposit credit path exists. The live proof-verification gate itself passed in CI.
 
 ## 3. Ledger and deposit credit
 
@@ -50,7 +52,7 @@ Read-only catalog/data checks on Neon production branch `production`:
 - The runtime login has no direct INSERT/UPDATE/DELETE rights on asset/ledger/proof/checkpoint tables.
 - The runtime and existing RLS-definer roles cannot insert verified proofs.
 - No separately reviewed proof-writer service/role and no approved end-to-end crediting path exists.
-- PR #53 adds a rolled-back PostgreSQL integration test for one matching proof-gated deposit and balanced ledger posting, then verifies duplicate deposit identity, proof identity, and organization-scoped ledger idempotency keys are rejected. The test passed in both PostgreSQL CI jobs in run [#49957613673](https://github.com/RNt-LvL/the_bankster/actions/runs/49957613673). This validates database constraints only; it does not create a production proof writer or customer credit path.
+- PR #53 adds a rolled-back PostgreSQL integration test for one matching proof-gated deposit and balanced ledger posting, then verifies duplicate deposit identity, proof identity, and organization-scoped ledger idempotency keys are rejected. The test passed in both PostgreSQL CI jobs; the corrected Go role-selection test and all database tests also passed in [run #49959526723](https://github.com/RNt-LvL/the_bankster/actions/runs/49959526723). This validates database constraints only; it does not create a production proof writer or customer credit path.
 
 **Remaining gate:** implement a separately reviewed verifier writer, exact proof-digest persistence, atomic idempotent deposit/ledger posting, and negative tests for duplicates, mismatched proofs, concurrency, and reorgs. Do not enable credits before those tests and independent review pass.
 
