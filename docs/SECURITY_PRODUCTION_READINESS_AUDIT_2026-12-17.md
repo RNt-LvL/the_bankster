@@ -50,6 +50,7 @@ Read-only catalog/data checks on Neon production branch `production`:
 - The runtime login has no direct INSERT/UPDATE/DELETE rights on asset/ledger/proof/checkpoint tables.
 - The runtime and existing RLS-definer roles cannot insert verified proofs.
 - No separately reviewed proof-writer service/role and no approved end-to-end crediting path exists.
+- PR #53 adds a rolled-back PostgreSQL integration test for one matching proof-gated deposit and balanced ledger posting, then verifies duplicate deposit identity, proof identity, and organization-scoped ledger idempotency keys are rejected. The test passed in both PostgreSQL CI jobs in run [#49957613673](https://github.com/RNt-LvL/the_bankster/actions/runs/49957613673). This validates database constraints only; it does not create a production proof writer or customer credit path.
 
 **Remaining gate:** implement a separately reviewed verifier writer, exact proof-digest persistence, atomic idempotent deposit/ledger posting, and negative tests for duplicates, mismatched proofs, concurrency, and reorgs. Do not enable credits before those tests and independent review pass.
 
