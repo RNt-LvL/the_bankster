@@ -44,5 +44,13 @@
     "Exact source and current config bytes are preserved.",
     "Fetch connector does not expose response headers or precise retrieval time; only retrieval date is recorded.",
     "This is source evidence only, not Bankster approval and not authorization to provision a checkpoint."
-  ]
+  ],
+  "mainline_comparison": {
+    "path": "official-mainline-comparison.json",
+    "sha256": "b05918301cf4451b431d563e024cf97e3217863e1e21ffa9901b3dfad9864542",
+    "base_commit": "2e2565db2b57756ac56a0e0dd058e1fc4b6a1204",
+    "head_commit": "67209fce99015c2b070661d674c2f0109672663f",
+    "total_commits": 15,
+    "testnet_config_change": "liteserver endpoint records only; validator.init_block unchanged"
+  }
 }
