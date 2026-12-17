@@ -78,3 +78,16 @@ The verifier cryptographically enforces two distinct signatures and binds them t
 ## Preserved upstream evidence artifacts
 
 The exact signed-commit config, current official config, GitHub commit-verification response, merged PR #24 metadata, evidence manifest, and SHA-256 checksums are preserved in [docs/evidence/ton-testnet-init-block/](evidence/ton-testnet-init-block/README.md). The package is committed on this PR branch and is available at the corresponding GitHub file URLs. The shard value in the manifest is encoded as a decimal string so JavaScript/JSON consumers do not silently round the signed 64-bit integer. Verify the raw artifacts with `sha256sum -c SHA256SUMS` before independent review.
+
+
+## Database capability split
+
+Migration `0021_split_ton_checkpoint_reader_advancer_roles.sql` separates checkpoint read from trust-anchor advancement:
+
+- `bankster_ton_checkpoint_reader` can execute only `load_ton_keyblock_checkpoint`.
+- `bankster_ton_checkpoint_advancer` can execute only the compare-and-swap advance function.
+- The existing `bankster_ton_verifier_login` is moved from the legacy combined verifier role to the read-only reader role. It cannot advance the trust anchor.
+- No login is granted the advancer role by this migration. A future key-block synchronization process must receive a separate credential, reviewed and provisioned explicitly; if it needs to load and advance, that credential must be granted both narrow roles.
+- The application runtime and RLS-definer roles retain no checkpoint function or table access.
+
+The checkpoint store's `Load` method assumes the reader role; `CompareAndSwap` assumes the advancer role. The current monitor uses only `Load`.
