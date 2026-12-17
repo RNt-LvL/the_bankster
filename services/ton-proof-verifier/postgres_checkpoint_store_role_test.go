@@ -76,9 +76,11 @@ func (c *checkpointRoleTestConn) QueryContext(_ context.Context, query string, _
 	switch {
 	case strings.Contains(query, "load_ton_keyblock_checkpoint"):
 		return &checkpointRoleTestRows{
-			columns: []string{"network", "masterchain_seqno", "root_hash", "file_hash"},
+			columns: []string{"network", "workchain", "shard", "masterchain_seqno", "root_hash", "file_hash"},
 			values: []driver.Value{
 				"ton-testnet",
+				int64(-1),
+				int64(-9223372036854775808),
 				int64(100),
 				bytes.Repeat([]byte{0x11}, 32),
 				bytes.Repeat([]byte{0x22}, 32),
