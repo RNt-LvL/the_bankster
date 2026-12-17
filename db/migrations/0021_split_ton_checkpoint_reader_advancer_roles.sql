@@ -33,6 +33,17 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Unexpected login/member already has checkpoint advancer capability';
   END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_auth_members
+     WHERE roleid = 'bankster_ton_checkpoint_reader'::pg_catalog.regrole
+       AND member NOT IN (
+         current_user::pg_catalog.regrole,
+         'bankster_ton_verifier_login'::pg_catalog.regrole
+       )
+  ) THEN
+    RAISE EXCEPTION 'Unexpected member of the checkpoint reader role';
+  END IF;
 END;
 $$;
 
