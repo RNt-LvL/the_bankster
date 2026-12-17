@@ -58,28 +58,41 @@ func validMasterchainID() *ton.BlockIDExt {
 func validHistoryDeposit() (*tlb.Transaction, *address.Address, *big.Int) {
 	tx, destination, minimum := validIncomingDeposit()
 	tx.LT = 10
-	tx.Hash = bytes32(0x10)
 	tx.PrevTxLT = 5
 	tx.PrevTxHash = bytes32(0x05)
+	tx.OrigStatus = tlb.AccountStatusUninit
+	tx.EndStatus = tlb.AccountStatusActive
+	tx.TotalFees = tlb.CurrencyCollection{Coins: tlb.FromNanoTON(big.NewInt(0))}
+	tx.StateUpdate = tlb.HashUpdate{OldHash: bytes32(0x31), NewHash: bytes32(0x32)}
+	tx.Description.(*tlb.TransactionDescriptionOrdinary).ComputePhase = tlb.ComputePhase{
+		Phase: tlb.ComputePhaseSkipped{Reason: tlb.ComputeSkipReason{Type: tlb.ComputeSkipReasonNoState}},
+	}
+	setCanonicalHistoryHash(tx)
 	return tx, destination, minimum
+}
+
+func setCanonicalHistoryHash(tx *tlb.Transaction) {
+	canonical, err := tlb.ToCell(tx)
+	if err != nil {
+		panic(err)
+	}
+	tx.Hash = canonical.Hash()
 }
 
 func TestVerifyIncomingTONDepositFromProvedHistoryAcceptsExactTransaction(t *testing.T) {
 	target, destination, minimum := validHistoryDeposit()
-	newer := &tlb.Transaction{
-		AccountAddr: bytes32(0x42),
-		LT: 20,
-		Hash: bytes32(0x20),
-		PrevTxLT: target.LT,
-		PrevTxHash: append([]byte(nil), target.Hash...),
-	}
+	newer := *target
+	newer.LT = 20
+	newer.PrevTxLT = target.LT
+	newer.PrevTxHash = append([]byte(nil), target.Hash...)
+	setCanonicalHistoryHash(&newer)
 	api := &mockProvedAccountHistoryAPI{
 		master: validMasterchainID(),
 		account: &tlb.Account{IsActive: true, LastTxLT: newer.LT, LastTxHash: newer.Hash},
 		pages: []historyPage{{
 			lt: newer.LT,
 			hash: newer.Hash,
-			txs: []*tlb.Transaction{target, newer},
+			txs: []*tlb.Transaction{target, &newer},
 		}},
 	}
 
@@ -103,18 +116,16 @@ func TestVerifyIncomingTONDepositFromProvedHistoryAcceptsExactTransaction(t *tes
 
 func TestVerifyIncomingTONDepositFromProvedHistoryPaginatesToOlderTransaction(t *testing.T) {
 	target, destination, minimum := validHistoryDeposit()
-	newer := &tlb.Transaction{
-		AccountAddr: bytes32(0x42),
-		LT: 20,
-		Hash: bytes32(0x20),
-		PrevTxLT: target.LT,
-		PrevTxHash: append([]byte(nil), target.Hash...),
-	}
+	newer := *target
+	newer.LT = 20
+	newer.PrevTxLT = target.LT
+	newer.PrevTxHash = append([]byte(nil), target.Hash...)
+	setCanonicalHistoryHash(&newer)
 	api := &mockProvedAccountHistoryAPI{
 		master: validMasterchainID(),
 		account: &tlb.Account{IsActive: true, LastTxLT: newer.LT, LastTxHash: newer.Hash},
 		pages: []historyPage{
-			{lt: newer.LT, hash: newer.Hash, txs: []*tlb.Transaction{newer}},
+			{lt: newer.LT, hash: newer.Hash, txs: []*tlb.Transaction{&newer}},
 			{lt: target.LT, hash: target.Hash, txs: []*tlb.Transaction{target}},
 		},
 	}
@@ -134,7 +145,9 @@ func TestVerifyIncomingTONDepositFromProvedHistoryPaginatesToOlderTransaction(t 
 func TestVerifyIncomingTONDepositFromProvedHistoryRejectsSameLTWrongHash(t *testing.T) {
 	target, destination, minimum := validHistoryDeposit()
 	wrong := *target
-	wrong.Hash = bytes32(0x99)
+	wrong.LT = target.LT
+	wrong.PrevTxHash = bytes32(0x77)
+	setCanonicalHistoryHash(&wrong)
 	api := &mockProvedAccountHistoryAPI{
 		master: validMasterchainID(),
 		account: &tlb.Account{IsActive: true, LastTxLT: wrong.LT, LastTxHash: wrong.Hash},
@@ -150,19 +163,38 @@ func TestVerifyIncomingTONDepositFromProvedHistoryRejectsSameLTWrongHash(t *test
 	}
 }
 
+
+func TestVerifyIncomingTONDepositFromProvedHistoryRejectsParsedTransactionHashMismatch(t *testing.T) {
+	target, destination, minimum := validHistoryDeposit()
+	tampered := *target
+	internal := *target.IO.In.AsInternal()
+	internal.Amount = tlb.FromNanoTON(big.NewInt(9_000_000_000))
+	tampered.IO.In = &tlb.Message{MsgType: tlb.MsgTypeInternal, Msg: &internal}
+	api := &mockProvedAccountHistoryAPI{
+		master: validMasterchainID(),
+		account: &tlb.Account{IsActive: true, LastTxLT: tampered.LT, LastTxHash: append([]byte(nil), target.Hash...)},
+		pages: []historyPage{{lt: tampered.LT, hash: target.Hash, txs: []*tlb.Transaction{&tampered}}},
+	}
+	_, err := verifyIncomingTONDepositFromProvedAccountHistory(
+		context.Background(), api, tonTestnetNetwork, destination,
+		target.Hash, target.LT, minimum,
+	)
+	if !errors.Is(err, ErrInvalidProvedAccountHistory) {
+		t.Fatalf("expected parsed transaction/hash mismatch rejection, got %v", err)
+	}
+}
+
 func TestVerifyIncomingTONDepositFromProvedHistoryRejectsBrokenHashChain(t *testing.T) {
 	target, destination, minimum := validHistoryDeposit()
-	newer := &tlb.Transaction{
-		AccountAddr: bytes32(0x42),
-		LT: 20,
-		Hash: bytes32(0x20),
-		PrevTxLT: target.LT,
-		PrevTxHash: bytes32(0xee),
-	}
+	newer := *target
+	newer.LT = 20
+	newer.PrevTxLT = target.LT
+	newer.PrevTxHash = bytes32(0xee)
+	setCanonicalHistoryHash(&newer)
 	api := &mockProvedAccountHistoryAPI{
 		master: validMasterchainID(),
 		account: &tlb.Account{IsActive: true, LastTxLT: newer.LT, LastTxHash: newer.Hash},
-		pages: []historyPage{{lt: newer.LT, hash: newer.Hash, txs: []*tlb.Transaction{target, newer}}},
+		pages: []historyPage{{lt: newer.LT, hash: newer.Hash, txs: []*tlb.Transaction{target, &newer}}},
 	}
 
 	_, err := verifyIncomingTONDepositFromProvedAccountHistory(
@@ -225,5 +257,37 @@ func TestProofCheckedLiteClientRequiresTestnetCheckpoint(t *testing.T) {
 	}
 	if err := checkpoint.Validate(tonTestnetNetwork); !errors.Is(err, ErrUntrustedNetwork) {
 		t.Fatalf("expected mainnet checkpoint rejection, got %v", err)
+	}
+}
+
+
+func TestPinnedMasterchainHistoryAPIReturnsAuthenticatedHead(t *testing.T) {
+	underlying := &mockProvedAccountHistoryAPI{master: validMasterchainID()}
+	authenticated := validMasterchainID()
+	authenticated.SeqNo = 101
+	authenticated.RootHash = bytes32(0xb1)
+	api := pinnedMasterchainHistoryAPI{
+		provedAccountHistoryAPI: underlying,
+		masterchain:             authenticated,
+	}
+
+	got, err := api.CurrentMasterchainInfo(context.Background())
+	if err != nil {
+		t.Fatalf("authenticated head was rejected: %v", err)
+	}
+	if got != authenticated || got.SeqNo != 101 || !bytes.Equal(got.RootHash, authenticated.RootHash) {
+		t.Fatalf("adapter did not return the authenticated head: got %+v", got)
+	}
+	if underlying.master.SeqNo == got.SeqNo {
+		t.Fatal("adapter unexpectedly returned the underlying unpinned head")
+	}
+}
+
+func TestPinnedMasterchainHistoryAPIRejectsNilAuthenticatedHead(t *testing.T) {
+	api := pinnedMasterchainHistoryAPI{
+		provedAccountHistoryAPI: &mockProvedAccountHistoryAPI{master: validMasterchainID()},
+	}
+	if _, err := api.CurrentMasterchainInfo(context.Background()); !errors.Is(err, ErrInvalidProvedAccountHistory) {
+		t.Fatalf("expected nil authenticated head rejection, got %v", err)
 	}
 }
