@@ -42,7 +42,7 @@ This is not a Bankster approval bundle. GitHub's verified flag alone is not an i
 
 `checkpoint-approval-bundle.template.json` binds the exact checkpoint identity to the SHA-256 digest of `evidence-manifest.json`:
 
-`9560282ac475f6ebf04df8297a931ee4c4509f164ae195f0dbba699a9dfffea5`
+`3069c54adfc1f3d8bdf3867e68634925f22cfcafd21ea02cf32f05385a524279`
 
 The template intentionally contains invalid `observed_at` and reviewer-method placeholders and an empty approvals array. It is **not a valid approval bundle** and must not be copied to the workflow's production bundle path unchanged.
 
