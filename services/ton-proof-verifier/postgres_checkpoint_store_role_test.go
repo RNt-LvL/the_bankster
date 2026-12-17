@@ -1,6 +1,7 @@
 package verifier
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"database/sql/driver"
@@ -79,8 +80,8 @@ func (c *checkpointRoleTestConn) QueryContext(_ context.Context, query string, _
 			values: []driver.Value{
 				"ton-testnet",
 				int64(100),
-				bytesOf(0x11, 32),
-				bytesOf(0x22, 32),
+				bytes.Repeat([]byte{0x11}, 32),
+				bytes.Repeat([]byte{0x22}, 32),
 			},
 		}, nil
 	case strings.Contains(query, "advance_ton_keyblock_checkpoint"):
@@ -135,8 +136,8 @@ func TestPostgresCheckpointStoreUsesSeparateReaderAndAdvancerRoles(t *testing.T)
 			Workchain: -1,
 			Shard:     -9223372036854775808,
 			SeqNo:     101,
-			RootHash:  bytesOf(0x33, 32),
-			FileHash:  bytesOf(0x44, 32),
+			RootHash:  bytes.Repeat([]byte{0x33}, 32),
+			FileHash:  bytes.Repeat([]byte{0x44}, 32),
 		},
 	}
 	if err := store.CompareAndSwap(context.Background(), loaded, next); err != nil {
