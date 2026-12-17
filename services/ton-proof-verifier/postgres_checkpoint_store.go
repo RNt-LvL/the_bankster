@@ -11,8 +11,9 @@ import (
 var ErrCheckpointNotProvisioned = errors.New("operator-pinned TON checkpoint is not provisioned")
 
 // PostgresCheckpointStore uses narrowly scoped SECURITY DEFINER functions.
-// The database login must be a dedicated verifier identity granted membership
-// in bankster_ton_verifier; never use bankster_runtime or bankster_rls_definer.
+// Read-only monitor credentials must be members of bankster_ton_checkpoint_reader.
+// CompareAndSwap requires a separately provisioned advancer credential; the
+// normal monitor login must never inherit bankster_ton_checkpoint_advancer.
 type PostgresCheckpointStore struct {
 	DB *sql.DB
 }
@@ -30,7 +31,7 @@ func (s PostgresCheckpointStore) Load(ctx context.Context, network string) (Trus
 		return TrustedCheckpoint{}, fmt.Errorf("begin TON checkpoint read: %w", err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, "SET LOCAL ROLE bankster_ton_verifier"); err != nil {
+	if _, err := tx.ExecContext(ctx, "SET LOCAL ROLE bankster_ton_checkpoint_advancer"); err != nil {
 		return TrustedCheckpoint{}, fmt.Errorf("assume TON verifier role: %w", err)
 	}
 	err = tx.QueryRowContext(ctx,
