@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-
 )
 
 var ErrCheckpointNotProvisioned = errors.New("operator-pinned TON checkpoint is not provisioned")
