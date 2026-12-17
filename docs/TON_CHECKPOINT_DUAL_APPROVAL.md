@@ -73,3 +73,8 @@ The monitor fails closed if the bundle, either public key, either signature, or 
 ## Limits
 
 The verifier cryptographically enforces two distinct signatures and binds them to an evidence digest and exact checkpoint. It cannot determine whether human reviewers actually followed independent procedures, nor can it manufacture an authenticated TON origin. Those facts depend on the independently anchored evidence package and protected reviewer-key provisioning. No initial checkpoint is approved merely by merging this code.
+
+
+## Preserved upstream evidence artifacts
+
+The exact signed-commit config, current official config, GitHub commit-verification response, merged PR #24 metadata, evidence manifest, and SHA-256 checksums are preserved in [docs/evidence/ton-testnet-init-block/](evidence/ton-testnet-init-block/README.md). The package is committed on this PR branch and is available at the corresponding GitHub file URLs. The shard value in the manifest is encoded as a decimal string so JavaScript/JSON consumers do not silently round the signed 64-bit integer. Verify the raw artifacts with `sha256sum -c SHA256SUMS` before independent review.
