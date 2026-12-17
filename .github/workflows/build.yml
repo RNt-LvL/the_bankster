@@ -215,4 +215,6 @@ jobs:
         working-directory: services/ton-proof-verifier
         env:
           BANKSTER_TON_TESTNET_LIVE_PROOF: "1"
-        run: go test -count=1 -run '^TestLiveTONTestnet' -v .
+        run: |
+          go mod tidy
+          go test -count=1 -run '^TestLiveTONTestnet' -v .
