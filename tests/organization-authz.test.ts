@@ -71,3 +71,38 @@ test("denies unlinked identities and non-members", async () => {
   const notMember = repository(null);
   assert.deepEqual(await authorizeOrganizationAction(session, "org_1", "read", notMember.repo, NOW), { allowed: false, reason: "not_a_member" });
 });
+
+test("exhaustive organization role/action matrix grants only the documented capabilities", async () => {
+  const actions = ["read", "manage_customers", "manage_invoices", "manage_members", "transfer_ownership"] as const;
+  const expected: Record<"owner" | "admin" | "accountant" | "viewer", readonly string[]> = {
+    owner: ["read", "manage_customers", "manage_invoices", "manage_members", "transfer_ownership"],
+    admin: ["read", "manage_customers", "manage_invoices", "manage_members"],
+    accountant: ["read", "manage_invoices"],
+    viewer: ["read"]
+  };
+
+  for (const role of ["owner", "admin", "accountant", "viewer"] as const) {
+    for (const action of actions) {
+      const { repo, calls } = repository(role);
+      const result = await authorizeOrganizationAction(session, "org_matrix", action, repo, NOW);
+      assert.equal(result.allowed, expected[role].includes(action), `${role} -> ${action}`);
+      assert.equal(calls.length, 2, `${role} -> ${action} must resolve identity and tenant membership`);
+      if (result.allowed) {
+        assert.equal(result.role, role);
+        assert.equal(result.organizationId, "org_matrix");
+      } else {
+        assert.equal(result.reason, "insufficient_role");
+      }
+    }
+  }
+});
+
+test("rejects unexpected repository roles and never falls back to owner privileges", async () => {
+  const unexpected = repository("owner");
+  const malformedRepository: OrganizationAuthorizationRepository = {
+    ...unexpected.repo,
+    async findMembershipRole() { return "superadmin" as never; }
+  };
+  const result = await authorizeOrganizationAction(session, "org_1", "transfer_ownership", malformedRepository, NOW);
+  assert.deepEqual(result, { allowed: false, reason: "insufficient_role" });
+});
