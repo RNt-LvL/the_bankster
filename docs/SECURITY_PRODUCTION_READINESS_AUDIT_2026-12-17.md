@@ -90,7 +90,9 @@ Two global authentication tables intentionally do not use tenant RLS:
 - `telegram_initdata_replays` stores only the SHA-256 digest of the Telegram HMAC signature and expiry.
 - The runtime role has only the CRUD operations required for session validation/revocation and replay prevention. This is a global-auth exception, not a tenant data table.
 
-Neon project membership inspection returned one project member with admin access. The project is on the Free plan. No external penetration test or independent review of GitHub/Render/Neon organization IAM has been performed.
+Neon project membership inspection returned one project member with admin access. The project is on the Free plan. Static API-route review also found that B2B handlers share a session validator that checks both the signed Telegram session and its active server-side session row; organization actions resolve membership/role from the database rather than trusting client-supplied role fields. Mutating B2B and TON observation routes enforce same-origin checks. TON observation writes and reconciliation checks require an active session and organization membership; public TON read endpoints expose only public chain data.
+ 
+No external penetration test or independent review of GitHub/Render/Neon organization IAM has been performed.
 
 **Remaining gate:** keep automated RLS/role tests in CI, add a scheduled grant-drift check, review all SECURITY DEFINER functions and API route role gates, and commission an independent security review before production use.
 
