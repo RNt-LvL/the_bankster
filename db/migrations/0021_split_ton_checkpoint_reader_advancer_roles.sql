@@ -48,15 +48,22 @@ END;
 $$;
 
 GRANT USAGE ON SCHEMA public TO bankster_ton_checkpoint_reader, bankster_ton_checkpoint_advancer;
+
+-- Function ACLs are owned by the checkpoint owner, so change them under that
+-- role rather than relying on migration-owner superuser-like capabilities.
+GRANT bankster_ton_checkpoint_owner TO CURRENT_USER WITH SET TRUE, INHERIT TRUE;
+SET ROLE bankster_ton_checkpoint_owner;
 REVOKE ALL ON FUNCTION public.load_ton_keyblock_checkpoint(TEXT) FROM PUBLIC, bankster_ton_verifier;
 REVOKE ALL ON FUNCTION public.advance_ton_keyblock_checkpoint(TEXT, BIGINT, BYTEA, BYTEA, BIGINT, BYTEA, BYTEA)
   FROM PUBLIC, bankster_ton_verifier;
-
-GRANT bankster_ton_checkpoint_reader TO CURRENT_USER WITH SET TRUE, INHERIT TRUE;
-GRANT bankster_ton_checkpoint_advancer TO CURRENT_USER WITH SET TRUE, INHERIT TRUE;
 GRANT EXECUTE ON FUNCTION public.load_ton_keyblock_checkpoint(TEXT) TO bankster_ton_checkpoint_reader;
 GRANT EXECUTE ON FUNCTION public.advance_ton_keyblock_checkpoint(TEXT, BIGINT, BYTEA, BYTEA, BIGINT, BYTEA, BYTEA)
   TO bankster_ton_checkpoint_advancer;
+RESET ROLE;
+REVOKE bankster_ton_checkpoint_owner FROM CURRENT_USER;
+
+GRANT bankster_ton_checkpoint_reader TO CURRENT_USER WITH SET TRUE, INHERIT TRUE;
+GRANT bankster_ton_checkpoint_advancer TO CURRENT_USER WITH SET TRUE, INHERIT TRUE;
 
 -- Existing TON monitor credential is read-only from this point forward.
 REVOKE bankster_ton_verifier FROM bankster_ton_verifier_login;
