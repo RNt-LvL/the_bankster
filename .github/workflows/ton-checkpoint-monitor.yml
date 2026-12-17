@@ -2,7 +2,7 @@ name: TON checkpoint monitor
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/10 * * * *"
   workflow_dispatch:
     inputs:
       verify_deposit:
@@ -40,7 +40,7 @@ jobs:
     # workflow-dispatch-selected branch with that secret.
     if: ${{ vars.TON_VERIFIER_ENABLED == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 8
     env:
       TON_VERIFIER_DATABASE_URL: ${{ secrets.TON_VERIFIER_DATABASE_URL }}
       TON_VERIFIER_NETWORK: ton-testnet
