@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/json"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -78,6 +80,10 @@ func run() error {
 	}
 	if err := verifier.ValidateCheckpointAgainstGlobalConfig(checkpoint, networkName, config); err != nil {
 		return fmt.Errorf("compare database checkpoint with official validator.init_block: %w", err)
+	}
+
+	if err := validateCheckpointApprovals(checkpoint); err != nil {
+		return fmt.Errorf("checkpoint dual-review approval gate: %w", err)
 	}
 
 	pool := liteclient.NewConnectionPool()
@@ -198,4 +204,40 @@ func verifyOneCandidate(parent context.Context, client *verifier.ProofCheckedLit
 		"ledger_credited", false,
 	)
 	return nil
+}
+
+func validateCheckpointApprovals(checkpoint verifier.TrustedCheckpoint) error {
+	path := strings.TrimSpace(os.Getenv("TON_CHECKPOINT_APPROVAL_BUNDLE_PATH"))
+	if path == "" {
+		return errors.New("TON_CHECKPOINT_APPROVAL_BUNDLE_PATH is required; checkpoint approvals are fail-closed")
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read signed checkpoint approval bundle: %w", err)
+	}
+	var bundle verifier.CheckpointApprovalBundle
+	if err := json.Unmarshal(contents, &bundle); err != nil {
+		return fmt.Errorf("decode signed checkpoint approval bundle: %w", err)
+	}
+	readKey := func(idEnv, keyEnv string) (string, ed25519.PublicKey, error) {
+		id := strings.TrimSpace(os.Getenv(idEnv))
+		encoded := strings.TrimSpace(os.Getenv(keyEnv))
+		if id == "" || encoded == "" {
+			return "", nil, fmt.Errorf("%s and %s are required", idEnv, keyEnv)
+		}
+		decoded, err := hex.DecodeString(encoded)
+		if err != nil || len(decoded) != ed25519.PublicKeySize {
+			return "", nil, fmt.Errorf("%s must be a 32-byte Ed25519 public key in hex", keyEnv)
+		}
+		return id, ed25519.PublicKey(decoded), nil
+	}
+	id1, key1, err := readKey("TON_CHECKPOINT_REVIEWER_ONE_ID", "TON_CHECKPOINT_REVIEWER_ONE_PUBKEY_HEX")
+	if err != nil { return err }
+	id2, key2, err := readKey("TON_CHECKPOINT_REVIEWER_TWO_ID", "TON_CHECKPOINT_REVIEWER_TWO_PUBKEY_HEX")
+	if err != nil { return err }
+	if id1 == id2 || string(key1) == string(key2) {
+		return errors.New("checkpoint reviewers must have distinct identities and public keys")
+	}
+	trusted := map[string]ed25519.PublicKey{id1:key1, id2:key2}
+	return verifier.ValidateCheckpointApprovalBundle(bundle, checkpoint, networkName, trusted)
 }
