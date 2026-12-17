@@ -78,7 +78,7 @@ Read-only catalog checks on both Neon production and test branches found:
 - Runtime has no direct write privileges on ledger, deposit, verified-proof, or checkpoint tables.
 - Runtime cannot SELECT verified proofs or checkpoints.
 - TON checkpoint functions are SECURITY DEFINER-owned by the dedicated checkpoint owner and not executable by the application runtime login.
-- The existing `bankster_ton_verifier_login` currently inherits the legacy `bankster_ton_verifier` role, which can execute both checkpoint load and advance functions. The current monitor code only loads the checkpoint, so this is broader than its present need. A follow-up change in PR #53 splits reader and advancer roles and removes advancement capability from the monitor login; it must pass CI and be applied as a reviewed migration before being considered fixed.
+- The existing `bankster_ton_verifier_login` currently inherits the legacy `bankster_ton_verifier` role, which can execute both checkpoint load and advance functions. The current monitor code only loads the checkpoint, so this is broader than its present need. [PR #53](https://github.com/RNt-LvL/the_bankster/pull/53) splits reader and advancer roles and removes advancement capability from the monitor login. Its latest CI run [#49957182759](https://github.com/RNt-LvL/the_bankster/actions/runs/49957182759) passed all three jobs. The migration has not been applied to Neon production, so the live credential remains unchanged until a reviewed rollout.
 - The production and test branches expose the same core privilege model.
 
 Two global authentication tables intentionally do not use tenant RLS:
