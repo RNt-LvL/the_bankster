@@ -34,6 +34,21 @@
       "url": "https://raw.githubusercontent.com/ton-blockchain/ton-blockchain.github.io/main/testnet-global.config.json",
       "sha256": "9903abd4b48d1207cf0ab1f9e18d5a5f1ba51de44802ef2375c611e84e750456",
       "bytes": 6147
+    },
+    "github-commit-verification.json": {
+      "path": "github-commit-verification.json",
+      "sha256": "5428f913d640ccdaafe499d064ace0e9c369358ddfe7f513b7de3904403d16bd",
+      "bytes": 2733
+    },
+    "github-pr-24.json": {
+      "path": "github-pr-24.json",
+      "sha256": "62fe056f59b66456d4b77b33f9a489ec5149c9b16f42e32609d7edb81274ec6f",
+      "bytes": 620
+    },
+    "official-mainline-comparison.json": {
+      "path": "official-mainline-comparison.json",
+      "sha256": "b05918301cf4451b431d563e024cf97e3217863e1e21ffa9901b3dfad9864542",
+      "bytes": 6668
     }
   },
   "comparison": {
@@ -52,5 +67,6 @@
     "head_commit": "67209fce99015c2b070661d674c2f0109672663f",
     "total_commits": 15,
     "testnet_config_change": "liteserver endpoint records only; validator.init_block unchanged"
-  }
+  },
+  "artifact_integrity": "All raw source, current-config, GitHub signature-verification, PR metadata, and mainline-comparison artifacts are SHA-256 hashed in this manifest."
 }
