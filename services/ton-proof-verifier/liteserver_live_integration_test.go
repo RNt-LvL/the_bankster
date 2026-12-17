@@ -38,7 +38,7 @@ func newLiveTestnetProofClient(t *testing.T) (*ProofCheckedLiteClient, context.C
 		t.Skip("set BANKSTER_TON_TESTNET_LIVE_PROOF=1 to run against public TON testnet liteservers")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	t.Cleanup(cancel)
 
 	configURL := os.Getenv("BANKSTER_TON_TESTNET_GLOBAL_CONFIG_URL")
@@ -83,7 +83,7 @@ func newLiveTestnetProofClient(t *testing.T) (*ProofCheckedLiteClient, context.C
 	return client, ctx
 }
 
-func TestLiveTONTestnetMasterchainProofFromSignedInitBlock(t *testing.T) {
+func TestLiveTONTestnetMasterchainAndDepositProof(t *testing.T) {
 	client, ctx := newLiveTestnetProofClient(t)
 	head, err := client.CheckCurrentMasterchain(ctx)
 	if err != nil {
@@ -92,11 +92,8 @@ func TestLiveTONTestnetMasterchainProofFromSignedInitBlock(t *testing.T) {
 	if !validMasterchainBlockID(head) || head.SeqNo <= liveTestnetInitSeqno {
 		t.Fatalf("live masterchain head is not later than the pinned init_block: %+v", head)
 	}
-	t.Logf("verified TON testnet masterchain head: seqno=%d", head.SeqNo)
-}
+	t.Logf("verified live TON testnet masterchain head: seqno=%d", head.SeqNo)
 
-func TestLiveTONTestnetIncomingDepositProof(t *testing.T) {
-	client, ctx := newLiveTestnetProofClient(t)
 	destinationText := os.Getenv("TON_TESTNET_LIVE_DESTINATION")
 	if destinationText == "" {
 		destinationText = liveTestnetExampleDestination
@@ -104,11 +101,6 @@ func TestLiveTONTestnetIncomingDepositProof(t *testing.T) {
 	destination, err := address.ParseAddr(destinationText)
 	if err != nil {
 		t.Fatalf("parse live testnet destination: %v", err)
-	}
-
-	head, err := client.CheckCurrentMasterchain(ctx)
-	if err != nil {
-		t.Fatalf("authenticate live masterchain head before deposit lookup: %v", err)
 	}
 	historyAPI := pinnedMasterchainHistoryAPI{
 		provedAccountHistoryAPI: client.api,
@@ -179,6 +171,7 @@ func TestLiveTONTestnetIncomingDepositProof(t *testing.T) {
 		!bytes.Equal(observation.TransactionHash, candidateHash) ||
 		observation.AmountAtomic == nil ||
 		observation.AmountAtomic.Cmp(minimum) < 0 ||
+		observation.MasterchainSeqno != head.SeqNo ||
 		len(observation.MasterchainRootHash) != 32 ||
 		len(observation.MasterchainFileHash) != 32 {
 		t.Fatalf("live proof returned incomplete or mismatched observation: %+v", observation)
