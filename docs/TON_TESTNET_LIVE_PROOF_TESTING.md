@@ -32,7 +32,7 @@ cd services/ton-proof-verifier
 BANKSTER_TON_TESTNET_LIVE_PROOF=1 go test -count=1 -run '^TestLiveTONTestnet' -v .
 ```
 
-The CI job `ton-testnet-live-proof` runs the live tests on every PR/push. It has a bounded timeout and no API key or database credentials.
+The CI job `ton-testnet-live-proof` runs the combined live test on every PR/push. Proof RPCs use bounded per-attempt timeouts and retry across liteservers; the overall test has a bounded timeout and no API key or database credentials.
 
 ## Reorg and duplicate protection
 
