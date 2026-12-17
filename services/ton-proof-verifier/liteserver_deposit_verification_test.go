@@ -297,18 +297,15 @@ func TestVerifyIncomingTONDepositFromProvedHistoryRejectsTransactionAbsentFromCu
 	// The authenticated account state points at the current canonical head.
 	// The candidate is not present in the canonical history returned from that
 	// head (for example, it was observed on a fork that was later reorganized).
-	canonicalHead := &tlb.Transaction{
-		AccountAddr: append([]byte(nil), destination.Data()...),
-		LT: 20,
-		Hash: bytes32(0x20),
-		PrevTxLT: 0,
-		PrevTxHash: make([]byte, 32),
-	}
-	setCanonicalHistoryHash(canonicalHead)
+	canonicalHead := *target
+	canonicalHead.LT = 20
+	canonicalHead.PrevTxLT = 0
+	canonicalHead.PrevTxHash = make([]byte, 32)
+	setCanonicalHistoryHash(&canonicalHead)
 	api := &mockProvedAccountHistoryAPI{
 		master: validMasterchainID(),
 		account: &tlb.Account{IsActive: true, LastTxLT: canonicalHead.LT, LastTxHash: canonicalHead.Hash},
-		pages: []historyPage{{lt: canonicalHead.LT, hash: canonicalHead.Hash, txs: []*tlb.Transaction{canonicalHead}}},
+		pages: []historyPage{{lt: canonicalHead.LT, hash: canonicalHead.Hash, txs: []*tlb.Transaction{&canonicalHead}}},
 	}
 
 	_, err := verifyIncomingTONDepositFromProvedAccountHistory(
