@@ -17,14 +17,14 @@ GitHub reports the signed commit as `verified=true`, reason `valid`. The PR meta
 ```json
 {
   "workchain": -1,
-  "shard": -9223372036854776000,
+  "shard": "-9223372036854775808",
   "seqno": 58834988,
   "root_hash": "jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=",
   "file_hash": "iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc="
 }
 ```
 
-All five identity fields match between the preserved signed-commit config and current official main config.
+All five identity fields match between the preserved signed-commit config and current official main config. The 64-bit shard value is represented as a decimal string in this manifest to avoid IEEE-754 precision loss; compare it to the raw JSON integer.
 
 ## Reproduce artifact checks
 
