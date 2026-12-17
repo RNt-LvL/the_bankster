@@ -2,13 +2,13 @@
   "version": 1,
   "network": "ton-testnet",
   "workchain": -1,
-  "shard": -9223372036854776000,
+  "shard": -9223372036854775808,
   "seqno": 58834988,
   "root_hash_hex": "8c711614c06a513e026dd1456f2f01a3b5b412f5a99ff1b050e23e9b103231d9",
   "file_hash_hex": "898c25a4599a33bea0b442e80ec3877461eaac824b497ebbbc670f7d077925d7",
   "evidence": {
-    "source_uri": "https://github.com/RNt-LvL/the_bankster/blob/6582f76fed52f833ae76b42df78db4caedc82981/docs/evidence/ton-testnet-init-block/evidence-manifest.json",
-    "sha256_hex": "9560282ac475f6ebf04df8297a931ee4c4509f164ae195f0dbba699a9dfffea5",
+    "source_uri": "https://github.com/RNt-LvL/the_bankster/blob/9db008849d72a98ab1c7b310d2fffc028749d73c/docs/evidence/ton-testnet-init-block/evidence-manifest.json",
+    "sha256_hex": "3069c54adfc1f3d8bdf3867e68634925f22cfcafd21ea02cf32f05385a524279",
     "observed_at": "REPLACE_WITH_SHARED_RFC3339_REVIEW_TIMESTAMP",
     "authentication_method": "REPLACE_WITH_ACTUAL_INDEPENDENT_SIGNER_AUTHENTICATION_METHOD",
     "independence_statement": "REPLACE_WITH_SHARED_STATEMENT_OF_SEPARATE_INDEPENDENT_REVIEW_PATHS"
