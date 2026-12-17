@@ -108,3 +108,17 @@ A reviewer-free *single-root* profile could only be considered after all of the 
 If this chain verifies, the resulting policy would be explicitly named something like `official-ton-single-root`: it trusts one authenticated TON repository signing identity plus the TON chain proof rooted in the signed block. It would **not** claim two independent human approvals, and it would carry a documented single-authority compromise risk. Enabling it for deposit finality or production would require a separate explicit risk decision.
 
 **Current status:** this investigation has identified the relevant TON authority slots, but has not yet retrieved and cryptographically verified the historical masterchain/config-contract/NFT proof for the target block. Therefore the existing two-signature gate remains mandatory; no checkpoint is approved or seeded by this research.
+
+
+### Source-code inspection result and an important boundary
+
+The TON core repository's current `crypto/smartcont/config-code.fc` provides a concrete implementation reference:
+
+- `recv_external` verifies ordinary external-message signatures against the `public_key` stored in the config contract data, before accepting and executing the action.
+- Action `0x50624b21` changes that stored master public key.
+- The proposal path treats parameter `-999` as appointing or deposing the dictator/master public key.
+- The contract stores the configuration dictionary, sequence number, master public key, and proposal dictionary in its persistent data.
+
+This supports the general model that a config-contract key can authorize signed configuration changes and that key rotation is stateful. It does **not** yet prove that this exact source revision/code hash was deployed to TON testnet at the target checkpoint. Nor does this file implement the `-10000` NFT-controlled testnet extension slot: that slot is documented separately as implementation-specific. We must identify and verify the actual testnet contract code hash and the relevant NFT/ownership contract implementation at the historical block before relying on either path.
+
+Accordingly, do not treat the current `config-code.fc` source, a current testnet config dump, or a present-day NFT owner as proof of historical authority. The proof must connect the signed init-block evidence to a masterchain state whose block/state root is authenticated, then verify the config account code/data and every relevant authority transition at that historical state. A proof gap or a code-hash mismatch is a hard failure.
