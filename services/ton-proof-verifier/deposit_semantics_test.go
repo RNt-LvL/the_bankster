@@ -57,6 +57,15 @@ func TestVerifyIncomingTONDepositRejectsInvalidOrNonCreditableTransactions(t *te
 		{name: "failed action phase", mutate: func(tx *tlb.Transaction, _ *address.Address) { tx.Description.(*tlb.TransactionDescriptionOrdinary).ActionPhase = &tlb.ActionPhase{Success: false} }},
 		{name: "non-ordinary transaction", mutate: func(tx *tlb.Transaction, _ *address.Address) { tx.Description = &tlb.TransactionDescriptionStorage{} }},
 		{name: "missing inbound message", mutate: func(tx *tlb.Transaction, _ *address.Address) { tx.IO.In = nil }},
+		{name: "external inbound message", mutate: func(tx *tlb.Transaction, destination *address.Address) {
+			tx.IO.In = &tlb.Message{MsgType: tlb.MsgTypeExternalIn, Msg: &tlb.ExternalMessage{DstAddr: destination.Copy()}}
+		}},
+		{name: "message type and payload mismatch", mutate: func(tx *tlb.Transaction, destination *address.Address) {
+			tx.IO.In = &tlb.Message{MsgType: tlb.MsgTypeInternal, Msg: &tlb.ExternalMessage{DstAddr: destination.Copy()}}
+		}},
+		{name: "missing parsed message payload", mutate: func(tx *tlb.Transaction, _ *address.Address) {
+			tx.IO.In = &tlb.Message{MsgType: tlb.MsgTypeInternal}
+		}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
