@@ -76,3 +76,8 @@ func ValidateCheckpointApprovalBundle(b CheckpointApprovalBundle, checkpoint Tru
  if len(ids)!=2 || len(keys)!=2 { return ErrCheckpointApprovalQuorum }
  return nil
 }
+
+func hasNonZeroByte(value []byte) bool {
+	for _, b := range value { if b != 0 { return true } }
+	return false
+}
