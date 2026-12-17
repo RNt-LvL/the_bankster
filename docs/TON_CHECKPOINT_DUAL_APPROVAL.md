@@ -84,3 +84,27 @@ The exact signed-commit config, current official config, GitHub commit-verificat
 ## Explicit workflow arming gate
 
 The scheduled monitor job is skipped unless all of the following repository variables are set: `TON_VERIFIER_ENABLED=true`, `TON_CHECKPOINT_APPROVAL_BUNDLE_READY=true`, and both reviewer IDs/public-key hex values are present. It also checks that the committed approval bundle file exists and is non-empty before starting the Go worker. Keep `TON_CHECKPOINT_APPROVAL_BUNDLE_READY` unset (or not `true`) until the exact signed bundle has two valid independent approvals and both distinct public keys are pinned out-of-band. This prevents a configured-but-unprovisioned monitor from running every schedule interval.
+
+
+## Reviewer-free alternative under investigation (not enabled)
+
+A second path is being evaluated for the case where Bankster cannot recruit two independent reviewers. It is **not** equivalent to two-person review and must not be described as such.
+
+The current TON documentation exposes a more specific testnet configuration-authority model than the generic signed-external-message description above:
+
+- [TON blockchain configuration](https://docs.ton.org/foundations/config) states that configuration is part of a particular masterchain state and that testnet configuration changes can be authorized by a public key stored in the configuration contract.
+- The same current reference lists negative configuration slots with testnet-specific authority data: `-10000` (testnet slot controlled by a TON Config Parameter Ownership NFT), `-1` (address of the testnet NFT collection representing ownership of configuration slots), `-999` (master public key authorizing configuration-contract actions), and `-1003` (additional public keys authorizing configuration-contract actions). These slots are implementation-specific and are not guaranteed to exist at every block.
+- The official API documents historical configuration reads by masterchain `seqno` (for example, `getConfigAll` / `getConfigParam`), but an API response alone is not a cryptographic proof.
+
+A reviewer-free *single-root* profile could only be considered after all of the following are implemented and independently reproducible:
+
+1. Verify the OpenPGP signature of the exact official TON config-repository commit locally, using a pinned signing-key fingerprint. Do not treat GitHub's `verified: true` field or HTTPS as the cryptographic verification itself.
+2. Bind the signed commit to the exact `validator.init_block` tuple already recorded in the evidence manifest.
+3. Obtain the masterchain state/config at the corresponding historical block and verify its block/state proofs from the signed block identity, rather than trusting a JSON response from one API provider.
+4. Decode and inspect the historical `-1`, `-10000`, `-999`, and `-1003` values and the relevant config-contract/NFT account states. Establish which authority controlled the testnet configuration at that block, and verify any ownership/key rotations through authenticated on-chain transactions and state transitions.
+5. Verify the relevant config update message/signature and prove that the resulting config contained the exact init-block identity. Check the authority history both before and after the signed repository commit; a current owner/key does not prove who controlled it historically.
+6. Add fixtures and negative tests for missing historical slots, malformed cells, unproven account state, key rotation gaps, wrong NFT owner, wrong config contract, and mismatched init-block fields.
+
+If this chain verifies, the resulting policy would be explicitly named something like `official-ton-single-root`: it trusts one authenticated TON repository signing identity plus the TON chain proof rooted in the signed block. It would **not** claim two independent human approvals, and it would carry a documented single-authority compromise risk. Enabling it for deposit finality or production would require a separate explicit risk decision.
+
+**Current status:** this investigation has identified the relevant TON authority slots, but has not yet retrieved and cryptographically verified the historical masterchain/config-contract/NFT proof for the target block. Therefore the existing two-signature gate remains mandatory; no checkpoint is approved or seeded by this research.
