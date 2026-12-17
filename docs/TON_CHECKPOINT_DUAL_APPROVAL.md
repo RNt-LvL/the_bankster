@@ -53,6 +53,8 @@ A pair of mirrors, matching TLS endpoints, a public API response, or a hash copi
 
 Each reviewer independently retrieves the evidence package, checks its digest, authenticates the source through their separate trust path, and confirms that the complete block identity matches the currently published \`validator.init_block\`. Reviewers must not share private keys or sign on behalf of each other.
 
+The starter template is `docs/evidence/ton-testnet-init-block/checkpoint-approval-bundle.template.json`. It pins the evidence-manifest SHA-256 `3069c54adfc1f3d8bdf3867e68634925f22cfcafd21ea02cf32f05385a524279` and the exact init_block hashes. Its timestamp and reviewer statements are deliberately invalid placeholders; it is not deployable.
+
 The bundle is a JSON document with version 1 and the fields represented by \`CheckpointApprovalBundle\` in \`checkpoint_approval.go\`. Each reviewer signs the exact bytes returned by \`CheckpointApprovalPayload\`; the signature is standard base64 Ed25519. The signed bundle is committed as:
 
 \`config/ton-testnet-checkpoint-approvals.json\`
@@ -78,7 +80,6 @@ The verifier cryptographically enforces two distinct signatures and binds them t
 ## Preserved upstream evidence artifacts
 
 The exact signed-commit config, current official config, GitHub commit-verification response, merged PR #24 metadata, evidence manifest, and SHA-256 checksums are preserved in [docs/evidence/ton-testnet-init-block/](evidence/ton-testnet-init-block/README.md). The package is committed on this PR branch and is available at the corresponding GitHub file URLs. The shard value in the manifest is encoded as a decimal string so JavaScript/JSON consumers do not silently round the signed 64-bit integer. Verify the raw artifacts with `sha256sum -c SHA256SUMS` before independent review.
-
 
 ## Database capability split
 
