@@ -18,10 +18,11 @@
   },
   "init_block": {
     "workchain": -1,
-    "shard": -9223372036854776000,
+    "shard": "-9223372036854775808",
     "seqno": 58834988,
     "root_hash": "jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=",
-    "file_hash": "iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc="
+    "file_hash": "iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc=",
+    "shard_type": "signed int64 represented as a decimal string to avoid JSON/JavaScript precision loss"
   },
   "artifacts": {
     "testnet-global.config.signed-commit.json": {
