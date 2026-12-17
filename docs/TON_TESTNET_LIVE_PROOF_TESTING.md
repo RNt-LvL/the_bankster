@@ -17,18 +17,13 @@ This is a test fixture for live proof verification. It is not a Bankster operato
 
 ## Real deposit transaction fixture
 
-The default real transaction identity is the TON testnet explorer example published in the official TON docs deep-links guide:
+The default destination is the testnet address example published in the official TON docs deep-links guide:
 
 https://github.com/ton-blockchain/docs/blob/main/content/onboarding/wallet-apps/deep-links.mdx
 
-The test verifies the exact account, transaction hash, logical time, inbound-message semantics, and proof-checked account history. It does not trust an explorer response as proof; the explorer example supplies only the transaction locator, while inclusion is checked through the proof-checked liteserver client.
+The live test fetches the latest account state and transaction page with proof checking enabled, discovers an actual inbound internal transfer from that page, then asks the verifier to independently confirm the exact transaction from the proved account-history anchor. The explorer example supplies only a public address; it is not used as transaction proof.
 
-To substitute a newer known testnet deposit candidate, set all four variables:
-
-- `TON_TESTNET_LIVE_DESTINATION`
-- `TON_TESTNET_LIVE_TX_HASH` (64 hex chars)
-- `TON_TESTNET_LIVE_TX_LT`
-- `TON_TESTNET_LIVE_MIN_NANO` (positive integer)
+To use another active testnet address, set `TON_TESTNET_LIVE_DESTINATION`. To test a specific transaction instead of discovering one, set both `TON_TESTNET_LIVE_TX_HASH` and `TON_TESTNET_LIVE_TX_LT`; optionally set `TON_TESTNET_LIVE_MIN_NANO` (defaults to 1).
 
 ## Run locally
 
