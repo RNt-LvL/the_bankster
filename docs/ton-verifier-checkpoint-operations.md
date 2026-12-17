@@ -66,20 +66,21 @@ COMMIT;
 
 The unique network key makes seeding non-repeatable. If a checkpoint already exists, stop and investigate; do not overwrite it to make an error disappear.
 
-## Grant the dedicated verifier login
+## Grant the read-only monitor login
 
-After creating a separate database login through the database provider's secure credential workflow, grant only the verifier capability:
+Migration `0021_split_ton_checkpoint_reader_advancer_roles.sql` moves the existing `bankster_ton_verifier_login` out of the legacy combined verifier role and into the read-only `bankster_ton_checkpoint_reader` role. The monitor's `PostgresCheckpointStore.Load` explicitly executes `SET LOCAL ROLE bankster_ton_checkpoint_reader`.
 
-```sql
-GRANT bankster_ton_verifier TO <DEDICATED_VERIFIER_LOGIN> WITH SET TRUE, INHERIT FALSE;
-```
+The monitor login must **not** be a member of `bankster_ton_checkpoint_advancer`. Do not grant the legacy `bankster_ton_verifier` role to new logins. Do not grant either checkpoint role to `bankster_runtime`, `bankster_rls_definer`, or the web application login.
 
-The verifier process must explicitly SET ROLE bankster_ton_verifier on its database connection. Do not grant this role to bankster_runtime, bankster_rls_definer, or the web application login. Do not put credentials in source control, logs, PR comments, or chat.
+A future key-block synchronizer that must persist verified forward links requires a separate credential explicitly granted both `bankster_ton_checkpoint_reader` and `bankster_ton_checkpoint_advancer`. That credential is not created or granted by migration 0021. Provision it only after separate review of the synchronizer, its proof-verification path, and key custody.
+
+Do not put credentials in source control, logs, PR comments, or chat.
 
 ## Verify before enabling any worker
 
 - Confirm the verifier login cannot SELECT/INSERT/UPDATE/DELETE public.ton_keyblock_checkpoints directly.
-- Confirm it can call only the fixed-purpose load and compare-and-swap functions.
+- Confirm the monitor login can call the fixed-purpose load function but cannot call the compare-and-swap advance function.
+- Confirm no login is a member of the advancer role until a separate key-block synchronizer is reviewed and provisioned.
 - Confirm the application database login has no checkpoint table or function privileges.
 - Exercise a stale-CAS conflict and confirm the worker stops rather than trying a last-write-wins update.
 - Keep deposit credit disabled. A stored checkpoint is not a transaction inclusion proof, finality decision, or permission to credit funds.
