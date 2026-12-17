@@ -106,6 +106,7 @@ Render inspection found only one service: `the-bankster-preview`.
 - No Render CPU/memory/HTTP metric points were returned for 2026-12-16 to 2026-12-17; deploy history shows the latest successful preview deploy on 2026-12-14.
 - No evidence of configured SLO dashboards, alert routing, load-test results, or a recovery drill was found.
 - PR #54 adds a dependency-aware `/api/health/ready` endpoint (database round-trip plus required configuration booleans); its CI has passed. It is not yet configured as the Render health-check path and does not replace external alerting or Telegram upstream monitoring.
+- PR #48 now gives the proof-checked checkpoint monitor a five-minute proof context, eight-minute Actions timeout, and ten-minute schedule, and requires the explicit `TON_CHECKPOINT_APPROVAL_BUNDLE_READY=true` variable plus both pinned reviewer identities/public keys and a non-empty signed bundle before the job can run. This prevents a configured-but-unapproved monitor from starting.
 
 Neon inspection found:
 - Production branch is not protected.
