@@ -85,3 +85,14 @@ The verifier process must explicitly SET ROLE bankster_ton_verifier on its datab
 - Keep deposit credit disabled. A stored checkpoint is not a transaction inclusion proof, finality decision, or permission to credit funds.
 
 This runbook provisions infrastructure only. It does not configure a running worker, provide credentials, verify a checkpoint, or enable customer deposits.
+
+## Proof latency and scheduled monitor bounds
+
+Live CI verified a current testnet masterchain head and real inbound transaction from the signed init_block. Proof-chain retrieval can take several minutes, and individual liteserver requests may stall. The proof client therefore retries RPCs across configured liteservers with a 15-second per-attempt timeout.
+
+- The one-shot masterchain check and one-shot deposit proof each use a five-minute context.
+- The GitHub Actions monitor job has an eight-minute job timeout.
+- The scheduled poll is every ten minutes, leaving room for a slow proof run without queuing a new run every five minutes.
+- A manual exact-deposit verification does not perform a separate masterchain check first; the deposit verifier performs the authenticated head check once and reuses it internally.
+
+These longer bounds affect proof verification only. The monitor remains fail-closed, does not advance the checkpoint with its read-only login, and does not credit deposits.
