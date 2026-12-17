@@ -47,7 +47,7 @@ func NewProofCheckedLiteClient(client ton.LiteClient, checkpoint TrustedCheckpoi
 		return nil, err
 	}
 
-	api := ton.NewAPIClient(client, ton.ProofCheckPolicySecure)
+	api := ton.NewAPIClient(client, ton.ProofCheckPolicySecure).WithRetryTimeout(0, 15*time.Second)
 	api.SetTrustedBlock(&checkpoint.Block)
 	return &ProofCheckedLiteClient{
 		api:        api,
