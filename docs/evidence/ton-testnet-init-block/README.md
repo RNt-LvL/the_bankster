@@ -37,3 +37,13 @@ Then independently authenticate the signing-key fingerprint and official reposit
 
 ## Limits and safety
 This is not a Bankster approval bundle. GitHub's verified flag alone is not an independent trust root. Reviewers must authenticate signer identity/key fingerprint and repository context through separate trust paths. No Bankster reviewer signatures are included. No database checkpoint is seeded, no deposit is credited, and no production system is changed by this package.
+
+## Bankster approval bundle template
+
+`checkpoint-approval-bundle.template.json` binds the exact checkpoint identity to the SHA-256 digest of `evidence-manifest.json`:
+
+`9560282ac475f6ebf04df8297a931ee4c4509f164ae195f0dbba699a9dfffea5`
+
+The template intentionally contains invalid `observed_at` and reviewer-method placeholders and an empty approvals array. It is **not a valid approval bundle** and must not be copied to the workflow's production bundle path unchanged.
+
+After both reviewers complete their independent review, agree on the exact shared RFC3339 observation timestamp, authentication-method statement, and independence statement. Both must sign the exact same unsigned payload. Keep private keys offline. The first reviewer signs the filled bundle; the second reviewer signs the output containing the first approval. The resulting signed bundle is a separate artifact and should be committed only after both signatures and deployment-pinned public keys are independently verified.
