@@ -31,8 +31,8 @@ func (s PostgresCheckpointStore) Load(ctx context.Context, network string) (Trus
 		return TrustedCheckpoint{}, fmt.Errorf("begin TON checkpoint read: %w", err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, "SET LOCAL ROLE bankster_ton_checkpoint_advancer"); err != nil {
-		return TrustedCheckpoint{}, fmt.Errorf("assume TON verifier role: %w", err)
+	if _, err := tx.ExecContext(ctx, "SET LOCAL ROLE bankster_ton_checkpoint_reader"); err != nil {
+		return TrustedCheckpoint{}, fmt.Errorf("assume TON checkpoint reader role: %w", err)
 	}
 	err = tx.QueryRowContext(ctx,
 		`SELECT network, workchain, shard, masterchain_seqno, root_hash, file_hash
@@ -77,7 +77,7 @@ func (s PostgresCheckpointStore) CompareAndSwap(ctx context.Context, expected Tr
 		return fmt.Errorf("begin TON checkpoint advance: %w", err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, "SET LOCAL ROLE bankster_ton_verifier"); err != nil {
+	if _, err := tx.ExecContext(ctx, "SET LOCAL ROLE bankster_ton_checkpoint_advancer"); err != nil {
 		return fmt.Errorf("assume TON verifier role: %w", err)
 	}
 	var advanced bool
