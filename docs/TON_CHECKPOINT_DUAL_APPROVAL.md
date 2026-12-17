@@ -20,6 +20,23 @@ The public keys are **not** accepted from the bundle. They must be provisioned i
 
 The IDs must differ, the public keys must differ, and exactly two signatures are required. The private keys must remain with the reviewers and must never be added to GitHub, CI, chat, or the database.
 
+## Authenticated TON source found for the current testnet init_block
+
+A strong primary-source provenance record was located in the official `ton-blockchain/ton-blockchain.github.io` repository:
+
+- PR [#24, “Update testnet init_block”](https://github.com/ton-blockchain/ton-blockchain.github.io/pull/24) was merged into the official repository on 2026-05-27 by `EmelyanenkoK`; GitHub reports the PR author `sonofmom` as a repository `MEMBER`.
+- The merge commit is [`2e2565db2b57756ac56a0e0dd058e1fc4b6a1204`](https://github.com/ton-blockchain/ton-blockchain.github.io/commit/2e2565db2b57756ac56a0e0dd058e1fc4b6a1204). GitHub's commit API reports its PGP signature as `verified: true`, reason `valid`.
+- The file `testnet-global.config.json` at that exact signed commit contains:
+  - workchain `-1`
+  - shard `-9223372036854775808`
+  - seqno `58834988`
+  - root hash (base64) `jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=`
+  - file hash (base64) `iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc=`
+- The current official `main` version of that file was fetched and its `validator.init_block` is byte-for-byte identical in all five identity fields.
+- The later commit [`dbd202096e9d6dc4e8dbdc9bd4ac027c8f552be1`](https://github.com/ton-blockchain/ton-blockchain.github.io/commit/dbd202096e9d6dc4e8dbdc9bd4ac027c8f552be1) is unsigned, but its patch changes only liteserver endpoint entries; it does not change `validator.init_block`. The intervening merged PR #26 changes collator-list files only.
+
+This is materially stronger than mirror agreement: it provides a GitHub-verified maintainer signature on the official config change, a separately authenticated maintainer merge event, and continuity to the current config. It is the candidate primary-source evidence package for the Bankster reviewers. Preserve the raw file at the signed commit, the commit API response including the verification object, PR #24 metadata, the later diffs, and the current-file comparison in the immutable evidence package. GitHub's `verified` flag is an assertion by GitHub; reviewers must independently confirm the signing identity/key fingerprint and official-repository context before approving.
+
 ## Evidence package requirements
 
 Before either reviewer signs, assemble an immutable evidence package and publish it at a stable HTTPS URI. Include:
