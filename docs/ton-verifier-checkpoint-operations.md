@@ -12,6 +12,12 @@ This is an operator-only procedure. Do not run it with the ordinary Bankster app
 - Start with ton-testnet. Do not enable mainnet processing based only on a testnet rehearsal.
 - The migration 0019_ton_keyblock_checkpoint_store.sql must already be applied.
 
+## Authenticated official config provenance (verified 2026-12-17)
+
+The current testnet `validator.init_block` is anchored to official repository commit [2e2565db2b57756ac56a0e0dd058e1fc4b6a1204](https://github.com/ton-blockchain/ton-blockchain.github.io/commit/2e2565db2b57756ac56a0e0dd058e1fc4b6a1204), introduced by merged [PR #24](https://github.com/ton-blockchain/ton-blockchain.github.io/pull/24). GitHub reports the commit's PGP signature as valid; PR author `sonofmom` is associated as a repository member, and a different member `EmelyanenkoK` merged the PR. The current official config still contains the exact same `validator.init_block`. The later unsigned config commit changes only liteserver endpoints, not the validator block identity. See [TON checkpoint dual approval](TON_CHECKPOINT_DUAL_APPROVAL.md) for the full evidence chain and reviewer requirements.
+
+This provides an authenticated upstream provenance candidate, but it does not replace Bankster's two independent reviewer signatures. Do not seed until the evidence package is preserved, both Bankster signatures validate against independently pinned keys, and all fields match.
+
 ## Public testnet config cross-check (observed 2026-12-14)
 
 The following two published config locations were checked during development:
