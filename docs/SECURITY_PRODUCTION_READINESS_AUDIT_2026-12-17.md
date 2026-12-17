@@ -100,6 +100,7 @@ Render inspection found only one service: `the-bankster-preview`.
 - Render health-check path is `/`, not a dependency-aware readiness endpoint.
 - No Render CPU/memory/HTTP metric points were returned for 2026-12-16 to 2026-12-17; deploy history shows the latest successful preview deploy on 2026-12-14.
 - No evidence of configured SLO dashboards, alert routing, load-test results, or a recovery drill was found.
+- PR #54 adds a dependency-aware `/api/health/ready` endpoint (database round-trip plus required configuration booleans); its CI has passed. It is not yet configured as the Render health-check path and does not replace external alerting or Telegram upstream monitoring.
 
 Neon inspection found:
 - Production branch is not protected.
