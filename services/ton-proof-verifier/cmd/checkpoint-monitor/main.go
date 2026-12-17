@@ -99,11 +99,13 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("construct proof-checked testnet client: %w", err)
 	}
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("TON_VERIFY_ONCE")), "true") {
+		// VerifyIncomingTONDeposit performs its own authenticated masterchain
+		// check; do not verify the full chain twice in one dispatch.
+		return verifyOneCandidate(ctx, proofClient)
+	}
 	if err := checkHead(ctx, proofClient); err != nil {
 		return err
-	}
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("TON_VERIFY_ONCE")), "true") {
-		return verifyOneCandidate(ctx, proofClient)
 	}
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("TON_MONITOR_ONCE")), "true") {
 		slog.Info("single proof-checked masterchain poll completed; no deposits credited", "network", networkName)
@@ -151,7 +153,7 @@ func validateDatabaseURL(dsn string) error {
 }
 
 func checkHead(parent context.Context, client *verifier.ProofCheckedLiteClient) error {
-	ctx, cancel := context.WithTimeout(parent, 20*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 5*time.Minute)
 	defer cancel()
 	head, err := client.CheckCurrentMasterchain(ctx)
 	if err != nil {
@@ -189,7 +191,7 @@ func verifyOneCandidate(parent context.Context, client *verifier.ProofCheckedLit
 	if !ok || minimumAmount.Sign() <= 0 {
 		return errors.New("TON_VERIFY_MIN_NANO must be a positive integer in nanotons")
 	}
-	ctx, cancel := context.WithTimeout(parent, 90*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 5*time.Minute)
 	defer cancel()
 	observation, err := client.VerifyIncomingTONDeposit(ctx, destination, txHash, logicalTime, minimumAmount)
 	if err != nil { return fmt.Errorf("proof-checked testnet deposit candidate rejected or inconclusive: %w", err) }
