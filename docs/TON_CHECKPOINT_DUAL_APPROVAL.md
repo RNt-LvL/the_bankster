@@ -80,3 +80,7 @@ The verifier cryptographically enforces two distinct signatures and binds them t
 ## Preserved upstream evidence artifacts
 
 The exact signed-commit config, current official config, GitHub commit-verification response, merged PR #24 metadata, evidence manifest, and SHA-256 checksums are preserved in [docs/evidence/ton-testnet-init-block/](evidence/ton-testnet-init-block/README.md). The package is committed on this PR branch and is available at the corresponding GitHub file URLs. The shard value in the manifest is encoded as a decimal string so JavaScript/JSON consumers do not silently round the signed 64-bit integer. Verify the raw artifacts with `sha256sum -c SHA256SUMS` before independent review.
+
+## Explicit workflow arming gate
+
+The scheduled monitor job is skipped unless all of the following repository variables are set: `TON_VERIFIER_ENABLED=true`, `TON_CHECKPOINT_APPROVAL_BUNDLE_READY=true`, and both reviewer IDs/public-key hex values are present. It also checks that the committed approval bundle file exists and is non-empty before starting the Go worker. Keep `TON_CHECKPOINT_APPROVAL_BUNDLE_READY` unset (or not `true`) until the exact signed bundle has two valid independent approvals and both distinct public keys are pinned out-of-band. This prevents a configured-but-unprovisioned monitor from running every schedule interval.
