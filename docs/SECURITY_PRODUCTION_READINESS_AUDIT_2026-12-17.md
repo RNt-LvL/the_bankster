@@ -74,6 +74,8 @@ Intentionally unavailable features remain: fiat rails, card/payment processing, 
 Read-only catalog checks on both Neon production and test branches found:
 
 - All 18 tenant/asset/checkpoint tables have both RLS enabled and FORCE RLS enabled.
+- The catalog policy review found tenant policies consistently scope rows by `organization_id = current_setting('app.current_organization_id')`; `app_users` uses an `EXISTS` membership check. Organization creation and membership insertion are not exposed as direct table writes; they use fixed-purpose functions. Membership deletion policy explicitly excludes owners.
+- Asset observation, deposit, proof, ledger, receive-address, watch-address, and staking tables expose SELECT policies only; runtime direct write grants are separately revoked. The checkpoint table has a dedicated owner-only ALL policy.
 - `bankster_runtime` is NOLOGIN, NOINHERIT, NOSUPERUSER, and NOBYPASSRLS.
 - `bankster_runtime_login` is LOGIN, inherits the restricted runtime role, and is neither superuser nor BYPASSRLS.
 - Runtime has no direct write privileges on ledger, deposit, verified-proof, or checkpoint tables.
