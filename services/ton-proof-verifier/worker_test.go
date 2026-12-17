@@ -91,3 +91,19 @@ func TestValidateHeadAgainstCheckpoint(t *testing.T) {
 		t.Fatalf("expected same-seqno conflicting identity rejection, got %v", err)
 	}
 }
+
+func TestValidateCheckpointAgainstGlobalConfigRejectsUnprovisionedCheckpoint(t *testing.T) {
+	// A row with no usable block identity must never be treated as an
+	// operator-approved trust anchor, even when the network name is present.
+	checkpoint := TrustedCheckpoint{Network: tonTestnetNetwork}
+	config := &liteclient.GlobalConfig{}
+	config.Validator.InitBlock.Workchain = -1
+	config.Validator.InitBlock.Shard = -9223372036854775808
+	config.Validator.InitBlock.SeqNo = 1
+	config.Validator.InitBlock.RootHash = make([]byte, 32)
+	config.Validator.InitBlock.FileHash = make([]byte, 32)
+
+	if err := ValidateCheckpointAgainstGlobalConfig(checkpoint, tonTestnetNetwork, config); !errors.Is(err, ErrInvalidTrustedCheckpoint) {
+		t.Fatalf("expected unprovisioned checkpoint rejection, got %v", err)
+	}
+}
