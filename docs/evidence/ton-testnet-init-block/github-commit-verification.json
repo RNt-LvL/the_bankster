@@ -1,0 +1,38 @@
+{
+  "sha": "2e2565db2b57756ac56a0e0dd058e1fc4b6a1204",
+  "html_url": "https://github.com/ton-blockchain/ton-blockchain.github.io/commit/2e2565db2b57756ac56a0e0dd058e1fc4b6a1204",
+  "message": "Update testnet init_block (#24)",
+  "author": {
+    "name": "Kirlll A.",
+    "email": "43433980+sonofmom@users.noreply.github.com",
+    "date": "2026-05-27T09:37:44Z"
+  },
+  "committer": {
+    "name": "GitHub",
+    "email": "noreply@github.com",
+    "date": "2026-05-27T09:37:44Z"
+  },
+  "parents": [
+    {
+      "sha": "4c3b5bdb7a9f5da05c0f050092b7259139ee4137",
+      "url": "https://api.github.com/repos/ton-blockchain/ton-blockchain.github.io/commits/4c3b5bdb7a9f5da05c0f050092b7259139ee4137",
+      "html_url": "https://github.com/ton-blockchain/ton-blockchain.github.io/commit/4c3b5bdb7a9f5da05c0f050092b7259139ee4137"
+    }
+  ],
+  "verification": {
+    "verified": true,
+    "reason": "valid",
+    "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJqFrtoCRC1aQ7uu5UhlAAA53IQAGZrTTQt3f34pEDd68tQmHPY\n7saNgADwrLJUK3GWe50s2JkadC/hkZbgmcS4xgBoSJiP29c4UsEimDPpCT1wmhz3\nOM24CQhB1zzT32+9SSyoesRUdWMM0aBQUuJzzqh8qDFQthE38IPNbi8hGzr2YGO6\noanqwKcQEnfgebOeBCwdbkCbw2D4DvIcO+qUNlrfkkuuAH4E+ICgPiluKqEU2Ayg\n0wWmURilttITpKCjEDGRH2hv/CkEE1apxd+nZ+HgtJSq6kuRDL+BCnn9xEeTFebL\nNLkqqoYQBFsjUzUoEMyFYVYQwhQSiyHyDpbTs/ginRqE9Uw1JC6kDS59bdBNn0/5\nlSBuYFevAiQFwQZM6idEfKWb2VGB5kEs9l9U3/6H0WOyxKekY2EI+K+/7tu3NVoI\nU/Nr31zrubUkvjg70IPlO0YcT+52CvdgtmEx5+tkGy6OZ8M6oJwHgmnBjzTfAGWI\nTlemuMxfKcM6n0ZTyHvYfMD/71UM51MXC06Jv43mGHxX8wtvLK8gyXDhYCggVofJ\n0G8pQLZVqZvGiTz/68SJDG7/1xwKpS0SXXjnVzLfwIL37RbQfA/cKkQRHQ2QP93x\n+nE86HrdYa4HFwhZHCu1xxLC4zK29qEwUaJefwZTw2XRECGYuso88ZV0H/MNBJM3\nvJ3zn7aSiBCnwz9e37mC\n=7Bg+\n-----END PGP SIGNATURE-----\n",
+    "payload": "tree 1b4c1c16fd83c960c8685479af6cc2677b7d03a2\nparent 4c3b5bdb7a9f5da05c0f050092b7259139ee4137\nauthor Kirlll A. <43433980+sonofmom@users.noreply.github.com> 1779874664 +0200\ncommitter GitHub <noreply@github.com> 1779874664 +0300\n\nUpdate testnet init_block (#24)",
+    "verified_at": "2026-05-27T09:37:45Z"
+  },
+  "files": [
+    {
+      "filename": "testnet-global.config.json",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 3,
+      "patch": "@@ -209,9 +209,9 @@\n \t\t\"init_block\": {\n \t\t\t\"workchain\": -1,\n \t\t\t\"shard\": -9223372036854775808,\n-\t\t\t\"seqno\": 17908219,\n-\t\t\t\"root_hash\": \"y6qWqhCnLgzWHjUFmXysaiOljuK5xVoCRMLzUwGInVM=\",\n-\t\t\t\"file_hash\": \"Y/GziXxwuYte0AM4WT7tTWsCx+6rcfLpGmRaEQwhUKI=\"\n+\t\t\t\"seqno\": 58834988,\n+\t\t\t\"root_hash\": \"jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=\",\n+\t\t\t\"file_hash\": \"iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc=\"\n \t\t},\n \t\t\"hardforks\": [\n \t\t\t{"
+    }
+  ]
+}
