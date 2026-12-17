@@ -53,6 +53,8 @@ A pair of mirrors, matching TLS endpoints, a public API response, or a hash copi
 
 Each reviewer independently retrieves the evidence package, checks its digest, authenticates the source through their separate trust path, and confirms that the complete block identity matches the currently published \`validator.init_block\`. Reviewers must not share private keys or sign on behalf of each other.
 
+The starter template is `docs/evidence/ton-testnet-init-block/checkpoint-approval-bundle.template.json`. It pins the evidence-manifest SHA-256 `9560282ac475f6ebf04df8297a931ee4c4509f164ae195f0dbba699a9dfffea5` and the exact init_block hashes. Its timestamp and reviewer statements are deliberately invalid placeholders; it is not deployable.
+
 The bundle is a JSON document with version 1 and the fields represented by \`CheckpointApprovalBundle\` in \`checkpoint_approval.go\`. Each reviewer signs the exact bytes returned by \`CheckpointApprovalPayload\`; the signature is standard base64 Ed25519. The signed bundle is committed as:
 
 \`config/ton-testnet-checkpoint-approvals.json\`
