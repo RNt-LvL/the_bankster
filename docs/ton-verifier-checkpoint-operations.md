@@ -96,3 +96,7 @@ Live CI verified a current testnet masterchain head and real inbound transaction
 - A manual exact-deposit verification does not perform a separate masterchain check first; the deposit verifier performs the authenticated head check once and reuses it internally.
 
 These longer bounds affect proof verification only. The monitor remains fail-closed, does not advance the checkpoint with its read-only login, and does not credit deposits.
+
+## Explicit workflow arming gate
+
+The scheduled monitor job is skipped unless all of the following repository variables are set: `TON_VERIFIER_ENABLED=true`, `TON_CHECKPOINT_APPROVAL_BUNDLE_READY=true`, and both reviewer IDs/public-key hex values are present. It also checks that the committed approval bundle file exists and is non-empty before starting the Go worker. Keep `TON_CHECKPOINT_APPROVAL_BUNDLE_READY` unset (or not `true`) until the exact signed bundle has two valid independent approvals and both distinct public keys are pinned out-of-band. This prevents a configured-but-unprovisioned monitor from running every schedule interval.
