@@ -17,7 +17,7 @@ func approvalFixture(t *testing.T)(CheckpointApprovalBundle,TrustedCheckpoint,ma
  for i:=range cp.Block.RootHash { cp.Block.RootHash[i]=0x11; cp.Block.FileHash[i]=0x22 }
  b:=CheckpointApprovalBundle{Version:1,Network:tonTestnetNetwork,Workchain:-1,Shard:-9223372036854775808,Seqno:cp.Block.SeqNo,
  RootHashHex:hex.EncodeToString(cp.Block.RootHash),FileHashHex:hex.EncodeToString(cp.Block.FileHash),
- Evidence:CheckpointEvidence{SourceURI:"https://evidence.example/ton-testnet-zero-state",SHA256Hex:hex.EncodeToString(make([]byte,32)),ObservedAt:"2026-12-17T10:00:00Z",AuthenticationMethod:"independently authenticated signed artifact",IndependenceStatement:"reviewers used separate trust paths"}}
+ Evidence:CheckpointEvidence{SourceURI:"https://evidence.example/ton-testnet-zero-state",SHA256Hex:hex.EncodeToString(append([]byte{1},make([]byte,31)...)),ObservedAt:"2026-12-17T10:00:00Z",AuthenticationMethod:"independently authenticated signed artifact",IndependenceStatement:"reviewers used separate trust paths"}}
  payload,e:=CheckpointApprovalPayload(b); if e!=nil { t.Fatal(e) }
  b.Approvals=[]CheckpointReviewerApproval{{ReviewerID:"reviewer-one",SignatureBase64:base64.StdEncoding.EncodeToString(ed25519.Sign(p1,payload))},{ReviewerID:"reviewer-two",SignatureBase64:base64.StdEncoding.EncodeToString(ed25519.Sign(p2,payload))}}
  return b,cp,map[string]ed25519.PublicKey{"reviewer-one":p1.Public().(ed25519.PublicKey),"reviewer-two":p2.Public().(ed25519.PublicKey)}
