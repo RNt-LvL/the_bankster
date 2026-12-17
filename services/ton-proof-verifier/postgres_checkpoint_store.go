@@ -78,7 +78,7 @@ func (s PostgresCheckpointStore) CompareAndSwap(ctx context.Context, expected Tr
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, "SET LOCAL ROLE bankster_ton_checkpoint_advancer"); err != nil {
-		return fmt.Errorf("assume TON verifier role: %w", err)
+		return fmt.Errorf("assume TON checkpoint advancer role: %w", err)
 	}
 	var advanced bool
 	err = tx.QueryRowContext(ctx,
