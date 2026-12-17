@@ -33,6 +33,12 @@ The following are **not** sufficient on their own:
 - TLS, DNS, a successful HTTP response, or a matching hash copied from an unauthenticated page.
 - A value inferred from the current head or selected because it makes the verifier pass.
 
+## TON-specific trust-boundary note
+
+TON's official configuration documentation states that configuration parameters are stored in masterchain state. It also describes the testnet-style external-message update path: the message is signed by a private key corresponding to a public key stored in the configuration smart contract's data; that public key can itself be changed by a message signed by the previous key. See the [TON blockchain configuration documentation](https://docs.ton.org/foundations/config).
+
+This mechanism authenticates authorized configuration changes **relative to an already trusted masterchain state**. It does not, by itself, authenticate a downloaded global-config JSON file or establish the initial masterchain trust anchor: verifying the state and the key ultimately still depends on a previously trusted block identity and key provenance. Therefore, observing a public config file, even one whose `validator.init_block` agrees with another mirror, is not a substitute for the independent bootstrap evidence required above. Do not treat the configuration contract's update-signature mechanism as a signature over the global-config download unless a separate, verifiable signed artifact explicitly provides that binding.
+
 ## Approval and provisioning gate
 
 Before provisioning:
