@@ -15,7 +15,7 @@ export default defineConfig({
     // Pin React resolution to this build's dependencies to avoid resolving
     // packages from the legacy Next.js root node_modules.
     alias: [
-      { find: /^@tonconnect\\/ui-react$/, replacement: resolve(miniAppModules, "@tonconnect/ui-react") },
+      { find: /^@tonconnect\/ui-react$/, replacement: resolve(miniAppModules, "@tonconnect/ui-react") },
       { find: /^react$/, replacement: resolve(miniAppModules, "react") },
       { find: /^react\/(.*)$/, replacement: resolve(miniAppModules, "react") + "/$1" },
       { find: /^react-dom$/, replacement: resolve(miniAppModules, "react-dom") },
