@@ -15,6 +15,8 @@ on:
       - "miniapp-vite/**"
       - "tests/serverless-api.test.ts"
       - "docs/TELEGRAM_SERVERLESS_MIGRATION_PROGRESS.md"
+      - "docs/TELEGRAM_SERVERLESS_STAGE2_ROUTE_STATUS.md"
+      - "docs/TELEGRAM_SERVERLESS_STAGE2_SECURITY_DESIGN.md"
       - "tsconfig.json"
       - "public/**"
       - "tgcloud.jsonc"
