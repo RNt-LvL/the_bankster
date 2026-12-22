@@ -42,6 +42,7 @@ The function:
 - `BANKSTER_DATABASE_URL` is a write-only Neon Function secret containing the scoped `bankster_runtime_login` connection string.
 - `TELEGRAM_BOT_TOKEN` currently contains a synthetic test-only value used by CI to sign fake Telegram initData. It is not the real Bankster bot token and cannot authenticate real Telegram users.
 - Migrations `0021_atomic_member_role_updates.sql`, `0022_customer_update_rls_policy.sql`, and `0023_preserve_invitation_attribution.sql` have been applied only to this test branch.
+- Synthetic live-smoke fixtures are reproducible from `tests/neon-live-fixture.sql`; run it only against this isolated branch.
 - No production Neon schema, data, role, grant, policy or secret was changed.
 
 ## Verified tests
