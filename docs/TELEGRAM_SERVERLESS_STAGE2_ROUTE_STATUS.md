@@ -29,10 +29,10 @@ This inventory tracks the 19 original Next.js API route handlers. A route is cou
 
 ## Verified implementation
 
-- Neon Function `banksterapi`, deployment 19, Node.js 24, is active on isolated Neon branch `br-gentle-salad-bgd000mg`.
+- Neon Function `banksterapi`, deployment 25, Node.js 24, is active on isolated Neon branch `br-gentle-salad-bgd000mg`.
 - `/health` runs `SELECT 1` using the scoped runtime connection. The latest smoke returned HTTP 200 with `databaseReady: true`.
 - An invalid initData probe returns HTTP 401. A signed synthetic test identity is accepted by the function.
-- GitHub Actions run #138 (`51192957696`) passed the full isolated live smoke: B2B identity/tenant access, workspace, customers CRUD, invoices, member role permissions/removal, invitations and replay rejection, audit JSON/CSV, ownership transfer, and TON testnet observation routes.
+- GitHub Actions run #164 (`51195309287`) passed the full isolated live smoke: B2B identity/tenant access, workspace, customers CRUD, invoices, member role permissions/removal, invitations and replay rejection, audit JSON/CSV, ownership transfer, and TON testnet observation routes.
 - CI validation, TypeScript, Next.js rollback build, Vite build, Telegram CLI access check, hosted Mini App smoke and Neon health smoke all passed in that run.
 - `tests/telegram-serverless-task.test.mjs` covers lock collision, page continuation, cleanup and bounded retry behavior; it passed in CI run #136 (`51192615678`).
 - The adapter now rejects any successful Neon response whose independently verified Telegram ID differs from the platform-verified `ctx.initData.user.id`.
