@@ -289,19 +289,14 @@ async function writeB2B(route, method, query, body, identity) {
       if (!await requireActorRole(client, organizationId, actorUserId, role, ["owner", "admin"])) {
         return { status: 403, payload: { error: "insufficient_role" } };
       }
-      try {
-        const result = await client.query(
-          "INSERT INTO public.business_customers (id, organization_id, name, email, created_by_user_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id, name, email, created_at",
-          [randomUUID(), organizationId, customer.name, customer.email, actorUserId]
-        );
-        const row = result.rows[0];
-        if (!row) return { status: 400, payload: { error: "customer_email_conflict" } };
-        await insertAudit(client, organizationId, actorUserId, "customer.created", "customer", row.id);
-        return { status: 201, data: { id: row.id, name: row.name, email: row.email, createdAt: new Date(row.created_at).toISOString() } };
-      } catch (error) {
-        if (error?.code === "23505") return { status: 400, payload: { error: "customer_email_conflict" } };
-        throw error;
-      }
+      const result = await client.query(
+        "INSERT INTO public.business_customers (id, organization_id, name, email, created_by_user_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id, name, email, created_at",
+        [randomUUID(), organizationId, customer.name, customer.email, actorUserId]
+      );
+      const row = result.rows[0];
+      if (!row) return { status: 400, payload: { error: "customer_email_conflict" } };
+      await insertAudit(client, organizationId, actorUserId, "customer.created", "customer", row.id);
+      return { status: 201, data: { id: row.id, name: row.name, email: row.email, createdAt: new Date(row.created_at).toISOString() } };
     }
 
     if (route === "b2bCustomers" && method === "PATCH") {
@@ -313,24 +308,29 @@ async function writeB2B(route, method, query, body, identity) {
       if (!await requireActorRole(client, organizationId, actorUserId, role, ["owner", "admin"])) {
         return { status: 403, payload: { error: "insufficient_role" } };
       }
+      await client.query("SAVEPOINT customer_update");
+      let result;
       try {
-        const result = await client.query(
+        result = await client.query(
           "UPDATE public.business_customers SET name = $3, email = $4, updated_at = now() WHERE organization_id = $1 AND id = $2 AND NOT EXISTS (SELECT 1 FROM public.business_customers other WHERE other.organization_id = $1 AND lower(other.email) = lower($4) AND other.id <> $2) RETURNING id, name, email, created_at",
           [organizationId, body.customerId, customer.name, customer.email]
         );
-        const row = result.rows[0];
-        if (!row) {
-          const existing = await client.query("SELECT id FROM public.business_customers WHERE organization_id = $1 AND id = $2 LIMIT 1", [organizationId, body.customerId]);
-          return existing.rows[0]
-            ? { status: 400, payload: { error: "customer_email_conflict" } }
-            : { status: 404, payload: { error: "customer_not_found" } };
-        }
-        await insertAudit(client, organizationId, actorUserId, "customer.updated", "customer", row.id);
-        return { data: { id: row.id, name: row.name, email: row.email, createdAt: new Date(row.created_at).toISOString() } };
+        await client.query("RELEASE SAVEPOINT customer_update");
       } catch (error) {
+        await client.query("ROLLBACK TO SAVEPOINT customer_update");
+        await client.query("RELEASE SAVEPOINT customer_update");
         if (error?.code === "23505") return { status: 400, payload: { error: "customer_email_conflict" } };
         throw error;
       }
+      const row = result.rows[0];
+      if (!row) {
+        const existing = await client.query("SELECT id FROM public.business_customers WHERE organization_id = $1 AND id = $2 LIMIT 1", [organizationId, body.customerId]);
+        return existing.rows[0]
+          ? { status: 400, payload: { error: "customer_email_conflict" } }
+          : { status: 404, payload: { error: "customer_not_found" } };
+      }
+      await insertAudit(client, organizationId, actorUserId, "customer.updated", "customer", row.id);
+      return { data: { id: row.id, name: row.name, email: row.email, createdAt: new Date(row.created_at).toISOString() } };
     }
 
     if (route === "b2bCustomers" && method === "DELETE") {
@@ -362,7 +362,7 @@ async function writeB2B(route, method, query, body, identity) {
         return { status: 403, payload: { error: "insufficient_role" } };
       }
       const customer = await client.query(
-        "SELECT id FROM public.business_customers WHERE id = $1 AND organization_id = $2 LIMIT 1",
+        "SELECT id FROM public.business_customers WHERE id = $1 AND organization_id = $2 FOR KEY SHARE",
         [invoice.customerId, organizationId]
       );
       if (!customer.rows[0]) return { status: 404, payload: { error: "customer_not_found" } };
