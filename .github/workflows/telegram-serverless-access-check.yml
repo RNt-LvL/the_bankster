@@ -152,7 +152,7 @@ jobs:
             exit 1
           fi
           npx --yes @tgcloud/cli fetch
-          npx --yes @tgcloud/cli push dist/ tgcloud/endpoints/getTelegramProfile.js tgcloud/endpoints/getTonAccount.js tgcloud/lib/telegram-profile.js tgcloud/lib/ton-address.js tgcloud/lib/ton-account.js tgcloud/tasks/refreshTonMarketPrices.js
+          npx --yes @tgcloud/cli push dist/ tgcloud/endpoints/getTelegramProfile.js tgcloud/endpoints/getTonAccount.js tgcloud/lib/telegram-profile.js tgcloud/lib/ton-address.js tgcloud/lib/ton-account.js tgcloud/tasks/refreshTonMarketPrices.js tgcloud/tasks/syncTonTestnetObservations.js
 
       - name: Smoke-test hosted static Mini App
         run: |
