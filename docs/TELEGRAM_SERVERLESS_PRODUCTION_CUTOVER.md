@@ -5,6 +5,9 @@ This is the final gated sequence for moving the live Bankster Mini App. The orde
 ## Current state
 
 - Static Vite Mini App is published at https://app8830868593.tgcloud.ai/.
+
+- `tgcloud/lib/backend-config.js` explicitly pins this source branch to the isolated Neon test branch (`br-gentle-salad-bgd000mg`). The URL is configuration, not a credential.
+- Telegram Serverless projects are tied to one bot; the runtime does not provide Node.js `process.env` or runtime secret injection. Test and production therefore require separately linked Telegram Serverless projects/bots, each with its own reviewed `backend-config.js` and CLI deployment credentials. Do not repoint the current test project at production by changing a URL in-place.
 - Neon Function `banksterapi` deployment 27 is on the isolated test branch only.
 - Stage 2 endpoint wrappers and observation-sync task exist in source but are not deployed to Telegram Serverless.
 - The isolated Neon Function still uses a synthetic test token. Real Telegram-signed requests have not passed.
