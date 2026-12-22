@@ -11,6 +11,10 @@ on:
       - "app/providers.tsx"
       - "components/**"
       - "lib/serverless-api.ts"
+      - "package.json"
+      - "neon-functions/bankster-api/**"
+      - "tgcloud/endpoints/banksterApi.js"
+      - "tests/neon-telegram-initdata.test.mjs"
       - "lib/telegram-serverless.ts"
       - "miniapp-vite/**"
       - "tests/serverless-api.test.ts"
@@ -53,6 +57,12 @@ jobs:
 
       - name: Install reference app dependencies
         run: npm ci
+
+      - name: Syntax-check Serverless and Neon modules
+        run: |
+          node --check neon-functions/bankster-api/index.mjs
+          node --check neon-functions/bankster-api/telegram-initdata.mjs
+          node --input-type=module --check < tgcloud/endpoints/banksterApi.js
 
       - name: Run existing test suite
         run: npm test
