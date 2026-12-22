@@ -10,22 +10,22 @@ This document tracks the 19 Next.js API route handlers from `docs/TELEGRAM_SERVE
 | 1 | `/api/auth/telegram` | Platform identity + `getTelegramProfile` | Replaced in the Mini App flow; legacy Next.js handler retained only for rollback |
 | 2 | `/api/auth/session` | Retired from Mini App flow | No cookie session endpoint is called; platform identity is per endpoint call |
 | 3 | `/api/auth/logout` | Retired from Mini App flow | No Bankster cookie session exists in the Serverless flow; app-level revocation remains a separate future feature |
-| 4 | `/api/b2b/audit` | B2B audit endpoint | JSON GET and bounded CSV export implemented in Neon Function v9 on test branch; adapter not enabled pending secret/E2E tests |
-| 5 | `/api/b2b/organizations` | B2B organizations endpoint | GET implemented in Neon Function v9 on test branch; adapter not enabled pending `TELEGRAM_BOT_TOKEN` secret and E2E tests |
-| 6 | `/api/b2b/customers` | B2B customers endpoint | GET/POST/PATCH/DELETE implemented in Neon Function v9; narrow customer UPDATE grant is in migration 0008 and applied only to test branch; no E2E validation yet |
-| 7 | `/api/b2b/invitations` | B2B invitations endpoint | GET/POST/DELETE implemented in Neon Function v9 on test branch; no E2E validation yet |
-| 8 | `/api/b2b/invitations/accept` | Invitation acceptance endpoint | POST calls fixed-purpose atomic SQL function in Neon Function v9; no E2E validation yet |
-| 9 | `/api/b2b/invoices` | B2B invoices endpoint | GET/POST/PATCH implemented in Neon Function v9 on test branch; no E2E validation yet |
-| 10 | `/api/b2b/members` | B2B members endpoint | GET/PATCH/DELETE implemented in Neon Function v9 on test branch; no E2E validation yet |
-| 11 | `/api/b2b/ownership/transfer` | Ownership transfer endpoint | POST calls fixed-purpose ownership-transfer SQL function in Neon Function v9; requires E2E/concurrency tests and separate operational approval |
-| 12 | `/api/b2b/workspace` | Workspace read/bootstrap | GET/POST implemented in Neon Function v9; POST calls atomic workspace bootstrap function; no E2E validation yet |
+| 4 | `/api/b2b/audit` | B2B audit endpoint | JSON GET and bounded CSV export implemented in Neon Function v10 on test branch; adapter not enabled pending secret/E2E tests |
+| 5 | `/api/b2b/organizations` | B2B organizations endpoint | GET implemented in Neon Function v10 on test branch; adapter not enabled pending `TELEGRAM_BOT_TOKEN` secret and E2E tests |
+| 6 | `/api/b2b/customers` | B2B customers endpoint | GET/POST/PATCH/DELETE implemented in Neon Function v10; narrow customer UPDATE grant is in migration 0008 and applied only to test branch; no E2E validation yet |
+| 7 | `/api/b2b/invitations` | B2B invitations endpoint | GET/POST/DELETE implemented in Neon Function v10 on test branch; no E2E validation yet |
+| 8 | `/api/b2b/invitations/accept` | Invitation acceptance endpoint | POST calls fixed-purpose atomic SQL function in Neon Function v10; no E2E validation yet |
+| 9 | `/api/b2b/invoices` | B2B invoices endpoint | GET/POST/PATCH implemented in Neon Function v10 on test branch; no E2E validation yet |
+| 10 | `/api/b2b/members` | B2B members endpoint | GET/PATCH/DELETE implemented in Neon Function v10 on test branch; no E2E validation yet |
+| 11 | `/api/b2b/ownership/transfer` | Ownership transfer endpoint | POST calls fixed-purpose ownership-transfer SQL function in Neon Function v10; requires E2E/concurrency tests and separate operational approval |
+| 12 | `/api/b2b/workspace` | Workspace read/bootstrap | GET/POST implemented in Neon Function v10; POST calls atomic workspace bootstrap function; no E2E validation yet |
 | 13 | `/api/health/config` | Private operational diagnostic | Not exposed to Mini App |
 | 14 | `/api/health/database` | Private operational diagnostic | Not exposed to Mini App |
 | 15 | `/api/health/telegram` | Private operational diagnostic | Not exposed to Mini App |
 | 16 | `/api/ton/account` | Existing `getTonAccount` | Read-only account lookup exists; quote refresh moved to task |
-| 17 | `/api/ton/testnet-deposits` | Testnet observation endpoint(s) | GET/POST implemented in Neon Function v9; POST persists idempotent observations and cursor atomically; background task continues historical pages. No ledger credit. E2E/token gate remains. |
-| 18 | `/api/ton/testnet-observations` | Testnet observation endpoint | GET implemented in Neon Function v9 with membership check and RLS. E2E/token gate remains. |
-| 19 | `/api/ton/testnet-observations/check` | Testnet provider check endpoint | POST implemented in Neon Function v9; provider match is recorded as evidence only, not finality proof or credit. E2E/token gate remains. |
+| 17 | `/api/ton/testnet-deposits` | Testnet observation endpoint(s) | GET/POST implemented in Neon Function v10; POST persists idempotent observations and cursor atomically; background task continues historical pages. No ledger credit. E2E/token gate remains. |
+| 18 | `/api/ton/testnet-observations` | Testnet observation endpoint | GET implemented in Neon Function v10 with membership check and RLS. E2E/token gate remains. |
+| 19 | `/api/ton/testnet-observations/check` | Testnet provider check endpoint | POST implemented in Neon Function v10; provider match is recorded as evidence only, not finality proof or credit. E2E/token gate remains. |
 
 ## Implemented in this slice
 
@@ -41,11 +41,11 @@ This document tracks the 19 Next.js API route handlers from `docs/TELEGRAM_SERVE
 - `tgcloud/tasks/syncTonTestnetObservations.js` continues historical testnet observation backfill one page per task, re-enqueueing itself with bounded provider-error retries. It stores raw initData in private Serverless cache with a 24-hour TTL and passes only a random job ID through the task queue; the Neon Function re-verifies it on every page.
 - `tgcloud/tasks/refreshTonMarketPrices.js` refreshes public TON/USDT quotes asynchronously into short-lived Serverless cache.
 - `getTonAccount` now reads cached quotes and enqueues the task with a short cache lock instead of making the quote provider call in the Mini App request path.
-- The CI workflow now includes the authorization test file and deploys the reviewed quote-refresh task with the existing read-only TON endpoint.
+- The CI workflow runs the Telegram signature, B2B validation/role and TON parser tests; it deploys the quote-refresh and testnet backfill tasks with the existing read-only TON endpoint.
 
 ## Neon Function vertical slice
 
-Neon Function version 9 is active on the isolated test branch. It uses a dedicated NOBYPASSRLS login inherited from `bankster_runtime`, independently verifies raw Telegram `initData` with a write-only `TELEGRAM_BOT_TOKEN` secret, and calls `list_telegram_user_organizations`. The database URL is held as a Neon Function secret, not in the Telegram runtime or browser. The Telegram Serverless adapter and frontend now contain dedicated forwarding modules for all B2B and TON testnet routes, but those endpoint modules are not deployed and the Telegram bot-token secret is not provisioned. The backend code is deployed to the isolated branch, but no authenticated route cutover is complete.
+Neon Function version 10 is active on the isolated test branch. It uses a dedicated NOBYPASSRLS login inherited from `bankster_runtime`, independently verifies raw Telegram `initData` with a write-only `TELEGRAM_BOT_TOKEN` secret, and implements B2B route methods plus TON testnet observation methods. The database URL is held as a Neon Function secret, not in the Telegram runtime or browser. The Telegram Serverless adapter and frontend contain dedicated forwarding modules for all B2B and TON testnet routes, but those endpoint modules are not deployed because `TELEGRAM_BOT_TOKEN` is not provisioned. The backend code is deployed to the isolated branch, but no authenticated route cutover is complete.
 
 ## Storage feasibility decision
 
