@@ -77,7 +77,7 @@ function allowed(role, action) {
 async function readB2B(route, query, identity) {
   if (route === "b2bOrganizations") {
     return withTransaction(async (client) => ({
-      data: { organizations: await listUserOrganizations(client, identity.id) }
+      data: await listUserOrganizations(client, identity.id)
     }));
   }
 
@@ -176,6 +176,9 @@ async function handleRead(request, body, botToken) {
     const result = await readB2B(route, query, identity);
     const status = Number.isInteger(result.status) ? result.status : 200;
     const payload = result.payload ?? result;
+    if (status >= 200 && status < 300 && payload && typeof payload === "object" && !Array.isArray(payload)) {
+      payload.identity = { telegramUserId: identity.id };
+    }
     return json(payload, status);
   } catch {
     return json({ error: "service_unavailable" }, 503);
