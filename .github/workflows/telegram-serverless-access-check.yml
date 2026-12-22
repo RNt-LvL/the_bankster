@@ -35,7 +35,7 @@ on:
       - "tgcloud/endpoints/getTelegramProfile.js"
       - "tgcloud/endpoints/getTonAccount.js"
       - "tgcloud/lib/authorization.js"
-      - "tgcloud/tasks/refreshTonMarketPrices.js"
+      - "tgcloud/tasks/refreshTonMarketPrices.js tgcloud/tasks/syncTonTestnetObservations.js"
       - "tests/serverless-authorization.test.ts"
       - "tgcloud/lib/telegram-profile.js"
       - "tgcloud/lib/ton-address.js"
