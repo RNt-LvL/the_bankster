@@ -767,7 +767,20 @@ export default {
   async fetch(request) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, service: "bankster-api", version: 3, databaseConfigured: Boolean(pool) });
+      let databaseReady = false;
+      if (pool) {
+        try {
+          await pool.query("SELECT 1");
+          databaseReady = true;
+        } catch {}
+      }
+      return json({
+        ok: databaseReady,
+        service: "bankster-api",
+        version: 4,
+        databaseConfigured: Boolean(pool),
+        databaseReady
+      }, databaseReady ? 200 : 503);
     }
     if (request.method === "POST" && url.pathname === "/v1/b2b/dispatch") {
       let body;
