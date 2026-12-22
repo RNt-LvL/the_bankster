@@ -70,7 +70,9 @@ jobs:
           node --check neon-functions/bankster-api/telegram-initdata.mjs
           node --check neon-functions/bankster-api/b2b-validation.mjs
           node --check neon-functions/bankster-api/authorization.mjs
-          for file in tgcloud/endpoints/banksterApi.js tgcloud/endpoints/b2b*.js tgcloud/lib/bankster-api.js; do\n            node --input-type=module --check < "$file"\n          done
+          for file in tgcloud/endpoints/banksterApi.js tgcloud/endpoints/b2b*.js tgcloud/lib/bankster-api.js; do
+            node --input-type=module --check < "$file"
+          done
 
       - name: Run existing test suite
         run: npm test
