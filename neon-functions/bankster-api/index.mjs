@@ -5,6 +5,7 @@ import { ORG_ID_PATTERN as ORG_ID, hasOnlyKeys, normalizeCustomerInput, normaliz
 import { canPerformOrganizationAction } from "./authorization.mjs";
 import { normalizeTonAddress } from "./ton-address.mjs";
 import { getTestnetTransactionPageCursor, matchesTestnetTransaction, parseTestnetIncomingTransfers } from "./ton-testnet.mjs";
+import { lookupTestnetObservation } from "./ton-testnet-reconcile.mjs";
 
 const { Pool } = pg;
 const pool = process.env.BANKSTER_DATABASE_URL
@@ -692,21 +693,13 @@ async function writeTonTestnet(route, body, identity) {
     if (target?.error) return { status: target.status, payload: { error: target.error } };
     if (!target) return { status: 404, payload: { error: "saved_observation_not_found" } };
 
-    const url = new URL("https://testnet.toncenter.com/api/v2/getTransactions");
-    url.searchParams.set("address", target.address);
-    url.searchParams.set("lt", target.logicalTime);
-    url.searchParams.set("hash", transactionHash);
-    url.searchParams.set("limit", "1");
-    url.searchParams.set("archival", "true");
-    let payload = null;
-    try {
-      const response = await fetch(url, {
-        headers: { accept: "application/json" }, cache: "no-store",
-        signal: AbortSignal.timeout(8000)
-      });
-      if (response.ok) payload = await readBoundedJson(response, 2_097_152);
-    } catch {}
-    const found = payload === null ? null : matchesTestnetTransaction(payload, target.logicalTime, transactionHash);
+    const found = await lookupTestnetObservation({
+      target,
+      transactionHash,
+      fetchImpl: fetch,
+      readJson: readBoundedJson,
+      matches: matchesTestnetTransaction
+    });
     if (found === null || found === false) {
       if (found === null) {
         await withTransaction(async (client) => {
