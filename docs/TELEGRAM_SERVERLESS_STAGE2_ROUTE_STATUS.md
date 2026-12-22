@@ -25,14 +25,14 @@ This inventory tracks the 19 original Next.js API route handlers. A route is cou
 | 16 | `/api/ton/account` | `getTonAccount` | Read-only account lookup deployed; price refresh is handled by `refreshTonMarketPrices` task. |
 | 17 | `/api/ton/testnet-deposits` | Testnet observation endpoint | GET/POST implemented and live-tested; writes idempotent observations and cursor only. Explicitly does not credit the ledger. |
 | 18 | `/api/ton/testnet-observations` | Testnet observation endpoint | GET implemented and live-tested with tenant membership/RLS. |
-| 19 | `/api/ton/testnet-observations/check` | Testnet provider check | POST validation and not-found paths live-tested. Positive provider-match evidence path still needs a fixture-backed test. No ledger credit. |
+| 19 | `/api/ton/testnet-observations/check` | Testnet provider check | POST validation and not-found paths live-tested. Positive provider-match reconciliation has a fixture-backed unit test; a live chain transaction is still required for end-to-end provider validation. No ledger credit. |
 
 ## Verified implementation
 
-- Neon Function `banksterapi`, deployment 25, Node.js 24, is active on isolated Neon branch `br-gentle-salad-bgd000mg`.
+- Neon Function `banksterapi`, deployment 27, Node.js 24, is active on isolated Neon branch `br-gentle-salad-bgd000mg`.
 - `/health` runs `SELECT 1` using the scoped runtime connection. The latest smoke returned HTTP 200 with `databaseReady: true`.
 - An invalid initData probe returns HTTP 401. A signed synthetic test identity is accepted by the function.
-- GitHub Actions run #164 (`51195309287`) passed the full isolated live smoke: B2B identity/tenant access, workspace, customers CRUD, invoices, member role permissions/removal, invitations and replay rejection, audit JSON/CSV, ownership transfer, and TON testnet observation routes.
+- GitHub Actions run #173 (`51196173967`) passed the full isolated live smoke: B2B identity/tenant access, workspace, customers CRUD, invoices, member role permissions/removal, invitations and replay rejection, audit JSON/CSV, ownership transfer, and TON testnet observation routes.
 - CI validation, TypeScript, Next.js rollback build, Vite build, Telegram CLI access check, hosted Mini App smoke and Neon health smoke all passed in that run.
 - `tests/telegram-serverless-task.test.mjs` covers lock collision, page continuation, cleanup and bounded retry behavior; it passed in CI run #136 (`51192615678`).
 - The adapter now rejects any successful Neon response whose independently verified Telegram ID differs from the platform-verified `ctx.initData.user.id`.
