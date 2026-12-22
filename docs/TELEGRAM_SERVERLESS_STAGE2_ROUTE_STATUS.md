@@ -41,6 +41,10 @@ This document tracks the 19 Next.js API route handlers from `docs/TELEGRAM_SERVE
 - `getTonAccount` now reads cached quotes and enqueues the task with a short cache lock instead of making the quote provider call in the Mini App request path.
 - The CI workflow now includes the authorization test file and deploys the reviewed quote-refresh task with the existing read-only TON endpoint.
 
+## Neon Function vertical slice
+
+A transaction-capable Neon Function has now been deployed on the isolated test branch. It uses a dedicated NOBYPASSRLS login inherited from `bankster_runtime`, independently verifies raw Telegram `initData` with a write-only `TELEGRAM_BOT_TOKEN` secret, and calls `list_telegram_user_organizations`. The database URL is held as a Neon Function secret, not in the Telegram runtime or browser. The Telegram Serverless adapter and frontend now contain the forwarding code, but the adapter is not deployed and the Telegram bot-token secret is not provisioned. The vertical slice is therefore code/deployment groundwork, not a completed route cutover.
+
 ## Storage feasibility decision
 
 See [Telegram Serverless storage feasibility decision](./TELEGRAM_SERVERLESS_STORAGE_DECISION.md). A read-only inspection of the isolated Neon test branch confirmed that the B2B model relies on relational invariants (organization-scoped memberships, composite customer/invoice relationships, unique invitation hashes, expiry and audit relationships). The official Serverless SDK documents SQLite without foreign keys and individual statement operations, but no multi-statement transaction API. Therefore a direct SQLite port would not preserve the current guarantees for invitation acceptance, workspace bootstrap, ownership transfer, audit writes or deposit/ledger workflows. No schema migration was run.
