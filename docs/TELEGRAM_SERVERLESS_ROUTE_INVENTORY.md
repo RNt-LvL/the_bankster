@@ -27,6 +27,10 @@ This is a routing and risk inventory, not an authorization to expose or deploy t
 | `/api/ton/testnet-observations` | GET | Read-only candidate, but currently tied to cookie auth and B2B repository access. Rebuild authorization around verified identity and org membership. |
 | `/api/ton/testnet-observations/check` | POST | Sensitive proof/observation workflow. Preserve independent transaction verification and replay protection; do not move crediting or settlement into a client-trusted path. |
 
+## Migration disposition summary
+
+All 19 legacy API route entries are accounted for. Fourteen user-facing routes have corresponding Telegram Serverless endpoint modules: Telegram profile/auth identity, nine B2B operations, and four TON read/observation operations. `/api/auth/session` and `/api/auth/logout` are intentionally retired because the Mini App uses Telegram Serverless verified identity rather than Bankster cookie sessions. The three `/api/health/*` routes remain private operational probes and are not exposed as public Mini App endpoints. This is a deliberate security disposition, not an untracked omission.
+
 ## Recommended porting order
 
 1. **Identity/profile:** keep the existing `getTelegramProfile` endpoint as the first verified-identity vertical slice.
