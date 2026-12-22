@@ -82,7 +82,8 @@ Applied only to the isolated test branch (not production):
 - The production `bankster_runtime_login` is LOGIN + INHERIT + NOBYPASSRLS and has no direct INSERT privilege on deposits, ledger transactions or verified proofs.
 - The production `bankster_ton_verifier` and checkpoint-owner roles are NOLOGIN, NOBYPASSRLS and have no direct DML on deposits, ledger or proofs.
 - Production `business_customers` currently has no tenant-scoped UPDATE policy; migration `0022_customer_update_rls_policy.sql` adds it on the isolated branch. Migrations 0021–0024 have not been applied to production.
-- This was a schema/role/policy metadata inspection only. No production rows or schema were changed.
+- A read-only query as `bankster_runtime_login` with no tenant context returned zero rows for organizations, memberships, customers, invoices, asset accounts and deposits, confirming the production RLS default-deny behavior.
+- This was a schema/role/policy metadata inspection and zero-row RLS probe only. No production rows or schema were changed.
 - Do not apply 0021–0024 before the old-app compatibility window and real Telegram backend cutover are planned; applying them early could alter behavior of the still-live legacy app.
 
 
