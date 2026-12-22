@@ -3,12 +3,13 @@
 Date: 2026-12-23
 Branch: `migration/telegram-serverless`
 
-## Implemented in this slice
+## Implemented
 
-- Added `tgcloud/endpoints/getTelegramProfile.js`.
-- The endpoint relies exclusively on Telegram Serverless' verified `ctx.initData.user`.
-- Added a pure sanitizer that returns a minimal profile and ignores unrelated user fields.
-- Added Node tests for valid profiles, malformed identities, and field allow-listing.
+- Added `tgcloud/endpoints/getTelegramProfile.js`. It reads identity only from Telegram's platform-verified `ctx.initData.user`, never from request input.
+- Added a profile sanitizer that allow-lists only minimal Telegram profile fields.
+- Added `lib/telegram-serverless.ts`, a typed Promise wrapper around the official `Telegram.WebApp.Serverless.call` callback API.
+- Added focused tests for profile sanitization and client callback/error handling.
+- Added a manual GitHub Actions workflow that runs tests and TypeScript checks before the read-only Telegram CLI fetch.
 
 ## Not migrated yet
 
@@ -20,7 +21,7 @@ Branch: `migration/telegram-serverless`
 
 ## Next implementation gates
 
-1. Run the new profile sanitizer test and the existing test suite.
+1. Run focused tests, the existing test suite, type-check, and build in CI.
 2. Build the static Mini App frontend and replace cookie-based browser auth with Serverless endpoint calls.
 3. Prove a secure HTTPS Neon integration preserving transaction boundaries and RLS.
 4. Port read-only endpoints, then B2B writes after cross-tenant and authorization tests.
