@@ -7,7 +7,7 @@ This function is deployed only to the isolated Neon test branch:
 - Slug: `banksterapi`
 - URL: `https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech`
 - Runtime: Node.js 24
-- Deployment 11 failed at runtime load because the ESM bundle retained dynamic Node built-in `require()` calls. The CI bundler is being changed to emit CommonJS so native Node `require` resolves those built-ins; a new isolated deployment is pending.
+- Deployment 12 failed because a CommonJS bundle did not export the required default `fetch` handler. The build now packages the original ESM entrypoint and its Node dependencies without bundling, preserving Neon's required `default.fetch` shape.
 
 ## Implemented read-only routes
 
@@ -38,4 +38,4 @@ The test branch owner was granted `SET TRUE, INHERIT FALSE` membership in `banks
 
 All B2B route methods, including bounded audit CSV export, and the three TON testnet observation routes are implemented in code on the isolated test branch. TON routes only record unverified public-chain observations and provider checks; they never credit the ledger. The Serverless backfill task re-enqueues one page at a time and retries transient provider failures. None of these routes has passed live Telegram end-to-end tests, and the Telegram adapter/task modules are not deployed. Mainnet deposit/ledger crediting is not ported. They must use the same verified identity boundary, re-check organization membership/role inside the transaction, set `app.current_organization_id` transaction-locally, and preserve atomicity.
 
-The latest source bundle was submitted to the isolated test branch, but the latest deployment failed to load because the `pg` dependency was not included. Deployment 3 remains active. A live end-to-end Telegram-authenticated organization query is not yet validated because the bot token secret is not provisioned. Do not deploy the Telegram adapter or change the Mini App's production route until that test passes.
+Deployment 12 failed at runtime load because its CommonJS output did not preserve the required default `fetch` export. The next deployment packages `index.mjs`, the imported ESM modules and `node_modules/pg` directly. Live Telegram-authenticated organization tests remain blocked until `TELEGRAM_BOT_TOKEN` is provisioned as a Neon Function secret. Do not deploy the Telegram adapter or change the Mini App's production route until that test passes.
