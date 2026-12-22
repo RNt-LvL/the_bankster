@@ -176,7 +176,7 @@ async function readB2B(route, query, identity) {
           ])
         ];
         return {
-          csv: rows.map((row) => row.map(csvCell).join(",")).join("\\r\\n") + "\\r\\n",
+          csv: rows.map((row) => row.map(csvCell).join(",")).join(String.fromCharCode(13, 10)) + String.fromCharCode(13, 10),
           filename: "bankster-audit-" + organizationId + ".csv"
         };
       }
