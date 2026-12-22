@@ -49,3 +49,14 @@ export function verifyTelegramInitData(raw, botToken, nowSeconds = Math.floor(Da
     authDate
   };
 }
+
+/**
+ * Test-branch-only fallback. Production must leave BANKSTER_ALLOW_TEST_INITDATA unset.
+ * The test token is a synthetic credential and must never be used by a live bot.
+ */
+export function verifyTelegramInitDataWithTestFallback(raw, config, nowSeconds = Math.floor(Date.now() / 1000)) {
+  const primary = verifyTelegramInitData(raw, config?.TELEGRAM_BOT_TOKEN, nowSeconds);
+  if (primary) return primary;
+  if (config?.BANKSTER_ALLOW_TEST_INITDATA !== "true") return null;
+  return verifyTelegramInitData(raw, config?.TELEGRAM_TEST_BOT_TOKEN, nowSeconds);
+}
