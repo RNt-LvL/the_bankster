@@ -1,0 +1,62 @@
+import { normalizeTonAddress } from "./ton-address.js";
+
+export function parseTonApiBalance(payload) {
+  return payload && typeof payload.balance === "string" && /^\d+$/.test(payload.balance)
+    ? payload.balance
+    : null;
+}
+
+export function parseTonApiTransactions(payload) {
+  if (!payload || typeof payload !== "object" || !Array.isArray(payload.transactions)) return [];
+  return payload.transactions.slice(0, 10).map((transaction) => {
+    const source = transaction?.in_msg?.source;
+    const incomingFrom = typeof source === "string"
+      ? source
+      : typeof source?.address === "string" ? source.address : null;
+    const outgoing = Array.isArray(transaction?.out_msgs)
+      ? transaction.out_msgs.slice(0, 10).map((message) => {
+          const destination = message?.destination;
+          return {
+            nano: typeof message?.value === "string" && /^\d+$/.test(message.value) ? message.value : "0",
+            destination: typeof destination === "string"
+              ? destination
+              : typeof destination?.address === "string" ? destination.address : null
+          };
+        })
+      : [];
+    const lt = transaction?.lt;
+    return {
+      hash: typeof transaction?.hash === "string" ? transaction.hash : null,
+      logicalTime: typeof lt === "string" || typeof lt === "number" ? String(lt) : null,
+      timestamp: Number.isSafeInteger(transaction?.utime) && transaction.utime > 0 ? transaction.utime : null,
+      incomingNano: typeof transaction?.in_msg?.value === "string" && /^\d+$/.test(transaction.in_msg.value)
+        ? transaction.in_msg.value
+        : "0",
+      incomingFrom,
+      outgoing
+    };
+  });
+}
+
+export function parseTonApiUsdtBalance(payload, masterAddress) {
+  if (!payload || typeof payload !== "object" || !Array.isArray(payload.balances)) return null;
+  const expected = normalizeTonAddress(masterAddress);
+  if (!expected) return null;
+  const wallet = payload.balances.find((item) =>
+    item && typeof item === "object" && item.jetton &&
+    normalizeTonAddress(item.jetton.address) === expected
+  );
+  if (!wallet) return "0";
+  return typeof wallet.balance === "string" && /^\d+$/.test(wallet.balance)
+    ? wallet.balance
+    : null;
+}
+
+export function parseMarketPrices(payload) {
+  const ton = payload?.["the-open-network"]?.usd;
+  const usdt = payload?.tether?.usd;
+  return {
+    ton: typeof ton === "number" && Number.isFinite(ton) && ton > 0 ? ton : null,
+    usdt: typeof usdt === "number" && Number.isFinite(usdt) && usdt > 0 ? usdt : null
+  };
+}
