@@ -1,69 +1,73 @@
 # Stage 2 route and task migration status
 
-Date: 2026-12-23
+Date: 2026-12-23  
 Branch: `migration/telegram-serverless`
 
-This document tracks the 19 Next.js API route handlers from `docs/TELEGRAM_SERVERLESS_ROUTE_INVENTORY.md`. A route is **ported** only when its behavior, authorization, persistence semantics and tests exist in Serverless. A placeholder or a `503` guard is not counted as a port.
+This inventory tracks the 19 original Next.js API route handlers. A route is counted as implemented only when its behavior, authorization, persistence semantics and tests exist. The isolated Neon Function has passed live route tests with a synthetic Telegram identity; that is not yet a real Telegram-user cutover.
 
-| # | Existing route | Serverless target | Status |
+| # | Existing route | Serverless target | Verified status |
 |---:|---|---|---|
-| 1 | `/api/auth/telegram` | Platform identity + `getTelegramProfile` | Replaced in the Mini App flow; legacy Next.js handler retained only for rollback |
-| 2 | `/api/auth/session` | Retired from Mini App flow | No cookie session endpoint is called; platform identity is per endpoint call |
-| 3 | `/api/auth/logout` | Retired from Mini App flow | No Bankster cookie session exists in the Serverless flow; app-level revocation remains a separate future feature |
-| 4 | `/api/b2b/audit` | B2B audit endpoint | JSON GET and bounded CSV export implemented in Neon Function source (deployment pending) on test branch; adapter not enabled pending secret/E2E tests |
-| 5 | `/api/b2b/organizations` | B2B organizations endpoint | GET implemented in Neon Function source (deployment pending); adapter not enabled pending `TELEGRAM_BOT_TOKEN` secret and E2E tests |
-| 6 | `/api/b2b/customers` | B2B customers endpoint | GET/POST/PATCH/DELETE implemented in Neon Function source; deployment pending; narrow customer UPDATE grant is in migration 0008 and applied only to test branch; no E2E validation yet |
-| 7 | `/api/b2b/invitations` | B2B invitations endpoint | GET/POST/DELETE implemented in Neon Function source on test branch; no E2E validation yet |
-| 8 | `/api/b2b/invitations/accept` | Invitation acceptance endpoint | POST calls fixed-purpose atomic SQL function in Neon Function source (deployment pending); no E2E validation yet |
-| 9 | `/api/b2b/invoices` | B2B invoices endpoint | GET/POST/PATCH implemented in Neon Function source (deployment pending) on test branch; no E2E validation yet |
-| 10 | `/api/b2b/members` | B2B members endpoint | GET/PATCH/DELETE implemented in Neon Function source (deployment pending) on test branch; no E2E validation yet |
-| 11 | `/api/b2b/ownership/transfer` | Ownership transfer endpoint | POST calls fixed-purpose ownership-transfer SQL function in Neon Function source (deployment pending); requires E2E/concurrency tests and separate operational approval |
-| 12 | `/api/b2b/workspace` | Workspace read/bootstrap | GET/POST implemented in Neon Function source (deployment pending); POST calls atomic workspace bootstrap function; no E2E validation yet |
-| 13 | `/api/health/config` | Private operational diagnostic | Not exposed to Mini App |
-| 14 | `/api/health/database` | Private operational diagnostic | Not exposed to Mini App |
-| 15 | `/api/health/telegram` | Private operational diagnostic | Not exposed to Mini App |
-| 16 | `/api/ton/account` | Existing `getTonAccount` | Read-only account lookup exists; quote refresh moved to task |
-| 17 | `/api/ton/testnet-deposits` | Testnet observation endpoint(s) | GET/POST implemented in Neon Function source (deployment pending); POST persists idempotent observations and cursor atomically; background task continues historical pages. No ledger credit. E2E/token gate remains. |
-| 18 | `/api/ton/testnet-observations` | Testnet observation endpoint | GET implemented in Neon Function source (deployment pending) with membership check and RLS. E2E/token gate remains. |
-| 19 | `/api/ton/testnet-observations/check` | Testnet provider check endpoint | POST implemented in Neon Function source (deployment pending); provider match is recorded as evidence only, not finality proof or credit. E2E/token gate remains. |
+| 1 | `/api/auth/telegram` | Platform identity + `getTelegramProfile` | Replaced in the Mini App flow; Telegram Serverless supplies the verified user context. |
+| 2 | `/api/auth/session` | Retired from Mini App flow | No cookie session endpoint is called by the Vite Mini App. |
+| 3 | `/api/auth/logout` | Retired from Mini App flow | No Bankster cookie session exists in this flow; app-level revocation is not part of this migration slice. |
+| 4 | `/api/b2b/audit` | B2B audit endpoint | GET JSON and bounded CSV export implemented and live-tested on isolated Neon branch. |
+| 5 | `/api/b2b/organizations` | B2B organizations endpoint | GET implemented and live-tested on isolated Neon branch. |
+| 6 | `/api/b2b/customers` | B2B customers endpoint | GET/POST/PATCH/DELETE implemented and live-tested; tenant RLS update policy and narrow column grants included in migrations. |
+| 7 | `/api/b2b/invitations` | B2B invitations endpoint | GET/POST/DELETE implemented and live-tested, including revocation. |
+| 8 | `/api/b2b/invitations/accept` | Invitation acceptance endpoint | POST uses fixed-purpose atomic SQL function; live-tested including one-time replay rejection. |
+| 9 | `/api/b2b/invoices` | B2B invoices endpoint | GET/POST/PATCH implemented and live-tested, including voiding. |
+| 10 | `/api/b2b/members` | B2B members endpoint | GET/PATCH/DELETE implemented and live-tested; role changes use a fixed-purpose SQL function. |
+| 11 | `/api/b2b/ownership/transfer` | Ownership transfer endpoint | POST uses fixed-purpose atomic SQL function; live-tested in both transfer directions. |
+| 12 | `/api/b2b/workspace` | Workspace read/bootstrap | GET/POST implemented and live-tested; bootstrap uses fixed-purpose atomic SQL function. |
+| 13 | `/api/health/config` | Private operational diagnostic | Not exposed to Mini App. |
+| 14 | `/api/health/database` | Private operational diagnostic | Not exposed to Mini App. |
+| 15 | `/api/health/telegram` | Private operational diagnostic | Not exposed to Mini App. |
+| 16 | `/api/ton/account` | `getTonAccount` | Read-only account lookup deployed; price refresh is handled by `refreshTonMarketPrices` task. |
+| 17 | `/api/ton/testnet-deposits` | Testnet observation endpoint | GET/POST implemented and live-tested; writes idempotent observations and cursor only. Explicitly does not credit the ledger. |
+| 18 | `/api/ton/testnet-observations` | Testnet observation endpoint | GET implemented and live-tested with tenant membership/RLS. |
+| 19 | `/api/ton/testnet-observations/check` | Testnet provider check | POST validation and not-found paths live-tested. Positive provider-match evidence path still needs a fixture-backed test. No ledger credit. |
 
-## Implemented in this slice
+## Verified implementation
 
-- `tgcloud/lib/authorization.js` reads identity exclusively from `ctx.initData.user.id`.
-- The role matrix is explicit:
-  - owner: read, manage customers, manage invoices, manage members, transfer ownership;
-  - admin: read, manage customers, manage invoices, manage members;
-  - accountant: read, manage invoices;
-  - viewer: read only.
-- Organization IDs are validated as selectors. The repository must resolve membership and role server-side; caller-supplied user IDs and roles are ignored.
-- `tests/serverless-authorization.test.ts` covers verified identity, all four roles, malformed selectors, server-side membership lookup and denied membership.
-- `tgcloud/endpoints/` now contains dedicated modules for B2B routes and TON testnet deposits/observations/check. Each calls the shared `tgcloud/lib/bankster-api.js` adapter; the Mini App calls the dedicated endpoint name.
-- `tgcloud/tasks/syncTonTestnetObservations.js` continues historical testnet observation backfill one page per task, re-enqueueing itself with bounded provider-error retries. It stores raw initData in private Serverless cache with a 24-hour TTL and passes only a random job ID through the task queue; the Neon Function re-verifies it on every page.
-- `tgcloud/tasks/refreshTonMarketPrices.js` refreshes public TON/USDT quotes asynchronously into short-lived Serverless cache.
-- `getTonAccount` now reads cached quotes and enqueues the task with a short cache lock instead of making the quote provider call in the Mini App request path.
-- The CI workflow runs the Telegram signature, B2B validation/role and TON parser tests; it deploys the quote-refresh and testnet backfill tasks with the existing read-only TON endpoint.
+- Neon Function `banksterapi`, deployment 19, Node.js 24, is active on isolated Neon branch `br-gentle-salad-bgd000mg`.
+- `/health` runs `SELECT 1` using the scoped runtime connection. The latest smoke returned HTTP 200 with `databaseReady: true`.
+- An invalid initData probe returns HTTP 401. A signed synthetic test identity is accepted by the function.
+- GitHub Actions run #138 (`51192957696`) passed the full isolated live smoke: B2B identity/tenant access, workspace, customers CRUD, invoices, member role permissions/removal, invitations and replay rejection, audit JSON/CSV, ownership transfer, and TON testnet observation routes.
+- CI validation, TypeScript, Next.js rollback build, Vite build, Telegram CLI access check, hosted Mini App smoke and Neon health smoke all passed in that run.
+- `tests/telegram-serverless-task.test.mjs` covers lock collision, page continuation, cleanup and bounded retry behavior; it passed in CI run #136 (`51192615678`).
+- The adapter now rejects any successful Neon response whose independently verified Telegram ID differs from the platform-verified `ctx.initData.user.id`.
 
-## Neon Function vertical slice
+## Test-branch-only database migrations
 
-Neon Function deployment 11 failed at runtime load (`Dynamic require of "events" is not supported`). CI now builds a CommonJS bundle to preserve native Node `require`; redeployment and health smoke test are pending. Authenticated E2E remains blocked by the missing `TELEGRAM_BOT_TOKEN` secret and test-data isolation. It uses a dedicated NOBYPASSRLS login inherited from `bankster_runtime`, independently verifies raw Telegram `initData` with a write-only `TELEGRAM_BOT_TOKEN` secret, and implements B2B route methods plus TON testnet observation methods. The database URL is held as a Neon Function secret, not in the Telegram runtime or browser. The Telegram Serverless adapter and frontend contain dedicated forwarding modules for all B2B and TON testnet routes, but those endpoint modules are not deployed because `TELEGRAM_BOT_TOKEN` is not provisioned. The backend code is deployed to the isolated branch, but no authenticated route cutover is complete.
+The following migrations were applied only to Neon test branch `br-gentle-salad-bgd000mg`; they have not been applied to production:
 
-## Storage feasibility decision
+- `0021_atomic_member_role_updates.sql`: role changes execute through a fixed-purpose SECURITY DEFINER function; the runtime login does not receive direct membership-role UPDATE.
+- `0022_customer_update_rls_policy.sql`: adds the missing tenant-scoped UPDATE policy for customer edits, paired with the existing narrow column UPDATE grant.
+- `0023_preserve_invitation_attribution.sql`: invitation creator/acceptor references point to `app_users`, not memberships, so removing an accepted member no longer violates invitation-history foreign keys.
 
-See [Telegram Serverless storage feasibility decision](./TELEGRAM_SERVERLESS_STORAGE_DECISION.md). A read-only inspection of the isolated Neon test branch confirmed that the B2B model relies on relational invariants (organization-scoped memberships, composite customer/invoice relationships, unique invitation hashes, expiry and audit relationships). The official Serverless SDK documents SQLite without foreign keys and individual statement operations, but no multi-statement transaction API. Therefore a direct SQLite port would not preserve the current guarantees for invitation acceptance, workspace bootstrap, ownership transfer, audit writes or deposit/ledger workflows. No schema migration was run.
+The scoped runtime login is `bankster_runtime_login` (NOBYPASSRLS, inheriting the least-privilege `bankster_runtime` role). Its connection string is stored only as Neon Function secret `BANKSTER_DATABASE_URL`. Read-only RLS probes returned no tenant rows without a verified organization context.
 
-## Why the remaining routes are not marked ported
+## Telegram secret and deployment gate
 
-Telegram Serverless has its own persistent SQLite database and SDK. The existing Bankster B2B repository is PostgreSQL-specific and relies on multi-statement transactions and transaction-local tenant RLS context. The Neon Function implements the B2B and TON testnet route methods on the isolated test branch. The remaining acceptance work is live Telegram end-to-end testing, concurrency/rollback tests, deployment of the dedicated Telegram endpoint modules after the Bot API token secret is provisioned, and observing the background task. The Telegram adapter is not deployed because the Bot API token secret is not provisioned.
+The Neon Function currently has a **synthetic test-only** `TELEGRAM_BOT_TOKEN` value so CI can create signed test initData. It is not the Bankster bot's real BotFather token and cannot authenticate real Telegram Mini App initData.
 
-The three auth cookie routes are replaced by platform-verified per-call identity. The Telegram endpoint compares the platform identity with the identity independently verified by the Neon Function; raw client `initData` is never trusted without HMAC verification. The three health probes are operational endpoints and should not be exposed as user-facing Mini App methods.
+The B2B/TON Telegram Serverless endpoint modules and `syncTonTestnetObservations` task are present in the branch but are **not deployed**. The targeted Telegram deployment currently includes only the static Mini App and the reviewed read-only profile/TON account modules plus the quote-refresh task. Do not deploy the B2B adapter against the synthetic token: real Telegram requests would fail HMAC verification.
+
+Before real Mini App cutover:
+1. Replace the test-only token with the actual BotFather token in the isolated Neon Function secret store (never in source or chat).
+2. Deploy the B2B/TON endpoint modules and backfill task with a targeted push.
+3. Run a real Telegram Mini App request and verify platform identity equals the independently verified Neon identity.
+4. Test positive provider reconciliation and observe task continuation against real Telegram-signed initData.
+5. Obtain separate approval before production DB migration, BotFather URL change, production cutover or ledger/payment changes.
 
 ## Background task rules
 
-- Tasks run at most once and have no automatic retry. Any retry must be explicit, bounded and idempotent.
-- Long-running observation backfills should enqueue the next bounded page with a cursor, and persist the cursor and deduplication key atomically before continuing.
-- Never enqueue payment/deposit crediting work based only on an observed testnet transaction.
-- No schedule block is added until the intended recurring workload and UTC cadence are established. A full push is required to deploy schedules and mirrors the complete module set, so this migration continues using targeted module pushes only.
+- Telegram Serverless tasks are at-most-once; retries are explicit, bounded and idempotent.
+- `syncTonTestnetObservations` stores raw initData in private cache with a 24-hour TTL and sends only a random job ID through the task queue. The Neon Function re-verifies initData on every page.
+- The task's logic is isolated in `tgcloud/lib/ton-testnet-sync-task.js` and unit-tested. It is not deployed until the real BotFather token is provisioned.
+- `refreshTonMarketPrices` is part of the deployed targeted module set.
+- Testnet observations are evidence only; no testnet observation may credit the ledger.
 
 ## Acceptance gate
 
-Stage 2 is complete only when all 19 route dispositions are implemented (including explicit retirements for auth and private health routes), role tests pass, every persistent operation has a proven transaction/isolation model, all required tasks and retry paths are deployed and observed, and end-to-end tests pass. No production database/configuration change is implied by code completion.
+Stage 2 is not complete until the real BotFather token replaces the synthetic test token, the B2B/TON endpoint modules and backfill task are deployed, actual Telegram-signed requests pass through the Telegram Serverless adapter, the positive reconciliation/task-continuation paths are observed, and a separate production rollout is approved. No production database/configuration change is implied by the successful isolated tests.
