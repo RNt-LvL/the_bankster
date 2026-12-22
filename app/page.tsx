@@ -880,10 +880,7 @@ export default function Home() {
     }
   }
 
-  async function signOutTelegram() {
-    setTelegramUserId(null);
-    setTelegramAuthWarning("Для повторного входа заново откройте Mini App из Telegram.");
-  }
+
 
   const nav = mode === "personal"
     ? ["Home", "Analytics", "Accounts", "Cards", "Activity", "Settings"]
@@ -915,7 +912,7 @@ export default function Home() {
           <label className="language-picker" aria-label={t("Language")}>{language === "tt" ? <span className="tatarstan-flag-wrap" role="img" aria-label="Флаг Татарстана с государственным гербом"><svg className="tatarstan-flag" viewBox="0 0 60 30" aria-hidden="true"><rect width="60" height="14" fill="#009A49" /><rect y="14" width="60" height="2" fill="#fff" /><rect y="16" width="60" height="14" fill="#E4181C" /></svg><img className="tatarstan-emblem" src="https://upload.wikimedia.org/wikipedia/commons/9/90/Coat_of_arms_of_Tatarstan.svg" alt="" /></span> : <span>🌐</span>}<select value={language} onChange={(event) => setLanguage(event.target.value as Language)}>{(Object.keys(LANGUAGE_LABELS) as Language[]).map((code) => <option key={code} value={code}>{LANGUAGE_LABELS[code]}</option>)}</select></label>
           <div className="profile"><div className="profile-avatar">{address ? address.slice(2,4).toUpperCase() : telegramUserId ? "T" : "G"}</div><div><b>{address ? t("Connected wallet") : telegramUserId ? t("Telegram account") : t("Guest account")}</b><small>{address ? address.slice(0,6)+"…"+address.slice(-5) : telegramUserId ? `Telegram · ${telegramUserId}` : t("Preview workspace")}</small></div></div>
           {address && <button className="copy-address" onClick={copyAddress}>{copied ? t("Address copied") : t("Copy wallet address")}</button>}
-          {telegramUserId !== null && <button className="copy-address" onClick={() => void signOutTelegram()}>{t("Sign out")}</button>}
+          
         </div>
       </aside>
 
