@@ -52,6 +52,25 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Deposit credit must require both ledger transaction and proof';
   END IF;
+
+  IF pg_catalog.has_table_privilege('bankster_ton_verifier', 'public.asset_chain_verified_proofs', 'INSERT')
+     OR pg_catalog.has_table_privilege('bankster_ton_verifier', 'public.asset_deposits', 'UPDATE')
+     OR pg_catalog.has_table_privilege('bankster_ton_verifier', 'public.asset_ledger_transactions', 'INSERT')
+     OR pg_catalog.has_table_privilege('bankster_ton_verifier', 'public.asset_ledger_entries', 'INSERT') THEN
+    RAISE EXCEPTION 'TON verifier role must not have direct table write privileges';
+  END IF;
+
+  IF NOT pg_catalog.has_function_privilege(
+    'bankster_ton_verifier',
+    'public.credit_verified_ton_testnet_deposit(text,text,text,integer,text,text,numeric,text,text,bigint,text,text)',
+    'EXECUTE'
+  ) OR pg_catalog.has_function_privilege(
+    'bankster_runtime',
+    'public.credit_verified_ton_testnet_deposit(text,text,text,integer,text,text,numeric,text,text,bigint,text,text)',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'Only the dedicated TON verifier role may execute the fixed-purpose credit function';
+  END IF;
 END;
 $$;
 
