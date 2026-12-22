@@ -8,7 +8,6 @@ const { Pool } = pg;
 const pool = process.env.BANKSTER_DATABASE_URL
   ? new Pool({ connectionString: process.env.BANKSTER_DATABASE_URL, max: 5, idleTimeoutMillis: 10000 })
   : null;
-const ORG_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
