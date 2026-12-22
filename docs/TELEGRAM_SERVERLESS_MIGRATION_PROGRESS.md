@@ -55,3 +55,22 @@ Workflow run [#9](https://github.com/RNt-LvL/the_bankster/actions/runs/511765542
 4. Port other read-only routes individually, with field minimization, pagination, role checks and cross-tenant negative tests.
 5. Port mutations only as separately reviewed atomic operations with rollback, replay, authorization and audit tests.
 6. Keep production database/configuration changes, BotFather cutover, Render changes and PR merge behind separate explicit approval.
+
+
+## Stage 2 — implementation started; not complete
+
+- Added `tgcloud/lib/authorization.js`: platform-context identity extraction, strict organization selector validation, and explicit owner/admin/accountant/viewer permission matrix. Membership and role are required to come from a trusted server-side repository lookup; caller-supplied identity/role are never used.
+- Added `tests/serverless-authorization.test.ts` for identity spoofing, malformed IDs, membership resolution and role separation. The existing CI workflow now includes this test through `npm test`.
+- Added `tgcloud/tasks/refreshTonMarketPrices.js`; TON/USDT quote refresh is now an asynchronous Serverless task using the platform cache. `getTonAccount` reads cached quotes and enqueues a bounded refresh rather than waiting on CoinGecko in the foreground request.
+- Updated the GitHub Actions workflow to include the new authorization tests and targeted deployment of the quote-refresh task alongside the already-reviewed read-only TON modules.
+- Added `docs/TELEGRAM_SERVERLESS_STAGE2_ROUTE_STATUS.md`, which tracks all 19 existing route handlers and defines what counts as a real port.
+
+### Stage 2 blockers
+
+- The Serverless runtime has its own persistent SQLite database; the existing Bankster B2B repository is PostgreSQL-specific and relies on transaction-local RLS context. No verified Neon bridge or production data migration is available yet.
+- B2B route handlers, invitations, workspace bootstrap, membership changes, ownership transfer, and persisted TON observations are **not ported**. The new role helper is a security foundation, not a substitute for the database membership lookup.
+- Auth cookie endpoints are intended to be retired in favor of platform-verified per-call identity; health probes remain private operational functions rather than public Mini App endpoints.
+- The task runtime is at-most-once with no automatic retries. Only the idempotent public market-quote refresh has been moved so far. TON observation backfill/reconciliation tasks remain to be designed with durable cursors and idempotent writes.
+- No Neon schema/data/configuration, production credentials, BotFather settings, or Render service have been changed. No full Serverless module mirror or database migration has been run.
+
+Stage 2 remains in progress. Do not mark the 19-route migration complete until each route is implemented or explicitly retired, tests pass, and required tasks are verified end-to-end.
