@@ -24,7 +24,7 @@ PR: [#57 — WIP Telegram Serverless migration](https://github.com/RNt-LvL/the_b
 - `BANKSTER_DATABASE_URL` is a Neon Function secret containing a scoped `bankster_runtime_login` connection (LOGIN + NOBYPASSRLS, inherits `bankster_runtime`).
 - The function independently verifies Telegram WebApp initData, checks auth-date freshness, rejects duplicate parameters and compares the signed user ID with the platform identity returned by the Telegram adapter.
 - Health smoke executes `SELECT 1` through the scoped DB connection. Latest response: HTTP 200, `databaseReady: true`.
-- The isolated test branch currently has synthetic CI credentials in `TELEGRAM_BOT_TOKEN` and `TELEGRAM_TEST_BOT_TOKEN`, with `BANKSTER_ALLOW_TEST_INITDATA=true`. This test fallback is gated to the isolated branch. The real BotFather token is still not configured.
+- The isolated test branch currently has synthetic CI credentials in `TELEGRAM_BOT_TOKEN` and `TELEGRAM_TEST_BOT_TOKEN`, with `BANKSTER_ALLOW_TEST_INITDATA=true` and `BANKSTER_TEST_BRANCH_ID=br-gentle-salad-bgd000mg`. This test fallback is gated to the isolated branch. The real BotFather token is still not configured.
 
 ### B2B and TON routes
 
