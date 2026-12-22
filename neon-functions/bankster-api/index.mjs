@@ -1,6 +1,6 @@
 import pg from "pg";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { verifyTelegramInitData } from "./telegram-initdata.mjs";
+import { verifyTelegramInitDataWithTestFallback } from "./telegram-initdata.mjs";
 import { ORG_ID_PATTERN as ORG_ID, hasOnlyKeys, normalizeCustomerInput, normalizeInvoiceInput } from "./b2b-validation.mjs";
 import { canPerformOrganizationAction } from "./authorization.mjs";
 import { normalizeTonAddress } from "./ton-address.mjs";
