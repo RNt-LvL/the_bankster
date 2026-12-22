@@ -8,6 +8,7 @@ import BrandMark from "../components/BrandMark";
 import TonTestnetDeposits from "../components/TonTestnetDeposits";
 import { isTonAddress, parseTonAmountToNano } from "../lib/ton-transfer.ts";
 import { isOverdueInvoice } from "../lib/invoice-status.ts";
+import { getTelegramServerlessClient, getVerifiedTelegramUserId } from "../lib/telegram-serverless.ts";
 
 type TelegramMiniApp = { ready: () => void; expand: () => void; initData?: string };
 function getTelegramWebApp(): TelegramMiniApp | undefined {
@@ -737,6 +738,24 @@ export default function Home() {
 
     const controller = new AbortController();
     const loadSession = async () => {
+      // Prefer Telegram Serverless when the platform exposes it. Its endpoint
+      // derives identity from verified ctx.initData.user, not browser input.
+      const serverlessClient = getTelegramServerlessClient();
+      if (serverlessClient) {
+        const profile: unknown = await serverlessClient.call("getTelegramProfile");
+        if (controller.signal.aborted) return;
+        const verifiedUserId = getVerifiedTelegramUserId(profile);
+        if (verifiedUserId === null) {
+          setTelegramAuthWarning("Telegram Serverless вернул некорректный профиль. Доступ к рабочему пространству не предоставлен.");
+          return;
+        }
+        setTelegramAuthWarning("");
+        setTelegramUserId(verifiedUserId);
+        return;
+      }
+
+      // Transitional compatibility path for the existing Next.js/Render app.
+      // It remains server-verified and is used only when Serverless is absent.
       // Telegram's WebApp bridge can become available just after the page hydrates.
       // Wait briefly for the signed initData instead of permanently disabling B2B.
       let initData = getTelegramWebApp()?.initData ?? "";
