@@ -1,4 +1,4 @@
-import { cache, EndpointError, fetch } from "sdk";
+import { cache, EndpointError, fetch, tasks } from "sdk";
 
 const NEON_API = "https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech";
 const ALLOWED_METHODS = Object.freeze({
@@ -61,6 +61,20 @@ export async function dispatchBanksterApi(route, input, ctx) {
     const returnedId = payload?.identity?.telegramUserId;
     if (upstream.ok && returnedId !== verifiedUserId) {
       return response(401, { error: "telegram_identity_mismatch" });
+    }
+    if (route === "tonTestnetDeposits" && input.method === "POST" && upstream.ok &&
+        payload?.data?.historyPageComplete === false) {
+      try {
+        await tasks.enqueue("syncTonTestnetObservations", {
+          initData: input.initData,
+          organizationId: body.organizationId,
+          address: payload.data.address,
+          consecutiveFailures: 0
+        }, { delay: 2 });
+        payload.data.backgroundSyncQueued = true;
+      } catch {
+        payload.data.backgroundSyncQueued = false;
+      }
     }
     return response(upstream.status, payload);
   } catch {
