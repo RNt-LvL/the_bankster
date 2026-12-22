@@ -25,7 +25,14 @@ export default async function (input) {
   if (typeof initData !== "string" || initData.length < 1 || initData.length > 8192) return;
   const failures = Number.isSafeInteger(input.consecutiveFailures) && input.consecutiveFailures >= 0
     ? input.consecutiveFailures : 0;
+  const secretKey = "bankster:sync:initData:" + input.jobId;
+  const lockKey = "bankster:sync:lock:" + input.organizationId + ":" + input.address;
+  if (!await cache.add(lockKey, input.jobId, { ttl: 60 })) {
+    await enqueueAgain(input, 5, failures);
+    return;
+  }
 
+  try {
   let response;
   try {
     response = await fetch(NEON_API + "/v1/b2b/dispatch", {
@@ -41,12 +48,15 @@ export default async function (input) {
     });
   } catch {
     if (failures < RETRY_DELAYS.length) await enqueueAgain(input, RETRY_DELAYS[failures], failures + 1);
+    else await cache.delete(secretKey);
     return;
   }
 
   if (!response.ok) {
     if ([429, 502, 503].includes(response.status) && failures < RETRY_DELAYS.length) {
       await enqueueAgain(input, RETRY_DELAYS[failures], failures + 1);
+    } else {
+      await cache.delete(secretKey);
     }
     return;
   }
@@ -55,10 +65,16 @@ export default async function (input) {
   try { payload = await response.json(); }
   catch {
     if (failures < RETRY_DELAYS.length) await enqueueAgain(input, RETRY_DELAYS[failures], failures + 1);
+    else await cache.delete(secretKey);
     return;
   }
 
   if (payload?.data?.historyPageComplete === false) {
     await enqueueAgain({ ...input, consecutiveFailures: 0 }, 2, 0);
+  } else {
+    await cache.delete(secretKey);
+  }
+  } finally {
+    await cache.delete(lockKey);
   }
 }
