@@ -28,7 +28,7 @@ Workflow run [#9](https://github.com/RNt-LvL/the_bankster/actions/runs/511765542
 - Reviewed the existing organization discovery and workspace routes, B2B request handlers, PostgreSQL repository, session authentication, bootstrap functions and tenant RLS policies.
 - Added `docs/TELEGRAM_SERVERLESS_STAGE2_SECURITY_DESIGN.md` describing the verified code findings, trust boundary, migration order and acceptance criteria.
 - Key blocker: current tenant RLS uses transaction-local `app.current_organization_id`; current repository relies on PostgreSQL transactions and a signed/active session cookie. A direct Neon Data API call does not automatically preserve either contract.
-- The first backend candidate is read-only organization discovery using the Telegram Serverless verified user identity and the existing fixed-purpose SQL function. It must not be enabled until the server-side JWT signing, Neon JWKS/role mapping and cross-user negative tests are proven on an isolated test branch.
+- The selected bridge is a transaction-capable Neon Function. The Mini App passes raw Telegram `initData` through a Telegram Serverless endpoint; Neon independently verifies its HMAC using a Bot API token held only in a Neon Function secret. The endpoint compares the returned ID with platform-verified `ctx.initData.user.id`. The first organization-discovery vertical slice is deployed only on the isolated Neon test branch.
 - Workspace bootstrap remains a separate atomic write. No B2B/testnet endpoint has been exposed or deployed.
 
 ## Implemented Serverless read-only modules
@@ -43,7 +43,7 @@ Workflow run [#9](https://github.com/RNt-LvL/the_bankster/actions/runs/511765542
 - The existing 19 Next.js API routes have not been ported wholesale. B2B and testnet bridge operations remain unavailable until each route passes its security gate.
 - TON proof verification remains in the external Go service.
 - BotFather's configured Mini App URL has not been changed.
-- No Neon schema, role, grant, policy, key, credential or data has been changed.
+- No Neon production schema, role, grant, policy, key, credential or data has been changed. On the isolated test branch only, a scoped `bankster_runtime_login` connection is held as a Neon Function secret, the `neondb_owner` membership option for `bankster_runtime` was adjusted for a permission probe, and the `banksterapi` Neon Function was deployed. No test-branch schema or application data was changed.
 - No Render service, production app, payment/deposit write path or production database has been changed.
 - PR #57 remains draft/open and unmerged.
 
@@ -74,3 +74,16 @@ Workflow run [#9](https://github.com/RNt-LvL/the_bankster/actions/runs/511765542
 - No Neon schema/data/configuration, production credentials, BotFather settings, or Render service have been changed. No full Serverless module mirror or database migration has been run.
 
 Stage 2 remains in progress. Do not mark the 19-route migration complete until each route is implemented or explicitly retired, tests pass, and required tasks are verified end-to-end.
+
+
+### Neon Function vertical slice — deployed to isolated test branch
+
+- Region confirmed: `aws-eu-central-1`, supported by Neon Functions.
+- Deployed Node.js 24 function `banksterapi` on branch `br-gentle-salad-bgd000mg` (not production).
+- Added independent Telegram WebApp initData HMAC verification with freshness, duplicate-parameter and malformed-user checks. Five focused Node tests passed locally.
+- Added `POST /v1/organizations`, which calls the existing fixed-purpose `list_telegram_user_organizations(bigint)` function.
+- Function uses a dedicated `bankster_runtime_login` connection, stored as write-only Neon Function secret `BANKSTER_DATABASE_URL`; the login is NOBYPASSRLS and inherits the existing narrowly granted runtime role. The connection was tested directly against the isolated branch.
+- Added `tgcloud/endpoints/banksterApi.js` forwarding code. It accepts only the existing route allow-list, checks platform-verified identity against the Neon Function's independently verified identity, and leaves every route except organization discovery fail-closed with 501.
+- Updated `lib/serverless-api.ts` to forward raw Telegram `initData` to the Serverless endpoint; the raw string is never treated as trusted until the Neon Function verifies it.
+- **Still blocked:** `TELEGRAM_BOT_TOKEN` has not been provisioned as a Neon Function secret. Until then the organizations route fails closed with 503. The Telegram adapter is not deployed, and no live Telegram-authenticated organization request has passed end-to-end.
+- Latest GitHub Actions run for Stage 2 commits is still not visible/confirmed. Stage 1 workflow success does not validate these changes.
