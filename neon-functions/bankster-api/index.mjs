@@ -2,7 +2,7 @@ import pg from "pg";
 import { verifyTelegramInitData } from "./telegram-initdata.mjs";
 
 const { Pool } = pg;
-const pool = process.env.DATABASE_URL
+const pool = process.env.BANKSTER_DATABASE_URL
   ? new Pool({ connectionString: process.env.DATABASE_URL, max: 5, idleTimeoutMillis: 10000 })
   : null;
 
@@ -23,7 +23,6 @@ async function withRuntimeRole(work) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query("SET LOCAL ROLE bankster_runtime");
     const result = await work(client);
     await client.query("COMMIT");
     return result;
