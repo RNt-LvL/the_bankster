@@ -5,7 +5,7 @@ The isolated Neon Function already has:
 - `BANKSTER_DATABASE_URL`: scoped `bankster_runtime_login` connection for the test branch.
 - `TELEGRAM_BOT_TOKEN`: a synthetic placeholder, not the Bankster bot token.
 - `TELEGRAM_TEST_BOT_TOKEN`: synthetic CI token used for signed test initData.
-- `BANKSTER_ALLOW_TEST_INITDATA=true`: test-only fallback flag, enabled only on the isolated branch.
+- `BANKSTER_ALLOW_TEST_INITDATA=true` and `BANKSTER_TEST_BRANCH_ID=br-gentle-salad-bgd000mg`: test-only fallback gate, enabled only on the isolated branch.
 
 The test-only value lets CI create signed fake Telegram initData and verify the backend's HMAC boundary. It cannot authenticate real Telegram Mini App users.
 
