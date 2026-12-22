@@ -1,4 +1,5 @@
 import { cache, EndpointError, fetch, tasks } from "sdk";
+import { getVerifiedTelegramUserId, matchesVerifiedTelegramIdentity } from "./authorization.js";
 
 const NEON_API = "https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech";
 const ALLOWED_METHODS = Object.freeze({
@@ -22,8 +23,8 @@ function response(status, payload) {
 }
 
 export async function dispatchBanksterApi(route, input, ctx) {
-  const verifiedUserId = ctx?.initData?.user?.id;
-  if (!Number.isSafeInteger(verifiedUserId) || verifiedUserId <= 0) {
+  const verifiedUserId = getVerifiedTelegramUserId(ctx);
+  if (verifiedUserId === null) {
     throw new EndpointError("A verified Telegram user is required.", { code: "TELEGRAM_USER_REQUIRED" });
   }
   if (!ROUTES.has(route) || !input || typeof input !== "object" || Array.isArray(input) ||
@@ -41,7 +42,7 @@ export async function dispatchBanksterApi(route, input, ctx) {
     const rateTarget = String(query.address ?? body.address ?? query.transactionHash ?? body.transactionHash ?? "").replace(/[^A-Za-z0-9_./:-]/g, "_").slice(-48);
     const rateKey = "bankster:rate:" + route + ":" + rateScope + ":" + rateTarget;
     try {
-      if (!await cache.add("bankster:rate:" + rateKey, 1, { ttl: 3 })) return response(429, { error: "too_many_requests" });
+      if (!await cache.add(rateKey, 1, { ttl: 3 })) return response(429, { error: "too_many_requests" });
     } catch {
       // Cache is a best-effort edge throttle; backend authorization and bounds remain mandatory.
     }
@@ -57,7 +58,7 @@ export async function dispatchBanksterApi(route, input, ctx) {
     try { payload = await upstream.json(); }
     catch { return response(503, { error: "backend_unavailable" }); }
     const returnedId = payload?.identity?.telegramUserId;
-    if (upstream.ok && returnedId !== verifiedUserId) {
+    if (upstream.ok && (!matchesVerifiedTelegramIdentity(ctx, payload) || returnedId !== verifiedUserId)) {
       return response(401, { error: "telegram_identity_mismatch" });
     }
     if (upstream.ok && typeof payload?.csv === "string") {
@@ -65,9 +66,11 @@ export async function dispatchBanksterApi(route, input, ctx) {
     }
     if (route === "tonTestnetDeposits" && input.method === "POST" && upstream.ok &&
         payload?.data?.historyPageComplete === false) {
+      let cacheKey = null;
       try {
         const jobId = crypto.randomUUID();
-        await cache.set("bankster:sync:initData:" + jobId, input.initData, { ttl: 86400 });
+        cacheKey = "bankster:sync:initData:" + jobId;
+        await cache.set(cacheKey, input.initData, { ttl: 86400 });
         await tasks.enqueue("syncTonTestnetObservations", {
           jobId,
           organizationId: body.organizationId,
@@ -76,6 +79,9 @@ export async function dispatchBanksterApi(route, input, ctx) {
         }, { delay: 2 });
         payload.data.backgroundSyncQueued = true;
       } catch {
+        if (cacheKey) {
+          try { await cache.delete(cacheKey); } catch {}
+        }
         payload.data.backgroundSyncQueued = false;
       }
     }
