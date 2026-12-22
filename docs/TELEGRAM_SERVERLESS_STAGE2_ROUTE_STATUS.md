@@ -14,18 +14,18 @@ This document tracks the 19 Next.js API route handlers from `docs/TELEGRAM_SERVE
 | 5 | `/api/b2b/organizations` | B2B organizations endpoint | GET implemented in Neon Function source (deployment pending); adapter not enabled pending `TELEGRAM_BOT_TOKEN` secret and E2E tests |
 | 6 | `/api/b2b/customers` | B2B customers endpoint | GET/POST/PATCH/DELETE implemented in Neon Function source; deployment pending; narrow customer UPDATE grant is in migration 0008 and applied only to test branch; no E2E validation yet |
 | 7 | `/api/b2b/invitations` | B2B invitations endpoint | GET/POST/DELETE implemented in Neon Function source on test branch; no E2E validation yet |
-| 8 | `/api/b2b/invitations/accept` | Invitation acceptance endpoint | POST calls fixed-purpose atomic SQL function in Neon Function v10; no E2E validation yet |
-| 9 | `/api/b2b/invoices` | B2B invoices endpoint | GET/POST/PATCH implemented in Neon Function v10 on test branch; no E2E validation yet |
-| 10 | `/api/b2b/members` | B2B members endpoint | GET/PATCH/DELETE implemented in Neon Function v10 on test branch; no E2E validation yet |
-| 11 | `/api/b2b/ownership/transfer` | Ownership transfer endpoint | POST calls fixed-purpose ownership-transfer SQL function in Neon Function v10; requires E2E/concurrency tests and separate operational approval |
-| 12 | `/api/b2b/workspace` | Workspace read/bootstrap | GET/POST implemented in Neon Function v10; POST calls atomic workspace bootstrap function; no E2E validation yet |
+| 8 | `/api/b2b/invitations/accept` | Invitation acceptance endpoint | POST calls fixed-purpose atomic SQL function in Neon Function source (deployment pending); no E2E validation yet |
+| 9 | `/api/b2b/invoices` | B2B invoices endpoint | GET/POST/PATCH implemented in Neon Function source (deployment pending) on test branch; no E2E validation yet |
+| 10 | `/api/b2b/members` | B2B members endpoint | GET/PATCH/DELETE implemented in Neon Function source (deployment pending) on test branch; no E2E validation yet |
+| 11 | `/api/b2b/ownership/transfer` | Ownership transfer endpoint | POST calls fixed-purpose ownership-transfer SQL function in Neon Function source (deployment pending); requires E2E/concurrency tests and separate operational approval |
+| 12 | `/api/b2b/workspace` | Workspace read/bootstrap | GET/POST implemented in Neon Function source (deployment pending); POST calls atomic workspace bootstrap function; no E2E validation yet |
 | 13 | `/api/health/config` | Private operational diagnostic | Not exposed to Mini App |
 | 14 | `/api/health/database` | Private operational diagnostic | Not exposed to Mini App |
 | 15 | `/api/health/telegram` | Private operational diagnostic | Not exposed to Mini App |
 | 16 | `/api/ton/account` | Existing `getTonAccount` | Read-only account lookup exists; quote refresh moved to task |
-| 17 | `/api/ton/testnet-deposits` | Testnet observation endpoint(s) | GET/POST implemented in Neon Function v10; POST persists idempotent observations and cursor atomically; background task continues historical pages. No ledger credit. E2E/token gate remains. |
-| 18 | `/api/ton/testnet-observations` | Testnet observation endpoint | GET implemented in Neon Function v10 with membership check and RLS. E2E/token gate remains. |
-| 19 | `/api/ton/testnet-observations/check` | Testnet provider check endpoint | POST implemented in Neon Function v10; provider match is recorded as evidence only, not finality proof or credit. E2E/token gate remains. |
+| 17 | `/api/ton/testnet-deposits` | Testnet observation endpoint(s) | GET/POST implemented in Neon Function source (deployment pending); POST persists idempotent observations and cursor atomically; background task continues historical pages. No ledger credit. E2E/token gate remains. |
+| 18 | `/api/ton/testnet-observations` | Testnet observation endpoint | GET implemented in Neon Function source (deployment pending) with membership check and RLS. E2E/token gate remains. |
+| 19 | `/api/ton/testnet-observations/check` | Testnet provider check endpoint | POST implemented in Neon Function source (deployment pending); provider match is recorded as evidence only, not finality proof or credit. E2E/token gate remains. |
 
 ## Implemented in this slice
 
