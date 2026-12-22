@@ -58,3 +58,8 @@ export async function resolveOrganizationAccess(ctx, organizationId, action, rep
     role: membership.role
   };
 }
+
+export function matchesVerifiedTelegramIdentity(ctx, payload) {
+  const verifiedUserId = getVerifiedTelegramUserId(ctx);
+  return verifiedUserId !== null && payload?.identity?.telegramUserId === verifiedUserId;
+}
