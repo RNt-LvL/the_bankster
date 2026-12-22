@@ -173,6 +173,20 @@ jobs:
           fi
           npx --yes @tgcloud/cli fetch
 
+  smoke-neon-function:
+    needs: [validate, bundle-neon-function]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Probe isolated Neon Function health
+        run: |
+          url="https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech/health"
+          code="$(curl --silent --show-error --max-time 15 -o /tmp/neon-health.json -w '%{http_code}' "$url" || true)"
+          echo "HTTP status: $code"
+          cat /tmp/neon-health.json || true
+          test "$code" = "200"
+          node -e 'const x=require("/tmp/neon-health.json"); if(x.ok!==true || x.service!=="bankster-api") process.exit(1)'
+
   deploy-static:
     needs: [validate, check-access]
     runs-on: ubuntu-latest
