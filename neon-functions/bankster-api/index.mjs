@@ -160,12 +160,29 @@ async function readB2B(route, query, identity) {
         return { status: 400, payload: { error: "invalid_limit" } };
       }
       const result = await client.query(
-        "SELECT id, actor_user_id, event_type, subject_type, subject_id, created_at FROM public.organization_audit_events ORDER BY created_at DESC, id DESC LIMIT $1",
+        "SELECT id, actor_user_id, event_type, subject_type, subject_id, metadata, created_at FROM public.organization_audit_events ORDER BY created_at DESC, id DESC LIMIT $1",
         [limit]
       );
+      if (query.format === "csv") {
+        const csvCell = (value) => {
+          const text = value === null || value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+          return '"' + text.replace(/"/g, '""') + '"';
+        };
+        const rows = [
+          ["id", "actor_user_id", "event_type", "subject_type", "subject_id", "metadata", "created_at"],
+          ...result.rows.map((row) => [
+            row.id, row.actor_user_id, row.event_type, row.subject_type,
+            row.subject_id, row.metadata, new Date(row.created_at).toISOString()
+          ])
+        ];
+        return {
+          csv: rows.map((row) => row.map(csvCell).join(",")).join("\\r\\n") + "\\r\\n",
+          filename: "bankster-audit-" + organizationId + ".csv"
+        };
+      }
       return { data: result.rows.map((row) => ({
         id: row.id, actorUserId: row.actor_user_id, eventType: row.event_type,
-        subjectType: row.subject_type, subjectId: row.subject_id,
+        subjectType: row.subject_type, subjectId: row.subject_id, metadata: row.metadata,
         createdAt: new Date(row.created_at).toISOString()
       })) };
     }
