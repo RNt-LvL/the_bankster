@@ -122,11 +122,11 @@ jobs:
       - name: Bundle Neon Function and dependencies
         working-directory: neon-functions/bankster-api
         run: |
-          npx --yes esbuild@0.25.0 index.mjs --bundle --platform=node --target=node24 --format=esm --outfile=dist/index.mjs
-          test -s dist/index.mjs
-          ! grep -q 'from "pg"' dist/index.mjs
+          npx --yes esbuild@0.25.0 index.mjs --bundle --platform=node --target=node24 --format=cjs --outfile=dist/index.js
+          test -s dist/index.js
+          ! grep -q 'require("pg")' dist/index.js
           cd dist
-          zip -q banksterapi.zip index.mjs
+          zip -q banksterapi.zip index.js
 
       - name: Upload Neon Function deployment bundle
         uses: actions/upload-artifact@v4
