@@ -42,10 +42,10 @@ A Node.js 24 Neon Function `banksterapi` is deployed on the isolated test branch
 
 ### 2A — organization discovery (first vertical slice; test branch deployed)
 - Establish the exact Telegram Serverless verified-context contract in a server endpoint.
-- Establish how a short-lived, least-privilege Neon JWT is signed and rotated without exposing the signing key.
-- Verify Neon Data API/JWKS configuration and role/claim mapping on an isolated test branch only.
-- Make the server-side adapter call the existing fixed-purpose `list_telegram_user_organizations` function, with the Telegram ID sourced exclusively from verified context.
-- Test no identity, malformed identity, non-member identity, multiple memberships, tampered JWT, expired JWT, wrong role, and cross-user negative cases.
+- Provision `TELEGRAM_BOT_TOKEN` as a write-only Neon Function secret; do not copy it into Telegram Serverless modules or browser code.
+- Verify raw Telegram initData HMAC, auth_date freshness, duplicate-parameter rejection and user identity mapping on the isolated test branch.
+- Make the Neon Function call the existing fixed-purpose `list_telegram_user_organizations` function, with Telegram ID sourced exclusively from the independently verified signed payload; the Telegram endpoint compares it with `ctx.initData.user.id`.
+- Test missing/malformed initData, non-member identity, multiple memberships, tampered signature, expired/future auth_date, wrong role and cross-user negative cases.
 - Keep organization bootstrap POST separate; do not auto-create organizations as a side effect of a read.
 
 ### 2B — workspace bootstrap
@@ -65,16 +65,16 @@ A Node.js 24 Neon Function `banksterapi` is deployed on the isolated test branch
 
 ## Current blockers / explicit non-actions
 
-- Neon Data API/JWKS and signing-key design have not been configured or verified.
+- Neon Data API/JWKS is not the selected path. The Neon Function uses a server-side Bot API token secret and a scoped PostgreSQL login.
 - No database credentials have been retrieved or copied into Telegram Serverless.
-- No Neon branch, schema, role, grant, policy, key, or data was changed.
+- No Neon production branch, schema, role, grant, policy, key, or data was changed. On the isolated test branch only, a Neon Function was deployed, a scoped runtime connection was stored as a function secret, and the owner-to-runtime role membership SET option was adjusted for a permission probe; no schema or application data was changed.
 - No Serverless backend dispatcher was deployed; B2B routes remain fail-closed.
 - No BotFather URL, Render service, production app, or production database was changed.
 
 ## Acceptance criteria before enabling any B2B endpoint
 
-1. Test-branch-only end-to-end request from verified Telegram context to the fixed-purpose SQL function.
-2. JWT signature, issuer/audience, expiry, role and subject validation demonstrated; signing material remains server-side.
+1. Test-branch-only end-to-end request from a real Telegram initData payload through the Serverless endpoint and Neon Function to the fixed-purpose SQL function.
+2. Telegram initData HMAC, auth_date expiry/future-skew, user ID and server-side Bot API token validation demonstrated; the token remains in Neon Function secrets.
 3. Negative tests prove user A cannot read or mutate user B's organizations by changing request parameters or JWT claims.
 4. Existing RLS is preserved or replaced only with reviewed claim-based policies that have equivalent or stronger tenant isolation.
 5. Every multi-step write is atomic and has rollback/concurrency tests.
