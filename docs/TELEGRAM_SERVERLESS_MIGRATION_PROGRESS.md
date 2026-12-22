@@ -19,7 +19,7 @@ PR: [#57 — WIP Telegram Serverless migration](https://github.com/RNt-LvL/the_b
 
 ### Backend implemented on isolated Neon test branch
 
-- Node.js 24 Neon Function `banksterapi`, active deployment version 10, on branch `br-gentle-salad-bgd000mg` (not production).
+- Node.js 24 Neon Function `banksterapi`, failed deployment attempt 10 (deployment 3 remains active), on branch `br-gentle-salad-bgd000mg` (not production).
 - Independent Telegram WebApp initData HMAC verification, auth-date freshness checks, duplicate-parameter rejection and constant-time signature comparison.
 - Dedicated `bankster_runtime_login` connection stored as write-only Neon Function secret `BANKSTER_DATABASE_URL`; login is NOBYPASSRLS and inherits only the narrowly granted runtime role.
 - B2B methods implemented: organizations, workspace GET/bootstrap POST, customers CRUD, invoices GET/create/void, members GET/role change/removal, audit JSON/CSV, invitations list/create/revoke/accept and ownership transfer.
@@ -51,7 +51,7 @@ This is not yet a completed migration: code/deployment groundwork does not count
 - 16 focused Node tests cover Telegram signature verification, B2B input validation, role permissions and TON testnet parsing.
 - GitHub Actions run `51183959439` (run #88) succeeded: module syntax checks, complete test suite, TypeScript check, Next.js rollback build, Vite build, Telegram CLI access check, targeted static deployment and hosted HTTP smoke test.
 - A subsequent run is validating the latest private-cache task revision and targeted task deployment.
-- Neon Function version 10 deployed successfully to the isolated test branch.
+- Neon Function deployment attempt 10 failed to load because the direct ZIP omitted the `pg` runtime dependency; deployment 3 remains active. A CI bundling job is being added before the next test deployment.
 - No real Telegram initData end-to-end request has passed yet.
 
 ## Blocking item
