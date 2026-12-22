@@ -1,7 +1,26 @@
-name: Telegram Serverless access check
+name: Telegram Serverless static Mini App
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - migration/telegram-serverless
+    paths:
+      - "app/page.tsx"
+      - "app/globals.css"
+      - "app/providers.tsx"
+      - "components/**"
+      - "lib/serverless-api.ts"
+      - "lib/telegram-serverless.ts"
+      - "miniapp-vite/**"
+      - "public/**"
+      - "tgcloud.jsonc"
+      - "tgcloud/endpoints/getTelegramProfile.js"
+      - "tgcloud/endpoints/getTonAccount.js"
+      - "tgcloud/lib/telegram-profile.js"
+      - "tgcloud/lib/ton-address.js"
+      - "tgcloud/lib/ton-account.js"
+      - ".github/workflows/telegram-serverless-access-check.yml"
 
 permissions:
   contents: read
@@ -9,7 +28,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check out migration branch
         uses: actions/checkout@v4
@@ -22,17 +41,29 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install dependencies
+      - name: Install reference app dependencies
         run: npm ci
 
-      - name: Run test suite
+      - name: Run existing test suite
         run: npm test
 
-      - name: Type-check project
+      - name: Type-check reference app
         run: npm run lint
 
-      - name: Build Next.js reference app
+      - name: Build Next.js rollback reference
         run: npm run build
+
+      - name: Install Vite Mini App dependencies
+        run: npm install --prefix miniapp-vite --no-audit --no-fund
+
+      - name: Build static Bankster Mini App
+        run: npm run build --prefix miniapp-vite
+
+      - name: Verify static output
+        run: |
+          test -s dist/index.html
+          test -d dist/assets
+          ! grep -R -E 'X-Frame-Options|frame-ancestors' dist
 
   check-access:
     needs: validate
@@ -58,3 +89,34 @@ jobs:
             exit 1
           fi
           npx --yes @tgcloud/cli fetch
+
+  deploy-static:
+    needs: [validate, check-access]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: migration/telegram-serverless
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build static Mini App
+        run: |
+          npm install --prefix miniapp-vite --no-audit --no-fund
+          npm run build --prefix miniapp-vite
+
+      - name: Deploy only the static site and reviewed read-only modules
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+        run: |
+          if [ -z "$TGCLOUD_TOKEN" ]; then
+            echo "::error::Repository secret TGCLOUD_TOKEN is missing or unavailable to this workflow."
+            exit 1
+          fi
+          npx --yes @tgcloud/cli fetch
+          npx --yes @tgcloud/cli push dist/ tgcloud/endpoints/getTelegramProfile.js tgcloud/endpoints/getTonAccount.js tgcloud/lib/telegram-profile.js tgcloud/lib/ton-address.js tgcloud/lib/ton-account.js
