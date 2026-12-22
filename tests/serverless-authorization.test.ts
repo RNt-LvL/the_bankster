@@ -36,9 +36,9 @@ test("organization selectors reject malformed values", () => {
 });
 
 test("membership lookup uses verified user id and server-side role", async () => {
-  const calls = [];
+  const calls: Array<[number, string]> = [];
   const repository = {
-    async findTelegramMembership(userId, organizationId) {
+    async findTelegramMembership(userId: number, organizationId: string) {
       calls.push([userId, organizationId]);
       return { userId: "internal-user", role: "accountant" };
     }
