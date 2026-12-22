@@ -75,8 +75,8 @@ A Node.js 24 Neon Function `banksterapi` is deployed on the isolated test branch
 
 1. Test-branch-only end-to-end request from a real Telegram initData payload through the Serverless endpoint and Neon Function to the fixed-purpose SQL function.
 2. Telegram initData HMAC, auth_date expiry/future-skew, user ID and server-side Bot API token validation demonstrated; the token remains in Neon Function secrets.
-3. Negative tests prove user A cannot read or mutate user B's organizations by changing request parameters or JWT claims.
-4. Existing RLS is preserved or replaced only with reviewed claim-based policies that have equivalent or stronger tenant isolation.
+3. Negative tests prove user A cannot read or mutate user B's organizations by changing request parameters or Telegram initData payload.
+4. Existing RLS is preserved; every tenant-scoped transaction sets `app.current_organization_id` only after membership has been verified from the signed Telegram identity.
 5. Every multi-step write is atomic and has rollback/concurrency tests.
 6. Production rollout, secret provisioning, Neon configuration and BotFather changes are separately authorized.
 
