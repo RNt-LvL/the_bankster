@@ -92,6 +92,13 @@ assert.ok(invitations.data.some((item) => item.id === invitation.data.id));
 const accepted = await call(users.invited, "b2bAcceptInvitation", "POST", {}, { token: invitation.data.token });
 assert.equal(accepted.data.organizationId, organizationId);
 assert.equal(accepted.data.role, "accountant");
+const accountantInvoice = await call(users.invited, "b2bInvoices", "POST", { organizationId }, {
+  customerId, amount: "1.25", currency: "USDT", description: "Accountant role test", dueDate: null
+}, 201);
+assert.ok(accountantInvoice.data.id);
+await call(users.invited, "b2bCustomers", "POST", { organizationId }, {
+  name: "Accountant Must Not Create Customer", email: "accountant-denied-" + Date.now().toString(36) + "@example.invalid"
+}, 403);
 
 await call(users.owner, "b2bMembers", "PATCH", { organizationId }, {
   userId: users.invited.userId, role: "viewer"
@@ -103,6 +110,7 @@ await call(users.invited, "b2bCustomers", "POST", { organizationId }, {
   name: "Must Be Denied", email: "denied-stage2@example.invalid"
 }, 403);
 await call(users.owner, "b2bMembers", "DELETE", { organizationId }, { userId: users.invited.userId });
+await call(users.invited, "b2bAcceptInvitation", "POST", {}, { token: invitation.data.token }, 404);
 
 const revokeInvitation = await call(users.owner, "b2bInvitations", "POST", {}, {
   organizationId, role: "viewer"
