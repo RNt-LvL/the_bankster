@@ -13,7 +13,7 @@ Branch: `migration/telegram-serverless`
 
 ## Not migrated yet
 
-- The Next.js frontend is still the active app. It has not been converted to a static Vite build.
+- The Next.js frontend is still the active app. It has not been converted to a static Vite build. An isolated plain-HTML prototype now exists in `miniapp-prototype/`; it calls `getTelegramProfile` and renders only the allow-listed response. It is not wired into hosting or deployment.
 - The 19 Next.js API routes have not been ported.
 - No Neon access adapter has been implemented. The current backend uses the Node `postgres` driver and transaction-scoped PostgreSQL RLS context. A least-privilege HTTPS adapter/bridge must be proven before B2B endpoints can move.
 - TON proof verification remains in the external Go service.
@@ -22,7 +22,7 @@ Branch: `migration/telegram-serverless`
 ## Next implementation gates
 
 1. Run focused tests, the existing test suite, type-check, and build in CI.
-2. Build the static Mini App frontend and replace cookie-based browser auth with Serverless endpoint calls.
+2. Expand the isolated Mini App prototype into the real static frontend, preserving the existing Bankster UI and replacing cookie-based browser auth with Serverless endpoint calls. Configure `static.source` only after the full deployment module set is reconciled.
 3. Prove a secure HTTPS Neon integration preserving transaction boundaries and RLS.
 4. Port read-only endpoints, then B2B writes after cross-tenant and authorization tests.
 5. Integrate TON read-only observations without changing proof verification or deposit-credit controls.
