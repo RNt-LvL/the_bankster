@@ -1,0 +1,93 @@
+import { getVerifiedTelegramUserId, matchesVerifiedTelegramIdentity } from "./authorization.js";
+
+const NEON_API = "https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech";
+const ALLOWED_METHODS = Object.freeze({
+  b2bWorkspace: ["GET", "POST"],
+  b2bOrganizations: ["GET"],
+  b2bCustomers: ["GET", "POST", "PATCH", "DELETE"],
+  b2bInvoices: ["GET", "POST", "PATCH"],
+  b2bAudit: ["GET"],
+  b2bMembers: ["GET", "PATCH", "DELETE"],
+  b2bInvitations: ["GET", "POST", "DELETE"],
+  b2bAcceptInvitation: ["POST"],
+  b2bTransferOwnership: ["POST"],
+  tonTestnetDeposits: ["GET", "POST"],
+  tonTestnetObservations: ["GET"],
+  tonTestnetObservationCheck: ["POST"]
+});
+const ROUTES = new Set(Object.keys(ALLOWED_METHODS));
+
+function response(status, payload) {
+  return { status, payload };
+}
+
+export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
+  const { cache, EndpointError, fetch, tasks } = dependencies;
+  const verifiedUserId = getVerifiedTelegramUserId(ctx);
+  if (verifiedUserId === null) {
+    throw new EndpointError("A verified Telegram user is required.", { code: "TELEGRAM_USER_REQUIRED" });
+  }
+  if (!ROUTES.has(route) || !input || typeof input !== "object" || Array.isArray(input) ||
+      !ALLOWED_METHODS[route].includes(input.method)) {
+    return response(501, { error: "endpoint_not_migrated" });
+  }
+  if (typeof input.initData !== "string" || input.initData.length < 1 || input.initData.length > 8192) {
+    return response(401, { error: "telegram_init_data_required" });
+  }
+  const query = input.query && typeof input.query === "object" && !Array.isArray(input.query) ? input.query : {};
+  const body = input.body && typeof input.body === "object" && !Array.isArray(input.body) ? input.body : {};
+
+  if (route.startsWith("tonTestnet")) {
+    const rateScope = String(query.organizationId ?? body.organizationId ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
+    const rateTarget = String(query.address ?? body.address ?? query.transactionHash ?? body.transactionHash ?? "").replace(/[^A-Za-z0-9_./:-]/g, "_").slice(-48);
+    const rateKey = "bankster:rate:" + route + ":" + rateScope + ":" + rateTarget;
+    try {
+      if (!await cache.add(rateKey, 1, { ttl: 3 })) return response(429, { error: "too_many_requests" });
+    } catch {
+      // Cache is a best-effort edge throttle; backend authorization and bounds remain mandatory.
+    }
+  }
+
+  try {
+    const upstream = await fetch(NEON_API + "/v1/b2b/dispatch", {
+      method: "POST",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({ initData: input.initData, route, method: input.method, query, body })
+    });
+    let payload;
+    try { payload = await upstream.json(); }
+    catch { return response(503, { error: "backend_unavailable" }); }
+    const returnedId = payload?.identity?.telegramUserId;
+    if (upstream.ok && (!matchesVerifiedTelegramIdentity(ctx, payload) || returnedId !== verifiedUserId)) {
+      return response(401, { error: "telegram_identity_mismatch" });
+    }
+    if (upstream.ok && typeof payload?.csv === "string") {
+      return { csv: payload.csv, filename: payload.filename };
+    }
+    if (route === "tonTestnetDeposits" && input.method === "POST" && upstream.ok &&
+        payload?.data?.historyPageComplete === false) {
+      let cacheKey = null;
+      try {
+        const jobId = crypto.randomUUID();
+        cacheKey = "bankster:sync:initData:" + jobId;
+        await cache.set(cacheKey, input.initData, { ttl: 86400 });
+        await tasks.enqueue("syncTonTestnetObservations", {
+          jobId,
+          organizationId: body.organizationId,
+          address: payload.data.address,
+          consecutiveFailures: 0
+        }, { delay: 2 });
+        payload.data.backgroundSyncQueued = true;
+      } catch {
+        if (cacheKey) {
+          try { await cache.delete(cacheKey); } catch {}
+        }
+        payload.data.backgroundSyncQueued = false;
+      }
+    }
+    return response(upstream.status, payload);
+  } catch {
+    return response(503, { error: "backend_unavailable" });
+  }
+}
