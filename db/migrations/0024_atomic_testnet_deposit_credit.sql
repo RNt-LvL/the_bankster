@@ -109,8 +109,7 @@ BEGIN
   SELECT * INTO v_account
     FROM public.asset_accounts
    WHERE id = p_account_id AND organization_id = p_organization_id
-     AND asset_code = 'TON' AND network = 'ton-testnet' AND account_kind = 'available'
-   FOR SHARE;
+     AND asset_code = 'TON' AND network = 'ton-testnet' AND account_kind = 'available';
   IF NOT FOUND THEN
     RAISE EXCEPTION 'TON_TESTNET_AVAILABLE_ACCOUNT_NOT_FOUND' USING ERRCODE = 'P0002';
   END IF;
@@ -131,8 +130,7 @@ BEGIN
      AND asset_code = 'TON' AND network = 'ton-testnet'
      AND account_kind = 'platform_suspense'
    ORDER BY created_at, id
-   LIMIT 1
-   FOR SHARE;
+   LIMIT 1;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'TON_TESTNET_PLATFORM_SUSPENSE_ACCOUNT_NOT_CONFIGURED' USING ERRCODE = '55000';
   END IF;
