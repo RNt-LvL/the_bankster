@@ -49,7 +49,7 @@ The scoped runtime login is `bankster_runtime_login` (NOBYPASSRLS, inheriting th
 
 ## Telegram secret and deployment gate
 
-The isolated Neon Function currently has a synthetic CI token in `TELEGRAM_BOT_TOKEN` and `TELEGRAM_TEST_BOT_TOKEN`, with `BANKSTER_ALLOW_TEST_INITDATA=true`. This fallback is explicitly gated and exists only on the test branch. Replace `TELEGRAM_BOT_TOKEN` with the real BotFather token before live Telegram requests; never set the test flag in production.
+The isolated Neon Function currently has a synthetic CI token in `TELEGRAM_BOT_TOKEN` and `TELEGRAM_TEST_BOT_TOKEN`, with `BANKSTER_ALLOW_TEST_INITDATA=true` and an exact `BANKSTER_TEST_BRANCH_ID=br-gentle-salad-bgd000mg` match. This fallback is explicitly gated to that test branch. Replace `TELEGRAM_BOT_TOKEN` with the real BotFather token before live Telegram requests; never set the test flag in production.
 
 The B2B/TON Telegram Serverless endpoint modules and `syncTonTestnetObservations` task are present in the branch but are **not deployed**. The targeted Telegram deployment currently includes only the static Mini App and the reviewed read-only profile/TON account modules plus the quote-refresh task. Do not deploy the B2B adapter against the synthetic token: real Telegram requests would fail HMAC verification.
 
