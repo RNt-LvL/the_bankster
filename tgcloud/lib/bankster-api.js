@@ -30,9 +30,6 @@ export async function dispatchBanksterApi(route, input, ctx) {
       !ALLOWED_METHODS[route].includes(input.method)) {
     return response(501, { error: "endpoint_not_migrated" });
   }
-  if (route === "b2bAudit" && input.query?.format === "csv") {
-    return response(501, { error: "audit_csv_not_migrated" });
-  }
   if (typeof input.initData !== "string" || input.initData.length < 1 || input.initData.length > 8192) {
     return response(401, { error: "telegram_init_data_required" });
   }
@@ -61,6 +58,9 @@ export async function dispatchBanksterApi(route, input, ctx) {
     const returnedId = payload?.identity?.telegramUserId;
     if (upstream.ok && returnedId !== verifiedUserId) {
       return response(401, { error: "telegram_identity_mismatch" });
+    }
+    if (upstream.ok && typeof payload?.csv === "string") {
+      return { csv: payload.csv, filename: payload.filename };
     }
     if (route === "tonTestnetDeposits" && input.method === "POST" && upstream.ok &&
         payload?.data?.historyPageComplete === false) {
