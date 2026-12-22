@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createTelegramServerlessClient,
+  getVerifiedTelegramUserId,
   type TelegramServerlessApi
 } from "../lib/telegram-serverless.ts";
 
@@ -44,4 +45,15 @@ test("rejects invalid endpoint names and non-object input", async () => {
     client.call("getTelegramProfile", [] as unknown as Record<string, unknown>),
     TypeError
   );
+});
+
+
+test("accepts only positive safe Telegram user IDs from Serverless profiles", () => {
+  assert.equal(getVerifiedTelegramUserId({ telegramUserId: 42 }), 42);
+  assert.equal(getVerifiedTelegramUserId({ telegramUserId: 0 }), null);
+  assert.equal(getVerifiedTelegramUserId({ telegramUserId: -1 }), null);
+  assert.equal(getVerifiedTelegramUserId({ telegramUserId: Number.MAX_SAFE_INTEGER + 1 }), null);
+  assert.equal(getVerifiedTelegramUserId({ id: 42 }), null);
+  assert.equal(getVerifiedTelegramUserId(null), null);
+  assert.equal(getVerifiedTelegramUserId([]), null);
 });
