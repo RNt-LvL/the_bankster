@@ -29,7 +29,7 @@ BEGIN
      OR v_context IS DISTINCT FROM p_organization_id
      OR p_actor_user_id IS NULL OR p_target_user_id IS NULL
      OR p_actor_user_id = p_target_user_id
-     OR p_new_role NOT IN ('admin', 'accountant', 'viewer') THEN
+     OR p_new_role IS NULL OR p_new_role NOT IN ('admin', 'accountant', 'viewer') THEN
     RAISE EXCEPTION 'INVALID_MEMBER_ROLE_UPDATE' USING ERRCODE = '22023';
   END IF;
 
@@ -40,7 +40,7 @@ BEGIN
      AND m.user_id = p_actor_user_id
    FOR UPDATE;
 
-  IF v_actor_role NOT IN ('owner', 'admin') THEN
+  IF v_actor_role IS NULL OR v_actor_role NOT IN ('owner', 'admin') THEN
     RAISE EXCEPTION 'INSUFFICIENT_MEMBER_ROLE' USING ERRCODE = '42501';
   END IF;
 
