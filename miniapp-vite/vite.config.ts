@@ -7,7 +7,7 @@ const projectRoot = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
   root: projectRoot,
-  base: "./",
+  base: "/",
   plugins: [react()],
   publicDir: resolve(projectRoot, "../public"),
   server: {
