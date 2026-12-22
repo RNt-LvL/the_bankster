@@ -41,6 +41,10 @@ This document tracks the 19 Next.js API route handlers from `docs/TELEGRAM_SERVE
 - `getTonAccount` now reads cached quotes and enqueues the task with a short cache lock instead of making the quote provider call in the Mini App request path.
 - The CI workflow now includes the authorization test file and deploys the reviewed quote-refresh task with the existing read-only TON endpoint.
 
+## Storage feasibility decision
+
+See [Telegram Serverless storage feasibility decision](./TELEGRAM_SERVERLESS_STORAGE_DECISION.md). A read-only inspection of the isolated Neon test branch confirmed that the B2B model relies on relational invariants (organization-scoped memberships, composite customer/invoice relationships, unique invitation hashes, expiry and audit relationships). The official Serverless SDK documents SQLite without foreign keys and individual statement operations, but no multi-statement transaction API. Therefore a direct SQLite port would not preserve the current guarantees for invitation acceptance, workspace bootstrap, ownership transfer, audit writes or deposit/ledger workflows. No schema migration was run.
+
 ## Why the remaining routes are not marked ported
 
 Telegram Serverless has its own persistent SQLite database and SDK. The existing Bankster B2B repository is PostgreSQL-specific and relies on multi-statement transactions and transaction-local tenant RLS context. There is no verified bridge or data migration between those stores yet. Creating a second empty membership store would make users appear to have no organizations; copying privileged credentials into endpoint code would be unsafe. Therefore B2B, invitation, workspace, observation persistence and ownership mutations remain blocked until a reviewed data-plane and migration plan exists.
