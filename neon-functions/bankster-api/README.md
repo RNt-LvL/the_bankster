@@ -7,7 +7,7 @@ This function is deployed only to the isolated Neon test branch:
 - Slug: `banksterapi`
 - URL: `https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech`
 - Runtime: Node.js 24
-- Deployment 11 is active on the isolated test branch. Its ZIP includes the bundled `pg` runtime dependency; health smoke test and authenticated E2E validation are still pending.
+- Deployment 11 failed at runtime load because the ESM bundle retained dynamic Node built-in `require()` calls. The CI bundler is being changed to emit CommonJS so native Node `require` resolves those built-ins; a new isolated deployment is pending.
 
 ## Implemented read-only routes
 
