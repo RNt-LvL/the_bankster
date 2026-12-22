@@ -9,6 +9,7 @@ import TonTestnetDeposits from "../components/TonTestnetDeposits";
 import { isTonAddress, parseTonAmountToNano } from "../lib/ton-transfer.ts";
 import { isOverdueInvoice } from "../lib/invoice-status.ts";
 import { getTelegramServerlessClient, getVerifiedTelegramUserId } from "../lib/telegram-serverless.ts";
+import { banksterApiFetch } from "../lib/serverless-api.ts";
 
 type TelegramMiniApp = { ready: () => void; expand: () => void; initData?: string };
 function getTelegramWebApp(): TelegramMiniApp | undefined {
@@ -216,14 +217,14 @@ export default function Home() {
         const workspaceUrl = requestedOrganizationId
           ? `/api/b2b/workspace?organizationId=${encodeURIComponent(requestedOrganizationId)}`
           : "/api/b2b/workspace";
-        const workspaceResponse = await fetch(workspaceUrl, {
+        const workspaceResponse = await banksterApiFetch(workspaceUrl, {
           method: requestedOrganizationId ? "GET" : "POST",
           credentials: "same-origin",
           cache: "no-store",
           signal: controller.signal
         });
         const workspaceData = await workspaceResponse.json();
-        const organizationsResponse = await fetch("/api/b2b/organizations", {
+        const organizationsResponse = await banksterApiFetch("/api/b2b/organizations", {
           credentials: "same-origin",
           cache: "no-store",
           signal: controller.signal
@@ -255,10 +256,10 @@ export default function Home() {
         if (!requestedOrganizationId) setSelectedOrganizationId(workspaceData.organizationId);
         const encodedOrganizationId = encodeURIComponent(workspaceData.organizationId);
         const [customersResponse, invoicesResponse] = await Promise.all([
-          fetch(`/api/b2b/customers?organizationId=${encodedOrganizationId}`, {
+          banksterApiFetch(`/api/b2b/customers?organizationId=${encodedOrganizationId}`, {
             credentials: "same-origin", cache: "no-store", signal: controller.signal
           }),
-          fetch(`/api/b2b/invoices?organizationId=${encodedOrganizationId}`, {
+          banksterApiFetch(`/api/b2b/invoices?organizationId=${encodedOrganizationId}`, {
             credentials: "same-origin", cache: "no-store", signal: controller.signal
           })
         ]);
@@ -304,7 +305,7 @@ export default function Home() {
       setAuditLoading(true);
       setAuditError("");
       try {
-        const response = await fetch(`/api/b2b/audit?organizationId=${encodeURIComponent(currentOrganizationId)}`, {
+        const response = await banksterApiFetch(`/api/b2b/audit?organizationId=${encodeURIComponent(currentOrganizationId)}`, {
           credentials: "same-origin", cache: "no-store", signal: controller.signal
         });
         const payload = await response.json();
@@ -329,7 +330,7 @@ export default function Home() {
       setMembersLoading(true);
       setMembersError("");
       try {
-        const response = await fetch(`/api/b2b/members?organizationId=${encodeURIComponent(currentOrganizationId)}`, {
+        const response = await banksterApiFetch(`/api/b2b/members?organizationId=${encodeURIComponent(currentOrganizationId)}`, {
           credentials: "same-origin", cache: "no-store", signal: controller.signal
         });
         const payload = await response.json();
@@ -360,7 +361,7 @@ export default function Home() {
     async function loadInvitations() {
       setInvitationsLoading(true);
       try {
-        const response = await fetch(`/api/b2b/invitations?organizationId=${encodeURIComponent(organizationId!)}`, {
+        const response = await banksterApiFetch(`/api/b2b/invitations?organizationId=${encodeURIComponent(organizationId!)}`, {
           credentials: "same-origin", cache: "no-store", signal: controller.signal
         });
         const payload = await response.json();
@@ -386,7 +387,7 @@ export default function Home() {
     setMemberSavingId(userId);
     setMemberMessage("");
     try {
-      const response = await fetch(`/api/b2b/members?organizationId=${encodeURIComponent(organizationId)}`, {
+      const response = await banksterApiFetch(`/api/b2b/members?organizationId=${encodeURIComponent(organizationId)}`, {
         method: "PATCH",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
@@ -411,7 +412,7 @@ export default function Home() {
     setMemberTransferId(userId);
     setMemberMessage("");
     try {
-      const response = await fetch("/api/b2b/ownership/transfer?organizationId=" + encodeURIComponent(organizationId), {
+      const response = await banksterApiFetch("/api/b2b/ownership/transfer?organizationId=" + encodeURIComponent(organizationId), {
         method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ targetUserId: userId })
@@ -441,7 +442,7 @@ export default function Home() {
     setMemberRemovingId(userId);
     setMemberMessage("");
     try {
-      const response = await fetch("/api/b2b/members?organizationId=" + encodeURIComponent(organizationId), {
+      const response = await banksterApiFetch("/api/b2b/members?organizationId=" + encodeURIComponent(organizationId), {
         method: "DELETE", credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId })
@@ -466,7 +467,7 @@ export default function Home() {
     setCustomerDeletingId(customerId);
     setBackupMessage("");
     try {
-      const response = await fetch("/api/b2b/customers?organizationId=" + encodeURIComponent(organizationId), {
+      const response = await banksterApiFetch("/api/b2b/customers?organizationId=" + encodeURIComponent(organizationId), {
         method: "DELETE", credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ customerId })
@@ -511,7 +512,7 @@ export default function Home() {
     setInvitationMessage("");
     setInvitationToken("");
     try {
-      const response = await fetch("/api/b2b/invitations", {
+      const response = await banksterApiFetch("/api/b2b/invitations", {
         method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ organizationId, role: invitationRole })
@@ -521,7 +522,7 @@ export default function Home() {
       if (!response.ok || typeof payload.data?.token !== "string") throw new Error("INVITATION_CREATE_FAILED");
       setInvitationToken(payload.data.token);
       setInvitationMessage(t("Invitation created. Copy the code and send it to the teammate. It expires in 7 days."));
-      const listResponse = await fetch(`/api/b2b/invitations?organizationId=${encodeURIComponent(organizationId)}`, { credentials: "same-origin", cache: "no-store" });
+      const listResponse = await banksterApiFetch(`/api/b2b/invitations?organizationId=${encodeURIComponent(organizationId)}`, { credentials: "same-origin", cache: "no-store" });
       const listPayload = await listResponse.json();
       if (listResponse.ok && Array.isArray(listPayload.data) && workspaceEpochRef.current === requestEpoch) setTeamInvitations(listPayload.data as OrganizationInvitation[]);
     } catch {
@@ -538,7 +539,7 @@ export default function Home() {
     setRevokingInvitationId(invitationId);
     setInvitationMessage("");
     try {
-      const response = await fetch("/api/b2b/invitations", {
+      const response = await banksterApiFetch("/api/b2b/invitations", {
         method: "DELETE", credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ organizationId, invitationId })
@@ -566,7 +567,7 @@ export default function Home() {
     setAcceptBusy(true);
     setInvitationMessage("");
     try {
-      const response = await fetch("/api/b2b/invitations/accept", {
+      const response = await banksterApiFetch("/api/b2b/invitations/accept", {
         method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token })
@@ -643,7 +644,7 @@ export default function Home() {
     setB2bSaving(true);
     setBackupMessage("");
     try {
-      const response = await fetch(`/api/b2b/customers?organizationId=${encodeURIComponent(organizationId)}`, {
+      const response = await banksterApiFetch(`/api/b2b/customers?organizationId=${encodeURIComponent(organizationId)}`, {
         method: editingCustomerId ? "PATCH" : "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(editingCustomerId ? { customerId: editingCustomerId, name, email } : { name, email })
@@ -681,7 +682,7 @@ export default function Home() {
     setB2bSaving(true);
     setBackupMessage("");
     try {
-      const response = await fetch(`/api/b2b/invoices?organizationId=${encodeURIComponent(organizationId)}`, {
+      const response = await banksterApiFetch(`/api/b2b/invoices?organizationId=${encodeURIComponent(organizationId)}`, {
         method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ customerId: customer.id, amount: invoiceAmount, currency: invoiceCurrency, description: invoiceDescription.trim() || null, dueDate: invoiceDueDate || null })
@@ -711,7 +712,7 @@ export default function Home() {
     setInvoiceVoidingId(invoiceId);
     setBackupMessage("");
     try {
-      const response = await fetch(`/api/b2b/invoices?organizationId=${encodeURIComponent(organizationId)}`, {
+      const response = await banksterApiFetch(`/api/b2b/invoices?organizationId=${encodeURIComponent(organizationId)}`, {
         method: "PATCH", credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ invoiceId })
@@ -738,80 +739,20 @@ export default function Home() {
 
     const controller = new AbortController();
     const loadSession = async () => {
-      // Prefer Telegram Serverless when the platform exposes it. Its endpoint
-      // derives identity from verified ctx.initData.user, not browser input.
       const serverlessClient = getTelegramServerlessClient();
-      if (serverlessClient) {
-        const profile: unknown = await serverlessClient.call("getTelegramProfile");
-        if (controller.signal.aborted) return;
-        const verifiedUserId = getVerifiedTelegramUserId(profile);
-        if (verifiedUserId === null) {
-          setTelegramAuthWarning("Telegram Serverless вернул некорректный профиль. Доступ к рабочему пространству не предоставлен.");
-          return;
-        }
-        setTelegramAuthWarning("");
-        setTelegramUserId(verifiedUserId);
+      if (!serverlessClient) {
+        setTelegramAuthWarning("Откройте Bankster из Telegram: Serverless bridge недоступен.");
         return;
       }
-
-      // Transitional compatibility path for the existing Next.js/Render app.
-      // It remains server-verified and is used only when Serverless is absent.
-      // Telegram's WebApp bridge can become available just after the page hydrates.
-      // Wait briefly for the signed initData instead of permanently disabling B2B.
-      let initData = getTelegramWebApp()?.initData ?? "";
-      for (let attempt = 0; !initData && attempt < 20 && !controller.signal.aborted; attempt += 1) {
-        await new Promise<void>((resolve) => window.setTimeout(resolve, 150));
-        initData = getTelegramWebApp()?.initData ?? "";
-      }
+      const profile: unknown = await serverlessClient.call("getTelegramProfile");
       if (controller.signal.aborted) return;
-      if (initData) {
-        const loginResponse = await fetch("/api/auth/telegram", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ initData }),
-          signal: controller.signal
-        });
-        if (!loginResponse.ok) {
-          const loginError = await loginResponse.json().catch(() => ({})) as { error?: string };
-          setTelegramAuthWarning(
-            loginResponse.status === 503
-              ? "На Render не настроен вход Telegram: нужны TELEGRAM_BOT_TOKEN и AUTH_SESSION_SECRET."
-              : loginResponse.status === 401
-                ? "Telegram не подтвердил данные входа. Закройте приложение и откройте его заново из чата бота."
-                : loginError.error || "Не удалось подтвердить вход Telegram."
-          );
-          return;
-        }
-      } else {
-        setTelegramAuthWarning("Telegram не передал данные Mini App. Откройте приложение кнопкой меню прямо в чате бота.");
-      }
-
-      const sessionResponse = await fetch("/api/auth/session", {
-        credentials: "same-origin",
-        cache: "no-store",
-        signal: controller.signal
-      });
-      if (!sessionResponse.ok) {
-        setTelegramAuthWarning("Сервер не смог проверить Telegram-сессию. Попробуйте открыть Mini App ещё раз.");
+      const verifiedUserId = getVerifiedTelegramUserId(profile);
+      if (verifiedUserId === null) {
+        setTelegramAuthWarning("Telegram Serverless вернул некорректный профиль. Доступ не предоставлен.");
         return;
       }
-      const sessionData: unknown = await sessionResponse.json();
-      if (
-        typeof sessionData === "object" &&
-        sessionData !== null &&
-        "authenticated" in sessionData &&
-        sessionData.authenticated === true &&
-        "telegramUserId" in sessionData &&
-        typeof sessionData.telegramUserId === "number" &&
-        Number.isSafeInteger(sessionData.telegramUserId) &&
-        sessionData.telegramUserId > 0
-      ) {
-        setTelegramAuthWarning("");
-        setTelegramUserId(sessionData.telegramUserId);
-      } else {
-        setTelegramAuthWarning((current) => current || "Вход Telegram не подтверждён. Откройте Mini App через кнопку меню в чате бота.");
-      }
+      setTelegramAuthWarning("");
+      setTelegramUserId(verifiedUserId);
     };
 
     loadSession().catch((error: unknown) => {
@@ -845,10 +786,7 @@ export default function Home() {
         }
         return data;
       }
-      const response = await fetch(`/api/ton/account?address=${encodeURIComponent(address)}`, { signal: controller.signal });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "TON data is unavailable.");
-      return data as TonAccount;
+      throw new Error("Telegram Serverless TON endpoint is unavailable.");
     };
     loadTonAccount()
       .then(setTonAccount)
@@ -943,15 +881,8 @@ export default function Home() {
   }
 
   async function signOutTelegram() {
-    try {
-      const response = await fetch("/api/auth/logout", {
-        method: "POST",
-        credentials: "same-origin"
-      });
-      if (response.ok || response.status === 503) setTelegramUserId(null);
-    } catch {
-      // Keep the current authenticated UI if the server could not clear the cookie.
-    }
+    setTelegramUserId(null);
+    setTelegramAuthWarning("Для повторного входа заново откройте Mini App из Telegram.");
   }
 
   const nav = mode === "personal"
