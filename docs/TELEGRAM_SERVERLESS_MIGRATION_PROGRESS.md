@@ -43,14 +43,14 @@ Workflow run [#9](https://github.com/RNt-LvL/the_bankster/actions/runs/511765542
 - The existing 19 Next.js API routes have not been ported wholesale. B2B and testnet bridge operations remain unavailable until each route passes its security gate.
 - TON proof verification remains in the external Go service.
 - BotFather's configured Mini App URL has not been changed.
-- No Neon production schema, role, grant, policy, key, credential or data has been changed. On the isolated test branch only, a scoped `bankster_runtime_login` connection is held as a Neon Function secret, the `neondb_owner` membership option for `bankster_runtime` was adjusted for a permission probe, and the `banksterapi` Neon Function was deployed. No test-branch schema or application data was changed.
+- No Neon production schema, role, grant, policy, key, credential or data has been changed. On the isolated test branch only, a scoped `bankster_runtime_login` connection is held as a Neon Function secret, the `neondb_owner` membership option for `bankster_runtime` was adjusted for a permission probe, and the `banksterapi` Neon Function was deployed. No test-branch schema or application data was changed. On the isolated test branch only, a scoped `bankster_runtime_login` connection is held as a Neon Function secret, the `neondb_owner` membership option for `bankster_runtime` was adjusted for a permission probe, and the `banksterapi` Neon Function was deployed. No test-branch schema or application data was changed.
 - No Render service, production app, payment/deposit write path or production database has been changed.
 - PR #57 remains draft/open and unmerged.
 
 ## Next implementation gates
 
-1. Prove a least-privilege Neon HTTPS/JWT integration on an isolated test branch, without exposing credentials to the browser.
-2. Port organization discovery as the first read-only backend slice; test invalid/expired/tampered JWTs, membership filtering and cross-user denial.
+1. Complete end-to-end organization discovery with a real Telegram initData payload and the test-branch Neon Function secret; keep all credentials server-side.
+2. Validate organization discovery against real Telegram initData, including tampered/expired payloads, membership filtering and cross-user denial.
 3. Port workspace bootstrap as one atomic RPC and test concurrency/owner invariants.
 4. Port other read-only routes individually, with field minimization, pagination, role checks and cross-tenant negative tests.
 5. Port mutations only as separately reviewed atomic operations with rollback, replay, authorization and audit tests.
@@ -67,11 +67,11 @@ Workflow run [#9](https://github.com/RNt-LvL/the_bankster/actions/runs/511765542
 
 ### Stage 2 blockers
 
-- The Serverless runtime has its own persistent SQLite database; the existing Bankster B2B repository is PostgreSQL-specific and relies on transaction-local RLS context. No verified Neon bridge or production data migration is available yet.
+- The Serverless runtime has its own persistent SQLite database; the existing Bankster B2B repository is PostgreSQL-specific and relies on transaction-local RLS context. A Neon Function bridge and organization-discovery code slice now exist on the isolated test branch; live Telegram-authenticated verification and remaining routes are still outstanding.
 - B2B route handlers, invitations, workspace bootstrap, membership changes, ownership transfer, and persisted TON observations are **not ported**. The new role helper is a security foundation, not a substitute for the database membership lookup.
 - Auth cookie endpoints are intended to be retired in favor of platform-verified per-call identity; health probes remain private operational functions rather than public Mini App endpoints.
 - The task runtime is at-most-once with no automatic retries. Only the idempotent public market-quote refresh has been moved so far. TON observation backfill/reconciliation tasks remain to be designed with durable cursors and idempotent writes.
-- No Neon schema/data/configuration, production credentials, BotFather settings, or Render service have been changed. No full Serverless module mirror or database migration has been run.
+- No Neon production schema/data/configuration, production credentials, BotFather settings, or Render service have been changed. Isolated test-branch function/secret/role membership changes are documented above. No full Serverless module mirror or database migration has been run.
 
 Stage 2 remains in progress. Do not mark the 19-route migration complete until each route is implemented or explicitly retired, tests pass, and required tasks are verified end-to-end.
 
