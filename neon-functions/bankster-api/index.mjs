@@ -394,20 +394,27 @@ async function writeB2B(route, method, query, body, identity) {
         [organizationId, body.userId]
       );
       const previousRole = current.rows[0]?.role;
-      if (!previousRole || previousRole === "owner") return { status: 404, payload: { error: "member_not_found_or_not_editable" } };
+      if (!previousRole || previousRole === "owner") {
+        return { status: 404, payload: { error: "member_not_found_or_not_editable" } };
+      }
       if (role === "admin" && (previousRole === "admin" || body.role === "admin")) {
         return { status: 403, payload: { error: "insufficient_role" } };
       }
-      const updated = await client.query(
-        "UPDATE public.organization_memberships SET role = $3 WHERE organization_id = $1 AND user_id = $2 RETURNING user_id, role, joined_at",
-        [organizationId, body.userId, body.role]
-      );
+      let updated;
+      try {
+        updated = await client.query(
+          "SELECT user_id, role, joined_at, display_name, email FROM public.update_organization_member_role($1, $2, $3, $4)",
+          [organizationId, actorUserId, body.userId, body.role]
+        );
+      } catch (error) {
+        if (error?.code === "42501") return { status: 403, payload: { error: "insufficient_role" } };
+        throw error;
+      }
       const member = updated.rows[0];
-      const user = await client.query("SELECT display_name, email FROM public.app_users WHERE id = $1 LIMIT 1", [body.userId]);
-      await insertAudit(client, organizationId, actorUserId, "member.role_updated", "membership", body.userId, { previous_role: previousRole, new_role: body.role });
+      if (!member) return { status: 404, payload: { error: "member_not_found_or_not_editable" } };
       return { data: {
-        userId: member.user_id, displayName: user.rows[0]?.display_name ?? null,
-        email: user.rows[0]?.email ?? null, role: member.role,
+        userId: member.user_id, displayName: member.display_name ?? null,
+        email: member.email ?? null, role: member.role,
         joinedAt: member.joined_at === null ? null : new Date(member.joined_at).toISOString()
       }};
     }
