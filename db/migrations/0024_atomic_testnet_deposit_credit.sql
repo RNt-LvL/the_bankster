@@ -27,7 +27,6 @@ $roles$;
 GRANT USAGE ON SCHEMA public TO bankster_ton_proof_owner, bankster_ton_verifier;
 GRANT bankster_ton_proof_owner TO CURRENT_USER WITH SET TRUE, INHERIT TRUE;
 GRANT CREATE ON SCHEMA public TO bankster_ton_proof_owner;
-SET ROLE bankster_ton_proof_owner;
 
 -- FORCE RLS remains enabled. This NOLOGIN owner can only be assumed by
 -- SECURITY DEFINER functions; the verifier role receives EXECUTE, not table DML.
@@ -53,6 +52,8 @@ REVOKE ALL ON TABLE
   public.asset_accounts, public.asset_receive_addresses, public.asset_deposits,
   public.asset_chain_verified_proofs, public.asset_ledger_transactions, public.asset_ledger_entries
   FROM PUBLIC, bankster_runtime, bankster_rls_definer, bankster_ton_verifier;
+
+SET ROLE bankster_ton_proof_owner;
 
 CREATE OR REPLACE FUNCTION public.credit_verified_ton_testnet_deposit(
   p_organization_id TEXT,
@@ -90,6 +91,8 @@ BEGIN
      OR p_logical_time IS NULL OR p_logical_time !~ '^[0-9]{1,24}$'
      OR p_destination_address IS NULL OR p_destination_address !~ '^-?[0-9]+:[0-9a-f]{64}$'
      OR p_amount_atomic IS NULL OR p_amount_atomic <= 0
+     OR p_amount_atomic <> pg_catalog.trunc(p_amount_atomic)
+     OR p_amount_atomic >= 1e78
      OR p_shard_block_root_hash IS NULL OR p_shard_block_root_hash !~ '^[0-9a-f]{64}$'
      OR p_masterchain_root_hash IS NULL OR p_masterchain_root_hash !~ '^[0-9a-f]{64}$'
      OR p_masterchain_seqno IS NULL OR p_masterchain_seqno <= 0
@@ -162,6 +165,23 @@ BEGIN
       RAISE EXCEPTION 'TON_TESTNET_DEPOSIT_REPLAY_MISMATCH' USING ERRCODE = '23505';
     END IF;
     IF v_deposit.status = 'credited' THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM public.asset_chain_verified_proofs proof
+         WHERE proof.id = v_deposit.verified_proof_id
+           AND proof.organization_id = p_organization_id
+           AND proof.network = 'ton-testnet'
+           AND proof.transaction_hash = p_transaction_hash
+           AND proof.logical_time = p_logical_time
+           AND proof.destination_address = p_destination_address
+           AND proof.amount_atomic = p_amount_atomic
+           AND proof.shard_block_root_hash = p_shard_block_root_hash
+           AND proof.masterchain_root_hash = p_masterchain_root_hash
+           AND proof.masterchain_seqno = p_masterchain_seqno
+           AND proof.proof_digest = p_proof_digest
+           AND proof.verifier_version = p_verifier_version
+      ) THEN
+        RAISE EXCEPTION 'TON_TESTNET_CREDITED_PROOF_MISMATCH' USING ERRCODE = '23505';
+      END IF;
       RETURN QUERY SELECT v_deposit.id, v_deposit.ledger_transaction_id, true;
       RETURN;
     END IF;
