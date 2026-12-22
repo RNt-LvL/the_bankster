@@ -51,7 +51,7 @@ This is not yet a completed migration: code/deployment groundwork does not count
 - 16 focused Node tests cover Telegram signature verification, B2B input validation, role permissions and TON testnet parsing.
 - GitHub Actions run `51183959439` (run #88) succeeded: module syntax checks, complete test suite, TypeScript check, Next.js rollback build, Vite build, Telegram CLI access check, targeted static deployment and hosted HTTP smoke test.
 - A subsequent run is validating the latest private-cache task revision and targeted task deployment.
-- Neon Function deployment attempt 10 failed to load because the direct ZIP omitted the `pg` runtime dependency; deployment 3 remains active. A CI bundling job is being added before the next test deployment.
+- Neon Function deployment 11 is active on the isolated test branch after CI bundled the `pg` runtime dependency. A health smoke test is pending; authenticated E2E remains blocked by the missing `TELEGRAM_BOT_TOKEN` secret and test-data isolation.
 - No real Telegram initData end-to-end request has passed yet.
 
 ## Blocking item
