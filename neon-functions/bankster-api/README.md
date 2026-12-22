@@ -7,13 +7,13 @@ This function is deployed only to the isolated Neon test branch:
 - Slug: `banksterapi`
 - URL: `https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech`
 - Runtime: Node.js 24
-- Current deployed version: 7.
+- Current deployed version: 8 (B2B and TON testnet routes).
 
 ## Implemented read-only routes
 
 `POST /v1/b2b/read` accepts `{ "initData": "<raw Telegram.WebApp.initData>", "route": "...", "query": { ... } }`.
 
-Implemented route keys: `b2bOrganizations`, `b2bWorkspace`, `b2bCustomers`, `b2bInvoices`, `b2bMembers`, `b2bAudit` (JSON only), `b2bInvitations`, `b2bAcceptInvitation`, and `b2bTransferOwnership`.
+Implemented route keys: `b2bOrganizations`, `b2bWorkspace`, `b2bCustomers`, `b2bInvoices`, `b2bMembers`, `b2bAudit` (JSON only), `b2bInvitations`, `b2bAcceptInvitation`, `b2bTransferOwnership`, `tonTestnetDeposits` (GET/POST), `tonTestnetObservations` (GET), and `tonTestnetObservationCheck` (POST).
 
 The function:
 1. Independently verifies Telegram's signed initData using `TELEGRAM_BOT_TOKEN` stored as a Neon Function secret.
@@ -36,6 +36,6 @@ The test branch owner was granted `SET TRUE, INHERIT FALSE` membership in `banks
 
 ## Not yet implemented
 
-All B2B route methods except audit CSV export are implemented in code on the isolated test branch. They have not passed live Telegram end-to-end tests, and the Telegram adapter is not deployed. TON testnet observation persistence and deposit/ledger operations are not ported. They must use the same verified identity boundary, re-check organization membership/role inside the transaction, set `app.current_organization_id` transaction-locally, and preserve atomicity.
+All B2B route methods except audit CSV export and the three TON testnet observation routes are implemented in code on the isolated test branch. TON routes only record unverified public-chain observations and provider checks; they never credit the ledger. The Serverless backfill task re-enqueues one page at a time and retries transient provider failures. None of these routes has passed live Telegram end-to-end tests, and the Telegram adapter/task modules are not deployed. Mainnet deposit/ledger crediting is not ported. They must use the same verified identity boundary, re-check organization membership/role inside the transaction, set `app.current_organization_id` transaction-locally, and preserve atomicity.
 
 The function has been deployed to the isolated test branch. A live end-to-end Telegram-authenticated organization query is not yet validated because the bot token secret is not provisioned. Do not deploy the Telegram adapter or change the Mini App's production route until that test passes.
