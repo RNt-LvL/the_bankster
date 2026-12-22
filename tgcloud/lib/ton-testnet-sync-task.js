@@ -66,9 +66,13 @@ export async function runTonTestnetSync(input, dependencies) {
     }
 
     if (!response.ok) {
-      if ([429, 502, 503].includes(response.status) && failures < RETRY_DELAYS.length) {
-        await enqueueAgain(input, RETRY_DELAYS[failures], failures + 1, tasks);
-        return { status: "requeued", reason: "retryable_http_status" };
+      if ([429, 502, 503].includes(response.status)) {
+        if (failures < RETRY_DELAYS.length) {
+          await enqueueAgain(input, RETRY_DELAYS[failures], failures + 1, tasks);
+          return { status: "requeued", reason: "retryable_http_status" };
+        }
+        await cache.delete(secretKey);
+        return { status: "failed", reason: "retry_limit" };
       }
       await cache.delete(secretKey);
       return { status: "failed", reason: "non_retryable_http_status" };
