@@ -31,6 +31,17 @@ Branch: `migration/telegram-serverless`
 - Added a GitHub Actions validation/deployment workflow. It builds the existing rollback app and Vite static app, runs the test suite/type-check, verifies no frame-blocking headers are emitted, checks Telegram CLI access, then uses a targeted `tgcloud push` for `dist/` and only the already-reviewed read-only profile/TON modules. It does not perform a full module mirror, database migration or BotFather URL change.
 - Static deployment will occur only after the workflow completes successfully. No claim of deployment or build success is made before that run is observed.
 
+## Stage 1 — completed and deployed
+
+- The existing React UI is built as a static Vite Mini App, retaining the current page component, stylesheet, TON Connect provider and public brand assets.
+- Validation workflow succeeded on commit `b482eda65f32cae9c34765efcf004c353f27d9b8`: existing tests, TypeScript check, Next.js rollback build, Vite production build and static-output checks all passed.
+- Telegram Serverless CLI access check passed.
+- Targeted deployment succeeded. The CLI reported `Done in 1.6s` and published the static site plus only the reviewed read-only profile/TON modules.
+- Hosted Mini App URL: https://app8830868593.tgcloud.ai/
+- The deployment was targeted (static `dist/` plus the profile/TON files), not a full cloud-module mirror. It did not run database migrations or change BotFather's configured Mini App URL.
+- The Vite bundle currently emits a large-chunk advisory (about 997 kB JS / 334 kB gzip); the production build succeeds. Further code-splitting is a performance follow-up, not a deployment blocker.
+- The B2B/testnet UI now calls the fixed `banksterApi` Serverless bridge contract, but the matching backend dispatcher and secure Neon adapter belong to the next backend stage. Those data operations are not yet active on the hosted build.
+
 ## Not migrated yet
 
 - The Next.js frontend is still the active app. It has not been converted to a static Vite build. An isolated plain-HTML prototype exists in `miniapp-prototype/`; it calls `getTelegramProfile` and renders only the allow-listed response. It is not wired into hosting or deployment.
