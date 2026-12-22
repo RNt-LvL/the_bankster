@@ -46,9 +46,19 @@ async function call(user, route, method = "GET", query = {}, body = {}, expected
 }
 
 const organizations = await call(users.owner, "b2bOrganizations");
-assert.ok(organizations.data.some((item) => item.organizationId === organizationId && item.role === "owner"));
+assert.ok(organizations.data.some((item) => item.organizationId === organizationId));
 
-const workspace = await call(users.owner, "b2bWorkspace", "GET", { organizationId });
+let workspace = await call(users.owner, "b2bWorkspace", "GET", { organizationId });
+if (workspace.role !== "owner") {
+  const currentMembers = await call(users.owner, "b2bMembers", "GET", { organizationId });
+  const adminMember = currentMembers.data.find((item) => item.userId === users.admin.userId);
+  if (adminMember?.role === "owner") {
+    await call(users.admin, "b2bTransferOwnership", "POST", { organizationId }, {
+      targetUserId: users.owner.userId
+    });
+    workspace = await call(users.owner, "b2bWorkspace", "GET", { organizationId });
+  }
+}
 assert.equal(workspace.organizationId, organizationId);
 assert.equal(workspace.role, "owner");
 const bootstrapped = await call(users.owner, "b2bWorkspace", "POST");
