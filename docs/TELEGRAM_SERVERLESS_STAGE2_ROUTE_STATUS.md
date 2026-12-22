@@ -10,15 +10,15 @@ This document tracks the 19 Next.js API route handlers from `docs/TELEGRAM_SERVE
 | 1 | `/api/auth/telegram` | Platform verified `ctx.initData`; no cookie issuer | Replacement design only |
 | 2 | `/api/auth/session` | Retire; platform identity is per call | Replacement design only |
 | 3 | `/api/auth/logout` | Retire; optional app revocation requires a separate revocation store | Replacement design only |
-| 4 | `/api/b2b/audit` | B2B audit endpoint | JSON GET implemented on test branch; CSV and all writes remain blocked; not enabled until token secret/E2E test |
-| 5 | `/api/b2b/organizations` | B2B organizations endpoint | Implemented as test-branch Neon Function slice; not enabled until `TELEGRAM_BOT_TOKEN` secret and end-to-end verification are complete |
-| 6 | `/api/b2b/customers` | B2B customers endpoint | GET implemented on test branch; POST/PATCH/DELETE remain blocked |
-| 7 | `/api/b2b/invitations` | B2B invitations endpoint | Blocked on atomic persistence |
-| 8 | `/api/b2b/invitations/accept` | Invitation acceptance endpoint | Blocked on atomic persistence |
-| 9 | `/api/b2b/invoices` | B2B invoices endpoint | GET implemented on test branch; POST/PATCH remain blocked |
-| 10 | `/api/b2b/members` | B2B members endpoint | GET implemented on test branch; PATCH/DELETE remain blocked |
-| 11 | `/api/b2b/ownership/transfer` | Ownership transfer endpoint | High-risk; last wave |
-| 12 | `/api/b2b/workspace` | Workspace read/bootstrap | GET implemented on test branch; POST bootstrap remains blocked |
+| 4 | `/api/b2b/audit` | B2B audit endpoint | JSON GET implemented on test branch; CSV export not ported; adapter not enabled pending secret/E2E tests |
+| 5 | `/api/b2b/organizations` | B2B organizations endpoint | GET implemented on test branch; adapter not enabled pending `TELEGRAM_BOT_TOKEN` secret and E2E tests |
+| 6 | `/api/b2b/customers` | B2B customers endpoint | GET/POST/PATCH/DELETE implemented on test branch; customer UPDATE grant added only to test branch and migration file; no E2E validation yet |
+| 7 | `/api/b2b/invitations` | B2B invitations endpoint | GET/POST/DELETE implemented on test branch; no E2E validation yet |
+| 8 | `/api/b2b/invitations/accept` | Invitation acceptance endpoint | POST calls fixed-purpose atomic SQL function on test branch; no E2E validation yet |
+| 9 | `/api/b2b/invoices` | B2B invoices endpoint | GET/POST/PATCH implemented on test branch; no E2E validation yet |
+| 10 | `/api/b2b/members` | B2B members endpoint | GET/PATCH/DELETE implemented on test branch; no E2E validation yet |
+| 11 | `/api/b2b/ownership/transfer` | Ownership transfer endpoint | POST calls fixed-purpose ownership-transfer SQL function on test branch; requires E2E/concurrency tests and separate operational approval |
+| 12 | `/api/b2b/workspace` | Workspace read/bootstrap | GET/POST implemented on test branch; POST calls atomic workspace bootstrap function; no E2E validation yet |
 | 13 | `/api/health/config` | Private operational diagnostic | Not exposed to Mini App |
 | 14 | `/api/health/database` | Private operational diagnostic | Not exposed to Mini App |
 | 15 | `/api/health/telegram` | Private operational diagnostic | Not exposed to Mini App |
