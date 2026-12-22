@@ -39,8 +39,7 @@ export async function dispatchBanksterApi(route, input, ctx) {
   if (route.startsWith("tonTestnet")) {
     const rateKey = route + ":" + String(query.organizationId ?? body.organizationId ?? "") + ":" + String(query.address ?? body.address ?? query.transactionHash ?? body.transactionHash ?? "");
     try {
-      if (await cache.get("bankster:rate:" + rateKey)) return response(429, { error: "too_many_requests" });
-      await cache.set("bankster:rate:" + rateKey, true, { ttl: 3 });
+      if (!await cache.add("bankster:rate:" + rateKey, 1, { ttl: 3 })) return response(429, { error: "too_many_requests" });
     } catch {
       // Cache is a best-effort edge throttle; backend authorization and bounds remain mandatory.
     }
