@@ -6,7 +6,7 @@ PR: [#57 — WIP Telegram Serverless migration](https://github.com/RNt-LvL/the_b
 
 ## Stage 1 — static Mini App
 
-<badge label="Deployed" color="success" />
+**Status: deployed**
 
 - Existing Bankster React UI, styles, TON Connect provider and public assets are built with Vite into a static SPA.
 - Mini App is hosted at https://app8830868593.tgcloud.ai/.
