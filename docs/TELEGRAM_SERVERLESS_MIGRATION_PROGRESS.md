@@ -55,6 +55,11 @@ Applied only to the isolated test branch (not production):
 - `refreshTonMarketPrices` is included in the targeted deployed module set.
 - The targeted Telegram push deliberately excludes unverified B2B/TON endpoints and the backfill task until real Telegram auth is configured.
 
+### Static Mini App follow-up fix (2026-12-23)
+
+- Fixed audit CSV export to call the Telegram Serverless bridge and download the returned CSV blob. The previous browser navigation to `/api/b2b/audit` would have requested a non-existent static-host route instead of invoking the Serverless endpoint.
+- CI run #51201615077 passed after the change: unit suite, TypeScript, Next.js rollback build, Vite static build and output verification.
+
 ## Validation
 
 - GitHub Actions run #173 (`51196173967`) passed: syntax checks, complete test suite, TypeScript, Next.js rollback build, Vite build, Telegram CLI access check, targeted static deployment, hosted Mini App smoke, Neon health/DB smoke and isolated B2B/TON live route smoke.
