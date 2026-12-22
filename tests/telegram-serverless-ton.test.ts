@@ -17,5 +17,5 @@ test("rejects malformed raw and friendly TON addresses", () => {
 
 test("accepts only friendly addresses with valid CRC", () => {
   // A known-format address with a deliberately invalid checksum must fail.
-  assert.equal(normalizeTonAddress("EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c"), null);
+  assert.equal(normalizeTonAddress("EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9A"), null);
 });
