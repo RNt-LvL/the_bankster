@@ -43,7 +43,7 @@ Workflow run [#9](https://github.com/RNt-LvL/the_bankster/actions/runs/511765542
 - The existing 19 Next.js API routes have not been ported wholesale. B2B and testnet bridge operations remain unavailable until each route passes its security gate.
 - TON proof verification remains in the external Go service.
 - BotFather's configured Mini App URL has not been changed.
-- No Neon production schema, role, grant, policy, key, credential or data has been changed. On the isolated test branch only, a scoped `bankster_runtime_login` connection is held as a Neon Function secret, the `neondb_owner` membership option for `bankster_runtime` was adjusted for a permission probe, and the `banksterapi` Neon Function was deployed. No test-branch schema or application data was changed.
+- No Neon production schema, role, grant, policy, key, credential or data has been changed. On the isolated test branch only, a scoped `bankster_runtime_login` connection is held as a Neon Function secret, the `banksterapi` Neon Function was deployed. No test-branch schema or application data was changed.
 - No Render service, production app, payment/deposit write path or production database has been changed.
 - PR #57 remains draft/open and unmerged.
 
