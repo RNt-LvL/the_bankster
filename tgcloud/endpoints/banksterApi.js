@@ -16,10 +16,7 @@ const ALLOWED_METHODS = Object.freeze({
   b2bMembers: ["GET", "PATCH", "DELETE"],
   b2bInvitations: ["GET", "POST", "DELETE"],
   b2bAcceptInvitation: ["POST"],
-  b2bTransferOwnership: ["POST"],
-  tonTestnetObservations: ["GET"],
-  tonTestnetObservationCheck: ["POST"],
-  tonTestnetDeposits: ["GET", "POST"]
+  b2bTransferOwnership: ["POST"]
 });
 
 function response(status, payload) {
