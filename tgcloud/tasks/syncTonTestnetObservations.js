@@ -47,11 +47,11 @@ export default async function (input) {
       headers: { "content-type": "application/json", "accept": "application/json" },
       body: JSON.stringify({
         initData,
-        route: "tonTestnetDeposits",
-        method: "POST",
-        query: {},
-        body: { organizationId: input.organizationId, address: input.address }
-      })
+          route: "tonTestnetDeposits",
+          method: "POST",
+          query: {},
+          body: { organizationId: input.organizationId, address: input.address }
+        })
       });
     } catch {
       if (failures < RETRY_DELAYS.length) await enqueueAgain(input, RETRY_DELAYS[failures], failures + 1);
@@ -59,7 +59,7 @@ export default async function (input) {
       return;
     }
 
-      if (!response.ok) {
+    if (!response.ok) {
       if ([429, 502, 503].includes(response.status) && failures < RETRY_DELAYS.length) {
         await enqueueAgain(input, RETRY_DELAYS[failures], failures + 1);
       } else {
