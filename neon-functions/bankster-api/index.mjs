@@ -2,6 +2,22 @@ import pg from "pg";
 import { verifyTelegramInitData } from "./telegram-initdata.mjs";
 
 const { Pool } = pg;
+const pool = process.env.DATABASE_URL
+  ? new Pool({ connectionString: process.env.DATABASE_URL, max: 5, idleTimeoutMillis: 10000 })
+  : null;
+
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store, max-age=0",
+      "pragma": "no-cache",
+      "x-content-type-options": "nosniff"
+    }
+  });
+}
+
 async function withRuntimeRole(work) {
   if (!pool) throw new Error("DATABASE_UNAVAILABLE");
   const client = await pool.connect();
