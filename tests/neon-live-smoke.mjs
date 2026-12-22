@@ -5,10 +5,11 @@ const baseUrl = process.env.BANKSTER_API_URL ?? "https://br-gentle-salad-bgd000m
 const botToken = "123456789:TEST_TOKEN_FOR_UNIT_TESTS_ONLY";
 const organizationId = "org_stage2_test_20261223";
 const customerEmail = "stage2-e2e-" + Date.now().toString(36) + "@example.invalid";
+const invitedTelegramId = 900000000000 + (Date.now() % 100000000);
 const users = {
   owner: { telegramId: 987654321, userId: "11111111-1111-4111-8111-111111111111" },
   admin: { telegramId: 987654322, userId: "22222222-2222-4222-8222-222222222222" },
-  invited: { telegramId: 987654323, userId: "tg_987654323" }
+  invited: { telegramId: invitedTelegramId, userId: "tg_" + invitedTelegramId }
 };
 
 function signedInitData(telegramId) {
