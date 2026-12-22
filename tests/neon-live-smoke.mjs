@@ -40,6 +40,7 @@ async function call(user, route, method = "GET", query = {}, body = {}, expected
     })
   });
   const payload = await response.json();
+  assert.match(response.headers.get("cache-control") ?? "", /no-store/i, route + " must not be cached");
   assert.equal(response.status, expectedStatus, route + " " + method + ": " + JSON.stringify(payload));
   if (response.ok) assert.equal(payload.identity?.telegramUserId, user.telegramId, route + " returned a mismatched verified identity");
   return payload;
@@ -130,8 +131,11 @@ await call(users.owner, "b2bInvitations", "DELETE", {}, {
   organizationId, invitationId: revokeInvitation.data.id
 });
 await call(users.admin, "b2bTransferOwnership", "POST", { organizationId }, {
-  targetUserId: users.owner.userId
+  targetUserId: users.owner.userId, role: "owner"
 }, 403);
+await call(users.owner, "b2bCustomers", "POST", { organizationId: "org_not_a_member" }, {
+  name: "Cross Tenant Must Be Denied", email: "cross-tenant-" + Date.now().toString(36) + "@example.invalid"
+}, 404);
 await call(users.owner, "b2bTransferOwnership", "POST", { organizationId }, {
   targetUserId: users.admin.userId
 });
