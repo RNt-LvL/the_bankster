@@ -90,11 +90,11 @@ async function readB2B(route, query, identity) {
         ? organizations.find((item) => item.organizationId === requested)
         : organizations[0];
       if (!selected) return { status: 404, payload: { error: "organization_not_found" } };
-      return { data: {
+      return {
         organizationId: selected.organizationId,
         organizationName: selected.name,
         role: selected.role
-      }};
+      };
     });
   }
 
@@ -246,7 +246,7 @@ async function writeB2B(route, method, query, body, identity) {
       const organizations = await listUserOrganizations(client, identity.id);
       const selected = organizations.find((item) => item.organizationId === row.organization_id);
       if (!selected) return { status: 503, payload: { error: "workspace_bootstrap_failed" } };
-      return { data: { organizationId: selected.organizationId, organizationName: selected.name, role: selected.role } };
+      return { organizationId: selected.organizationId, organizationName: selected.name, role: selected.role };
     });
   }
 
