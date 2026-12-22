@@ -15,7 +15,11 @@ on:
       - "neon-functions/bankster-api/**"
       - "tests/neon-authorization.test.mjs"
       - "tests/neon-b2b-validation.test.mjs"
+      - "tests/neon-authorization.test.mjs"
       - "tgcloud/endpoints/banksterApi.js"
+      - "tgcloud/endpoints/b2b*.js"
+      - "tgcloud/lib/bankster-api.js"
+      - "db/migrations/0008_b2b_customer_update_grant.sql"
       - "tests/neon-telegram-initdata.test.mjs"
       - "lib/telegram-serverless.ts"
       - "miniapp-vite/**"
@@ -66,7 +70,7 @@ jobs:
           node --check neon-functions/bankster-api/telegram-initdata.mjs
           node --check neon-functions/bankster-api/b2b-validation.mjs
           node --check neon-functions/bankster-api/authorization.mjs
-          node --input-type=module --check < tgcloud/endpoints/banksterApi.js
+          for file in tgcloud/endpoints/banksterApi.js tgcloud/endpoints/b2b*.js tgcloud/lib/bankster-api.js; do\n            node --input-type=module --check < "$file"\n          done
 
       - name: Run existing test suite
         run: npm test
