@@ -1,36 +1,35 @@
 # Telegram Serverless migration progress
 
-Date: 2026-12-23
-Branch: `migration/telegram-serverless`
+This document tracks work on the isolated `migration/telegram-serverless` branch. It is not a production cutover plan.
 
-## Implemented
+## Completed groundwork
 
-- Added `tgcloud/endpoints/getTelegramProfile.js`. It reads identity only from Telegram's platform-verified `ctx.initData.user`, never from request input.
-- Added a profile sanitizer that allow-lists only minimal Telegram profile fields.
-- Added `lib/telegram-serverless.ts`, a typed Promise wrapper around the official `Telegram.WebApp.Serverless.call` callback API, plus strict validation of the returned `telegramUserId`.
-- Updated the existing Bankster UI to prefer the platform Serverless identity endpoint when the bridge is available; the current server-verified Next.js cookie flow remains as a transitional fallback only when Serverless is absent.
-- Added focused tests for profile sanitization and client callback/error handling.
-- Added a manual GitHub Actions workflow that runs tests and TypeScript checks before the read-only Telegram CLI fetch.
-
-- Added `docs/TELEGRAM_SERVERLESS_ROUTE_INVENTORY.md` with all 19 existing API routes, HTTP methods, risk grouping and a staged porting order. No route has been exposed or deployed.
-
-- Added `tgcloud/endpoints/getTonAccount.js`: a read-only TONAPI integration that derives caller identity from the verified Serverless context, validates the requested wallet address, and returns bounded balance/transaction data. It does not submit transactions or credit funds.
-- Added a V8-compatible TON address normalizer and tests for raw/friendly address validation.
-- Updated the main Bankster UI to call `getTonAccount` through Telegram Serverless when available; the existing Next.js route remains a compatibility fallback for the current Render deployment. The new endpoint has not been deployed, so the Serverless path requires a future reviewed deployment before it can serve production traffic.
+- Added `docs/TELEGRAM_SERVERLESS_MIGRATION_ASSESSMENT.md` with the initial architecture and security assessment.
+- Added a minimal Serverless endpoint that derives the Telegram profile from the platform-verified `ctx.initData.user` context and returns only allow-listed identity fields.
+- Added a typed browser bridge for `Telegram.WebApp.Serverless.call` and focused tests.
+- Added a manually-triggered GitHub Actions access check. The prior successful run verified the configured CLI token and performed a read-only `tgcloud fetch`.
+- Added `docs/NEON_DATA_API_COMPATIBILITY.md` documenting the mismatch between the current transaction-local tenant RLS context and the Neon Data API JWT model.
+- Added an isolated static Mini App prototype in `miniapp-prototype/`. It calls the profile endpoint and displays only its sanitized response.
+- Added `docs/TELEGRAM_SERVERLESS_ROUTE_INVENTORY.md` with all 19 existing API routes, methods, risk groups and a staged migration order.
+- Updated the main Bankster UI to prefer the platform Serverless identity endpoint when the bridge is available; the existing server-verified Next.js session path remains a transitional fallback.
 
 ## Not migrated yet
 
-- The Next.js frontend is still the active app. It has not been converted to a static Vite build. An isolated plain-HTML prototype exists in `miniapp-prototype/`; it calls `getTelegramProfile` and renders only the allow-listed response. It is not wired into hosting or deployment.
-- The 19 Next.js API routes have not been ported.
-- No Neon access adapter has been implemented. The current backend uses the Node `postgres` driver and transaction-scoped PostgreSQL RLS context. A least-privilege HTTPS adapter/bridge must be proven before B2B endpoints can move.
-- TON proof verification remains in the external Go service.
-- No Telegram deployment, Serverless database migration, BotFather URL/webhook change, Render change, or production database operation has been performed.
+- The Next.js frontend is still the active app. It has not been converted to a static Vite build. The isolated prototype is not wired into hosting or deployment.
+- No B2B route has been ported. The current Neon tenant RLS design must be preserved or replaced with a reviewed equivalent before B2B data is exposed.
+- TON operations have not yet been ported. The existing Go-based TON verification service remains external.
+- No Telegram Serverless modules have been deployed from this branch.
+- No Neon schema or data changes have been made.
+- No Render service, BotFather webhook, production secret, or production app configuration has been changed.
 
-## Next implementation gates
+## Required next steps
 
-1. Run focused tests, the existing test suite, type-check, and build in CI.
-2. Expand the isolated Mini App prototype into the real static frontend, preserving the existing Bankster UI and replacing cookie-based browser auth with Serverless endpoint calls. Configure `static.source` only after the full deployment module set is reconciled.
-3. Prove a secure HTTPS Neon integration preserving transaction boundaries and RLS.
-4. Port read-only endpoints, then B2B writes after cross-tenant and authorization tests.
-5. Integrate TON read-only observations without changing proof verification or deposit-credit controls.
-6. Only after CI and end-to-end acceptance, request explicit approval for deployment and cutover.
+1. Expand the isolated Mini App prototype into the real static frontend, preserving the existing Bankster UI and replacing cookie-based browser auth with Serverless endpoint calls. Configure `static.source` only after the full deployment module set is reconciled.
+2. Port low-risk read-only endpoints only after reviewing their data exposure, rate limits and authorization.
+3. Design and test the Neon JWT/RLS integration on a non-production branch before porting any B2B operation.
+4. Port write operations one at a time with explicit transaction, replay, tenant-isolation and authorization tests.
+5. Keep TON verification and settlement server-side; do not treat client observations as proof of payment.
+
+## Deployment safety
+
+Do not run `tgcloud push` until the deployed module set has been fetched and reconciled. A push mirrors the local module set and can remove cloud modules absent from this checkout. Do not run `tgcloud migrate` without reviewing the exact schema diff. No production deployment or database mutation is authorized by this progress document.
