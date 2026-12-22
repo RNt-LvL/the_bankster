@@ -11,6 +11,8 @@ Branch: `migration/telegram-serverless`
 - Added focused tests for profile sanitization and client callback/error handling.
 - Added a manual GitHub Actions workflow that runs tests and TypeScript checks before the read-only Telegram CLI fetch.
 
+- Added `docs/TELEGRAM_SERVERLESS_ROUTE_INVENTORY.md` with all 19 existing API routes, HTTP methods, risk grouping and a staged porting order. No route has been exposed or deployed.
+
 ## Not migrated yet
 
 - The Next.js frontend is still the active app. It has not been converted to a static Vite build. An isolated plain-HTML prototype now exists in `miniapp-prototype/`; it calls `getTelegramProfile` and renders only the allow-listed response. It is not wired into hosting or deployment.
