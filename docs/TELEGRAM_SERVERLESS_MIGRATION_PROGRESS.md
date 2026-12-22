@@ -14,6 +14,10 @@ Branch: `migration/telegram-serverless`
 
 - Added `docs/TELEGRAM_SERVERLESS_ROUTE_INVENTORY.md` with all 19 existing API routes, HTTP methods, risk grouping and a staged porting order. No route has been exposed or deployed.
 
+- Added `tgcloud/endpoints/getTonAccount.js`: a read-only TONAPI integration that derives caller identity from the verified Serverless context, validates the requested wallet address, and returns bounded balance/transaction data. It does not submit transactions or credit funds.
+- Added a V8-compatible TON address normalizer and tests for raw/friendly address validation.
+- Updated the main Bankster UI to call `getTonAccount` through Telegram Serverless when available; the existing Next.js route remains a compatibility fallback for the current Render deployment. The new endpoint has not been deployed, so the Serverless path requires a future reviewed deployment before it can serve production traffic.
+
 ## Not migrated yet
 
 - The Next.js frontend is still the active app. It has not been converted to a static Vite build. An isolated plain-HTML prototype exists in `miniapp-prototype/`; it calls `getTelegramProfile` and renders only the allow-listed response. It is not wired into hosting or deployment.
