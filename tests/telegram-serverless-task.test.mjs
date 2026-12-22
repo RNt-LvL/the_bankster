@@ -83,7 +83,7 @@ test("retries retryable provider failures with bounded backoff", async () => {
 test("stops retrying after the configured limit and clears cached initData", async () => {
   const deps = dependencies({ response: { ok: false, status: 503 } });
   assert.deepEqual(await runTonTestnetSync({ ...input, consecutiveFailures: 5 }, deps), {
-    status: "failed", reason: "non_retryable_http_status"
+    status: "failed", reason: "retry_limit"
   });
   assert.equal(deps.queued.length, 0);
   assert.equal(deps.cache.values.has("bankster:sync:initData:" + input.jobId), false);
