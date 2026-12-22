@@ -35,7 +35,9 @@ on:
       - "tgcloud/endpoints/getTelegramProfile.js"
       - "tgcloud/endpoints/getTonAccount.js"
       - "tgcloud/lib/authorization.js"
-      - "tgcloud/tasks/refreshTonMarketPrices.js tgcloud/tasks/syncTonTestnetObservations.js"
+      - "tgcloud/tasks/refreshTonMarketPrices.js"
+      - "tgcloud/tasks/syncTonTestnetObservations.js"
+      - "neon-functions/bankster-api/package.json"
       - "tests/serverless-authorization.test.ts"
       - "tgcloud/lib/telegram-profile.js"
       - "tgcloud/lib/ton-address.js"
@@ -97,6 +99,42 @@ jobs:
           test -s dist/index.html
           test -d dist/assets
           ! grep -R -E 'X-Frame-Options|frame-ancestors' dist
+
+  bundle-neon-function:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: migration/telegram-serverless
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install Neon Function runtime dependencies
+        working-directory: neon-functions/bankster-api
+        run: npm install --omit=dev --no-audit --no-fund
+
+      - name: Bundle Neon Function and dependencies
+        working-directory: neon-functions/bankster-api
+        run: |
+          npx --yes esbuild@0.25.0 index.mjs --bundle --platform=node --target=node24 --format=esm --outfile=dist/index.mjs
+          test -s dist/index.mjs
+          ! grep -q 'from "pg"' dist/index.mjs
+          cd dist
+          zip -q banksterapi.zip index.mjs
+
+      - name: Upload Neon Function deployment bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: banksterapi-neon-function
+          path: neon-functions/bankster-api/dist/banksterapi.zip
+          if-no-files-found: error
+          retention-days: 7
 
   check-access:
     needs: validate
