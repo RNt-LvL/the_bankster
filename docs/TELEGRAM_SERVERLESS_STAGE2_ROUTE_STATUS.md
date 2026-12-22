@@ -12,7 +12,7 @@ This document tracks the 19 Next.js API route handlers from `docs/TELEGRAM_SERVE
 | 3 | `/api/auth/logout` | Retire; optional app revocation requires a separate revocation store | Replacement design only |
 | 4 | `/api/b2b/audit` | B2B audit endpoint | JSON GET implemented on test branch; CSV export not ported; adapter not enabled pending secret/E2E tests |
 | 5 | `/api/b2b/organizations` | B2B organizations endpoint | GET implemented on test branch; adapter not enabled pending `TELEGRAM_BOT_TOKEN` secret and E2E tests |
-| 6 | `/api/b2b/customers` | B2B customers endpoint | GET/POST/PATCH/DELETE implemented on test branch; customer UPDATE grant added only to test branch and migration file; no E2E validation yet |
+| 6 | `/api/b2b/customers` | B2B customers endpoint | GET/POST/PATCH/DELETE implemented on test branch; narrow customer UPDATE grant is in migration 0008 and applied only to test branch; no E2E validation yet |
 | 7 | `/api/b2b/invitations` | B2B invitations endpoint | GET/POST/DELETE implemented on test branch; no E2E validation yet |
 | 8 | `/api/b2b/invitations/accept` | Invitation acceptance endpoint | POST calls fixed-purpose atomic SQL function on test branch; no E2E validation yet |
 | 9 | `/api/b2b/invoices` | B2B invoices endpoint | GET/POST/PATCH implemented on test branch; no E2E validation yet |
