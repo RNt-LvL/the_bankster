@@ -37,7 +37,9 @@ export async function dispatchBanksterApi(route, input, ctx) {
   const body = input.body && typeof input.body === "object" && !Array.isArray(input.body) ? input.body : {};
 
   if (route.startsWith("tonTestnet")) {
-    const rateKey = route + ":" + String(query.organizationId ?? body.organizationId ?? "") + ":" + String(query.address ?? body.address ?? query.transactionHash ?? body.transactionHash ?? "");
+    const rateScope = String(query.organizationId ?? body.organizationId ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
+    const rateTarget = String(query.address ?? body.address ?? query.transactionHash ?? body.transactionHash ?? "").replace(/[^A-Za-z0-9_./:-]/g, "_").slice(-48);
+    const rateKey = "bankster:rate:" + route + ":" + rateScope + ":" + rateTarget;
     try {
       if (!await cache.add("bankster:rate:" + rateKey, 1, { ttl: 3 })) return response(429, { error: "too_many_requests" });
     } catch {
