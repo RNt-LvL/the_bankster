@@ -191,6 +191,9 @@ jobs:
 
   deploy-static:
     needs: [validate, check-access]
+    concurrency:
+      group: bankster-stage2-live-smoke
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
