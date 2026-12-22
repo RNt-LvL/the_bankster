@@ -48,7 +48,7 @@ The function:
 
 ## Verified tests
 
-GitHub Actions run #138 (`51192957696`) passed the isolated live route smoke with signed synthetic Telegram identities. It covered B2B tenant membership, role boundaries, workspace bootstrap, customer CRUD, invoice creation/voiding, member role changes/removal, invitation creation/acceptance/replay rejection/revocation, JSON/CSV audit, ownership transfer, and TON testnet observation sync/read/check paths.
+GitHub Actions run #164 (`51195309287`) passed the isolated live route smoke with signed synthetic Telegram identities. It covered B2B tenant membership, role boundaries, workspace bootstrap, customer CRUD, invoice creation/voiding, member role changes/removal, invitation creation/acceptance/replay rejection/revocation, JSON/CSV audit, ownership transfer, and TON testnet observation sync/read/check paths.
 
 The function health endpoint executes `SELECT 1` through the scoped DB connection and returns HTTP 200 only when the database is reachable. The invalid-initData probe returns HTTP 401. These checks do not substitute for a real Telegram Mini App request.
 
