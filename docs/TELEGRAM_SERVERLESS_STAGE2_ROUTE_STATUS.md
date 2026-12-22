@@ -1,0 +1,59 @@
+# Stage 2 route and task migration status
+
+Date: 2026-12-23
+Branch: `migration/telegram-serverless`
+
+This document tracks the 19 Next.js API route handlers from `docs/TELEGRAM_SERVERLESS_ROUTE_INVENTORY.md`. A route is **ported** only when its behavior, authorization, persistence semantics and tests exist in Serverless. A placeholder or a `503` guard is not counted as a port.
+
+| # | Existing route | Serverless target | Status |
+|---:|---|---|---|
+| 1 | `/api/auth/telegram` | Platform verified `ctx.initData`; no cookie issuer | Replacement design only |
+| 2 | `/api/auth/session` | Retire; platform identity is per call | Replacement design only |
+| 3 | `/api/auth/logout` | Retire; optional app revocation requires a separate revocation store | Replacement design only |
+| 4 | `/api/b2b/audit` | B2B audit endpoint | Blocked on trusted persistence |
+| 5 | `/api/b2b/organizations` | B2B organizations endpoint | Blocked on trusted persistence |
+| 6 | `/api/b2b/customers` | B2B customers endpoint | Blocked on trusted persistence |
+| 7 | `/api/b2b/invitations` | B2B invitations endpoint | Blocked on atomic persistence |
+| 8 | `/api/b2b/invitations/accept` | Invitation acceptance endpoint | Blocked on atomic persistence |
+| 9 | `/api/b2b/invoices` | B2B invoices endpoint | Blocked on atomic persistence |
+| 10 | `/api/b2b/members` | B2B members endpoint | Blocked on trusted persistence |
+| 11 | `/api/b2b/ownership/transfer` | Ownership transfer endpoint | High-risk; last wave |
+| 12 | `/api/b2b/workspace` | Workspace read/bootstrap | Blocked; POST is atomic write |
+| 13 | `/api/health/config` | Private operational diagnostic | Not exposed to Mini App |
+| 14 | `/api/health/database` | Private operational diagnostic | Not exposed to Mini App |
+| 15 | `/api/health/telegram` | Private operational diagnostic | Not exposed to Mini App |
+| 16 | `/api/ton/account` | Existing `getTonAccount` | Read-only account lookup exists; quote refresh moved to task |
+| 17 | `/api/ton/testnet-deposits` | Testnet observation endpoint(s) | Blocked on trusted persistence for POST |
+| 18 | `/api/ton/testnet-observations` | Testnet observation endpoint | Blocked on trusted persistence |
+| 19 | `/api/ton/testnet-observations/check` | Testnet provider check endpoint | Blocked on trusted persistence |
+
+## Implemented in this slice
+
+- `tgcloud/lib/authorization.js` reads identity exclusively from `ctx.initData.user.id`.
+- The role matrix is explicit:
+  - owner: read, manage customers, manage invoices, manage members, transfer ownership;
+  - admin: read, manage customers, manage invoices, manage members;
+  - accountant: read, manage invoices;
+  - viewer: read only.
+- Organization IDs are validated as selectors. The repository must resolve membership and role server-side; caller-supplied user IDs and roles are ignored.
+- `tests/serverless-authorization.test.ts` covers verified identity, all four roles, malformed selectors, server-side membership lookup and denied membership.
+- `tgcloud/tasks/refreshTonMarketPrices.js` refreshes public TON/USDT quotes asynchronously into short-lived Serverless cache.
+- `getTonAccount` now reads cached quotes and enqueues the task with a short cache lock instead of making the quote provider call in the Mini App request path.
+- The CI workflow now includes the authorization test file and deploys the reviewed quote-refresh task with the existing read-only TON endpoint.
+
+## Why the remaining routes are not marked ported
+
+Telegram Serverless has its own persistent SQLite database and SDK. The existing Bankster B2B repository is PostgreSQL-specific and relies on multi-statement transactions and transaction-local tenant RLS context. There is no verified bridge or data migration between those stores yet. Creating a second empty membership store would make users appear to have no organizations; copying privileged credentials into endpoint code would be unsafe. Therefore B2B, invitation, workspace, observation persistence and ownership mutations remain blocked until a reviewed data-plane and migration plan exists.
+
+The three auth cookie routes are replaced conceptually by platform-verified per-call identity; no cookie or client-provided `initData` validation is required in the Serverless endpoint itself. The three health probes are operational endpoints and should not be exposed as user-facing Mini App methods.
+
+## Background task rules
+
+- Tasks run at most once and have no automatic retry. Any retry must be explicit, bounded and idempotent.
+- Long-running observation backfills should enqueue the next bounded page with a cursor, and persist the cursor and deduplication key atomically before continuing.
+- Never enqueue payment/deposit crediting work based only on an observed testnet transaction.
+- No schedule block is added until the intended recurring workload and UTC cadence are established. A full push is required to deploy schedules and mirrors the complete module set, so this migration continues using targeted module pushes only.
+
+## Acceptance gate
+
+Stage 2 is complete only when all 19 route dispositions are implemented (including explicit retirements for auth and private health routes), role tests pass, every persistent operation has a proven transaction/isolation model, all required tasks and retry paths are deployed and observed, and end-to-end tests pass. No production database/configuration change is implied by code completion.
