@@ -67,7 +67,7 @@ A Node.js 24 Neon Function `banksterapi` is deployed on the isolated test branch
 
 - Neon Data API/JWKS is not the selected path. The Neon Function uses a server-side Bot API token secret and a scoped PostgreSQL login.
 - No database credentials have been retrieved or copied into Telegram Serverless.
-- No Neon production branch, schema, role, grant, policy, key, or data was changed. On the isolated test branch only, a Neon Function was deployed, a scoped runtime connection was stored as a function secret, and the owner-to-runtime role membership SET option was adjusted for a permission probe; no schema or application data was changed.
+- No Neon production branch, schema, role, grant, policy, key, or data was changed. On the isolated test branch only, a Neon Function was deployed, a scoped runtime connection was stored as a function secret, and the owner-to-runtime membership SET option was restored after the permission probe; no schema or application data was changed.
 - No Serverless backend dispatcher was deployed; B2B routes remain fail-closed.
 - No BotFather URL, Render service, production app, or production database was changed.
 
