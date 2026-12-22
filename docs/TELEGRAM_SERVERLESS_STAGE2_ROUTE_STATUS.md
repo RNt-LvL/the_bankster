@@ -37,7 +37,8 @@ This document tracks the 19 Next.js API route handlers from `docs/TELEGRAM_SERVE
   - viewer: read only.
 - Organization IDs are validated as selectors. The repository must resolve membership and role server-side; caller-supplied user IDs and roles are ignored.
 - `tests/serverless-authorization.test.ts` covers verified identity, all four roles, malformed selectors, server-side membership lookup and denied membership.
-- `tgcloud/endpoints/` now contains dedicated B2B modules for workspace, organizations, customers, invoices, audit, members, invitations, invitation acceptance and ownership transfer. Each calls the shared `tgcloud/lib/bankster-api.js` adapter; the Mini App now calls the dedicated endpoint name rather than a single route switch.
+- `tgcloud/endpoints/` now contains dedicated modules for B2B routes and TON testnet deposits/observations/check. Each calls the shared `tgcloud/lib/bankster-api.js` adapter; the Mini App calls the dedicated endpoint name.
+- `tgcloud/tasks/syncTonTestnetObservations.js` continues historical testnet observation backfill one page per task, re-enqueueing itself with bounded provider-error retries. It passes the short-lived raw initData capability internally; the Neon Function re-verifies it on every page.
 - `tgcloud/tasks/refreshTonMarketPrices.js` refreshes public TON/USDT quotes asynchronously into short-lived Serverless cache.
 - `getTonAccount` now reads cached quotes and enqueues the task with a short cache lock instead of making the quote provider call in the Mini App request path.
 - The CI workflow now includes the authorization test file and deploys the reviewed quote-refresh task with the existing read-only TON endpoint.
