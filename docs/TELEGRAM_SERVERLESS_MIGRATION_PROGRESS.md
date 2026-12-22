@@ -18,6 +18,9 @@ Branch: `migration/telegram-serverless`
 - Added V8-compatible TON address normalization and pure response parsers with tests for raw/friendly address validation, balance parsing, bounded history mapping, USDT master verification and market-price validation.
 - Updated the main Bankster UI to call `getTonAccount` through Telegram Serverless when available; the existing Next.js route remains a compatibility fallback for the current Render deployment. The new endpoint has not been deployed, so the Serverless path requires a future reviewed deployment before it can serve production traffic.
 
+
+- Reviewed the existing B2B organization discovery, workspace selection, audit read path, repository authorization service, PostgreSQL transaction wrapper and tenant RLS policies. Added `docs/B2B_SERVERLESS_READ_ONLY_GATE.md` with the exact current authorization contract, the unsafe Data API gap, a least-privilege first-slice design and a cross-tenant negative-test matrix. No B2B endpoint was exposed because the required secure Neon transport/JWT claim design is not yet proven.
+
 ## Not migrated yet
 
 - The Next.js frontend is still the active app. It has not been converted to a static Vite build. An isolated plain-HTML prototype exists in `miniapp-prototype/`; it calls `getTelegramProfile` and renders only the allow-listed response. It is not wired into hosting or deployment.
