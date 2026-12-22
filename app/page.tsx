@@ -611,9 +611,27 @@ export default function Home() {
     ]);
   }
 
-  function exportAuditLog() {
+  async function exportAuditLog() {
     if (!organizationId) return;
-    window.location.assign("/api/b2b/audit?organizationId=" + encodeURIComponent(organizationId) + "&format=csv");
+    setAuditError("");
+    try {
+      const response = await banksterApiFetch("/api/b2b/audit?organizationId=" + encodeURIComponent(organizationId) + "&format=csv");
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(payload.error || "audit_export_failed");
+      }
+      const blob = await response.blob();
+      const disposition = response.headers.get("Content-Disposition") ?? "";
+      const filename = disposition.match(/filename="([^"]+)"/i)?.[1] ?? "bankster-audit.csv";
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setAuditError(error instanceof Error ? error.message : "audit_export_failed");
+    }
   }
 
   function exportWorkspaceBackup() {
