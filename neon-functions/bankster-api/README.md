@@ -7,7 +7,7 @@ This function is deployed only to the isolated Neon test branch:
 - Slug: `banksterapi`
 - URL: `https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech`
 - Runtime: Node.js 24
-- Latest attempt: deployment 10 failed to load (`Cannot find package 'pg'`); deployment 3 remains active. The source includes B2B, CSV audit and TON testnet routes; a dependency-bundled artifact is required before redeploy.
+- Deployment 11 is active on the isolated test branch. Its ZIP includes the bundled `pg` runtime dependency; health smoke test and authenticated E2E validation are still pending.
 
 ## Implemented read-only routes
 
