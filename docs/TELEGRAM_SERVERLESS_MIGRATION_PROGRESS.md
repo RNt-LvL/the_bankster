@@ -56,7 +56,7 @@ This is not yet a completed migration: code/deployment groundwork does not count
 
 ## Blocking item
 
-The Neon Function secret `TELEGRAM_BOT_TOKEN` is not provisioned. Without it, authenticated function calls fail closed with 503. Do not paste the token into chat or source code. Follow [the secret setup runbook](./TELEGRAM_SERVERLESS_SECRET_SETUP.md) to add it as a write-only Neon Function secret on the isolated test branch. Once it is set, the next steps are targeted deployment of the B2B/TON endpoint modules, live Telegram E2E tests, cross-tenant negative tests, mutation rollback/concurrency tests and background-task verification.
+The Neon Function secret `TELEGRAM_BOT_TOKEN` is not provisioned. Without it, authenticated function calls fail closed with 503. Before adding it, the test branch must be confirmed to contain only approved test data (it may be a snapshot). Do not paste the token into chat or source code. Follow [the secret setup runbook](./TELEGRAM_SERVERLESS_SECRET_SETUP.md) after data classification. Then deploy the B2B/TON endpoint modules and run live Telegram E2E, cross-tenant, mutation rollback/concurrency and background-task tests.
 
 ## Safety / non-actions
 
