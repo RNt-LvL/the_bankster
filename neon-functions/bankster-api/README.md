@@ -11,7 +11,7 @@ This function is deployed only to the isolated Neon test branch:
 
 ## Implemented read-only routes
 
-`POST /v1/b2b/read` accepts `{ "initData": "<raw Telegram.WebApp.initData>", "route": "...", "query": { ... } }`.
+`POST /v1/b2b/dispatch` accepts `{ "initData": "<raw Telegram.WebApp.initData>", "route": "...", "query": { ... } }`.
 
 Implemented route keys: `b2bOrganizations`, `b2bWorkspace`, `b2bCustomers`, `b2bInvoices`, `b2bMembers`, `b2bAudit` (JSON and bounded CSV), `b2bInvitations`, `b2bAcceptInvitation`, `b2bTransferOwnership`, `tonTestnetDeposits` (GET/POST), `tonTestnetObservations` (GET), and `tonTestnetObservationCheck` (POST).
 
