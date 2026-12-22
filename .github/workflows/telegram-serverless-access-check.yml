@@ -147,8 +147,12 @@ jobs:
         env:
           BUNDLE_BRANCH: migration/neon-bundle-${{ github.run_id }}
         run: |
+          mkdir -p /tmp/bankster-neon-bundle
+          base64 -w0 neon-functions/bankster-api/dist/banksterapi.zip > /tmp/bankster-neon-bundle/banksterapi.zip.b64
+          git checkout --orphan "$BUNDLE_BRANCH"
+          git rm -rf . >/dev/null 2>&1 || true
           mkdir -p .github/deploy-artifacts
-          base64 -w0 neon-functions/bankster-api/dist/banksterapi.zip > .github/deploy-artifacts/banksterapi.zip.b64
+          cp /tmp/bankster-neon-bundle/banksterapi.zip.b64 .github/deploy-artifacts/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add .github/deploy-artifacts/banksterapi.zip.b64
