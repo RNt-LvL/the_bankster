@@ -54,3 +54,13 @@ export function getTelegramServerlessClient() {
     .Telegram?.WebApp?.Serverless;
   return api ? createTelegramServerlessClient(api) : null;
 }
+
+
+/** Extract only a positive, safe Telegram user ID from a Serverless profile. */
+export function getVerifiedTelegramUserId(profile: unknown): number | null {
+  if (!profile || typeof profile !== "object" || Array.isArray(profile)) return null;
+  const userId = (profile as { telegramUserId?: unknown }).telegramUserId;
+  return typeof userId === "number" && Number.isSafeInteger(userId) && userId > 0
+    ? userId
+    : null;
+}
