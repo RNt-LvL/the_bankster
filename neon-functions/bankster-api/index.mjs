@@ -138,6 +138,24 @@ async function readB2B(route, query, identity) {
       })) };
     }
 
+    if (route === "b2bInvitations") {
+      if (!allowed(access.membership.role, "manage_members")) {
+        return { status: 403, payload: { error: "forbidden" } };
+      }
+      const result = await client.query(
+        "SELECT id, role, created_at, expires_at, accepted_at, revoked_at FROM public.organization_invitations ORDER BY created_at DESC LIMIT 100"
+      );
+      return { data: result.rows.map((row) => ({
+        id: row.id, role: row.role,
+        createdAt: new Date(row.created_at).toISOString(),
+        expiresAt: new Date(row.expires_at).toISOString(),
+        status: row.accepted_at !== null ? "accepted"
+          : row.revoked_at !== null ? "revoked"
+          : new Date(row.expires_at).getTime() <= Date.now() ? "expired"
+          : "active"
+      })) };
+    }
+
     if (route === "b2bAudit") {
       const rawLimit = query.limit === undefined ? "100" : String(query.limit);
       const limit = Number(rawLimit);
