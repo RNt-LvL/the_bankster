@@ -1,21 +1,72 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeTonAddress } from "../tgcloud/lib/ton-address.js";
+import {
+  parseMarketPrices,
+  parseTonApiBalance,
+  parseTonApiTransactions,
+  parseTonApiUsdtBalance
+} from "../tgcloud/lib/ton-account.js";
+
+const USDT_MASTER = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
+const USDT_RAW = "0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe";
 
 test("normalizes raw TON addresses", () => {
   const raw = "0:" + "A".repeat(64);
   assert.equal(normalizeTonAddress(raw), "0:" + "a".repeat(64));
 });
 
-test("rejects malformed raw and friendly TON addresses", () => {
+test("validates friendly TON address checksum and workchain", () => {
+  assert.equal(normalizeTonAddress(USDT_MASTER), USDT_RAW);
+  assert.equal(normalizeTonAddress("EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDt"), null);
+  assert.equal(normalizeTonAddress("not-an-address"), null);
+});
+
+test("rejects malformed raw and oversized addresses", () => {
   assert.equal(normalizeTonAddress("0:" + "g".repeat(64)), null);
   assert.equal(normalizeTonAddress("0:" + "a".repeat(63)), null);
-  assert.equal(normalizeTonAddress("not-an-address"), null);
   assert.equal(normalizeTonAddress(null), null);
   assert.equal(normalizeTonAddress("x".repeat(77)), null);
 });
 
-test("accepts only friendly addresses with valid CRC", () => {
-  // A known-format address with a deliberately invalid checksum must fail.
-  assert.equal(normalizeTonAddress("EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9A"), null);
+test("parses TON balance only from an integer nanoTON string", () => {
+  assert.equal(parseTonApiBalance({ balance: "123456789" }), "123456789");
+  assert.equal(parseTonApiBalance({ balance: 12 }), null);
+  assert.equal(parseTonApiBalance({ balance: "-1" }), null);
+  assert.equal(parseTonApiBalance(null), null);
+});
+
+test("maps TonAPI transactions into the UI contract with bounded messages", () => {
+  const tx = parseTonApiTransactions({ transactions: [{
+    hash: "abc",
+    lt: 123,
+    utime: 1700000000,
+    in_msg: { value: "500", source: { address: "0:source" } },
+    out_msgs: Array.from({ length: 15 }, (_, i) => ({ value: String(i), destination: { address: "0:dest" } }))
+  }] });
+  assert.equal(tx.length, 1);
+  assert.equal(tx[0].hash, "abc");
+  assert.equal(tx[0].logicalTime, "123");
+  assert.equal(tx[0].incomingNano, "500");
+  assert.equal(tx[0].incomingFrom, "0:source");
+  assert.equal(tx[0].outgoing.length, 10);
+  assert.equal(parseTonApiTransactions(null).length, 0);
+});
+
+test("accepts only USDT jetton balances matching the configured master", () => {
+  assert.equal(parseTonApiUsdtBalance({ balances: [{ jetton: { address: USDT_MASTER }, balance: "987654" }] }, USDT_MASTER), "987654");
+  assert.equal(parseTonApiUsdtBalance({ balances: [{ jetton: { address: "0:" + "a".repeat(64) }, balance: "99" }] }, USDT_MASTER), "0");
+  assert.equal(parseTonApiUsdtBalance({ balances: [] }, USDT_MASTER), "0");
+  assert.equal(parseTonApiUsdtBalance(null, USDT_MASTER), null);
+});
+
+test("parses only finite positive USD market prices", () => {
+  assert.deepEqual(parseMarketPrices({
+    "the-open-network": { usd: 2.5 },
+    tether: { usd: 1 }
+  }), { ton: 2.5, usdt: 1 });
+  assert.deepEqual(parseMarketPrices({
+    "the-open-network": { usd: -2 },
+    tether: { usd: "1" }
+  }), { ton: null, usdt: null });
 });
