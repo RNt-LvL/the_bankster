@@ -1,10 +1,12 @@
-import { EndpointError, fetch } from "sdk";
+import { cache, EndpointError, fetch, tasks } from "sdk";
 import { normalizeTonAddress } from "../lib/ton-address.js";
 import { parseMarketPrices, parseTonApiBalance, parseTonApiTransactions, parseTonApiUsdtBalance } from "../lib/ton-account.js";
 
 const TONAPI = "https://tonapi.io/v2";
 const USDT_MASTER = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
 const MAX_TRANSACTIONS = 10;
+const PRICE_CACHE_KEY = "bankster:ton-market-prices";
+const PRICE_REFRESH_LOCK_KEY = "bankster:ton-market-prices:refresh-queued";
 
 function fail(message, code) {
   throw new EndpointError(message, { code });
@@ -21,10 +23,26 @@ async function getJson(url) {
 }
 
 async function getMarketPrices() {
-  const payload = await getJson(
-    "https://api.coingecko.com/api/v3/simple/price?ids=the-open-network,tether&vs_currencies=usd"
-  );
-  return parseMarketPrices(payload);
+  const cached = await cache.get(PRICE_CACHE_KEY);
+  if (cached && typeof cached === "object") {
+    const prices = parseMarketPrices({
+      "the-open-network": { usd: cached.ton },
+      tether: { usd: cached.usdt }
+    });
+    if (prices.ton !== null || prices.usdt !== null) return prices;
+  }
+
+  // A short cache lock prevents concurrent Mini App requests from flooding the task queue.
+  try {
+    const queued = await cache.get(PRICE_REFRESH_LOCK_KEY);
+    if (!queued) {
+      await cache.set(PRICE_REFRESH_LOCK_KEY, true, { ttl: 45 });
+      await tasks.enqueue("refreshTonMarketPrices", {});
+    }
+  } catch {
+    // Quotes are optional; balance and transaction data remain available.
+  }
+  return { ton: null, usdt: null };
 }
 
 export default async function (input, ctx) {
