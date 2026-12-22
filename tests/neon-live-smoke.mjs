@@ -4,6 +4,7 @@ import { createHmac } from "node:crypto";
 const baseUrl = process.env.BANKSTER_API_URL ?? "https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech";
 const botToken = "123456789:TEST_TOKEN_FOR_UNIT_TESTS_ONLY";
 const organizationId = "org_stage2_test_20261223";
+const customerEmail = "stage2-e2e-" + Date.now().toString(36) + "@example.invalid";
 const users = {
   owner: { telegramId: 987654321, userId: "11111111-1111-4111-8111-111111111111" },
   admin: { telegramId: 987654322, userId: "22222222-2222-4222-8222-222222222222" },
@@ -54,7 +55,7 @@ assert.equal(bootstrapped.organizationId, organizationId);
 
 const customer = await call(users.owner, "b2bCustomers", "POST", { organizationId }, {
   name: "Stage 2 E2E Customer",
-  email: "stage2-e2e@example.invalid"
+  email: customerEmail
 }, 201);
 const customerId = customer.data.id;
 assert.ok(customerId);
