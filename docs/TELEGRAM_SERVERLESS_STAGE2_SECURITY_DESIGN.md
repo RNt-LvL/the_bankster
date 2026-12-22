@@ -6,7 +6,7 @@ Status: assessment and implementation contract; no backend routes enabled.
 
 ## Decision
 
-Do not port the existing Next.js B2B handlers directly into Telegram Serverless yet. The current backend is not a collection of stateless CRUD calls: it depends on a verified session cookie, PostgreSQL transactions, and transaction-local tenant context. The new Mini App identity source is Telegram Serverless' platform-verified `ctx.initData.user`. Those trust and execution models must be joined deliberately.
+Do not port the existing Next.js B2B handlers directly into Telegram Serverless yet. Use a transaction-capable Neon Function as the PostgreSQL data adapter, called by Telegram Serverless endpoints. The Neon Function independently verifies raw Telegram `initData` using a Bot API token held only in its write-only secret environment. The Telegram endpoint also checks that the function's returned user ID matches platform-verified `ctx.initData.user.id`. This avoids placing a database credential or signing key in the Telegram runtime or browser. The current backend is not a collection of stateless CRUD calls: it depends on a verified session cookie, PostgreSQL transactions, and transaction-local tenant context. The new Mini App identity source is Telegram Serverless' platform-verified `ctx.initData.user`. Those trust and execution models must be joined deliberately.
 
 The first backend slice should be **organization discovery only**. Customer, invoice, member, invitation, audit, workspace bootstrap and TON observation routes remain unavailable until the relevant gates below pass.
 
@@ -25,6 +25,10 @@ A normal Neon Data API request is independently authorized from JWT claims. It d
 
 Do not work around this by loosening RLS, accepting an organization ID from the browser as authorization, or putting a database/admin credential in the Vite bundle.
 
+## Implemented test-branch vertical slice
+
+A Node.js 24 Neon Function `banksterapi` is deployed on the isolated test branch `br-gentle-salad-bgd000mg`. `POST /v1/organizations` independently verifies Telegram initData, then uses a dedicated `bankster_runtime_login` connection stored as the write-only `BANKSTER_DATABASE_URL` secret. That login is NOBYPASSRLS and inherits only the existing `bankster_runtime` role. It calls `public.list_telegram_user_organizations(bigint)` and returns only memberships for the verified Telegram identity. The dedicated login was separately tested against the test branch. The function's `TELEGRAM_BOT_TOKEN` secret has not yet been provisioned, so authenticated end-to-end testing is pending. The Telegram adapter code forwards raw initData and compares returned ID to `ctx.initData.user.id`, but is not deployed.
+
 ## Required trust boundary
 
 - Identity input: only `ctx.initData.user.id` from Telegram Serverless verified context. Never accept a Telegram ID from JSON, query parameters, `initDataUnsafe`, or browser storage.
@@ -36,7 +40,7 @@ Do not work around this by loosening RLS, accepting an organization ID from the 
 
 ## Stage 2 implementation sequence
 
-### 2A — organization discovery (first candidate)
+### 2A — organization discovery (first vertical slice; test branch deployed)
 - Establish the exact Telegram Serverless verified-context contract in a server endpoint.
 - Establish how a short-lived, least-privilege Neon JWT is signed and rotated without exposing the signing key.
 - Verify Neon Data API/JWKS configuration and role/claim mapping on an isolated test branch only.
