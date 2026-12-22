@@ -17,7 +17,7 @@
   }
 
   function renderProfile(profile) {
-    if (!profile || !Number.isSafeInteger(profile.id)) {
+    if (!profile || !Number.isSafeInteger(profile.telegramUserId)) {
       setFailure("The endpoint returned an unexpected profile. No client-side identity fallback is used.");
       return;
     }
@@ -26,7 +26,7 @@
     title.textContent = [profile.firstName, profile.lastName].filter(Boolean).join(" ") || "Telegram user";
     copy.textContent = "Telegram Serverless verified this session and returned a minimal profile.";
     const values = [
-      ["Telegram ID", String(profile.id)],
+      ["Telegram ID", String(profile.telegramUserId)],
       ["Username", profile.username ? "@" + profile.username : "Not set"],
       ["Language", profile.languageCode || "Not set"],
       ["Premium", profile.isPremium ? "Enabled" : "Not indicated"]
