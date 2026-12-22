@@ -39,7 +39,7 @@ Applied only to the isolated test branch (not production):
 - `0021_atomic_member_role_updates.sql`: role changes use a fixed-purpose SECURITY DEFINER function.
 - `0022_customer_update_rls_policy.sql`: adds tenant-scoped customer UPDATE policy; narrow column grants remain.
 - `0023_preserve_invitation_attribution.sql`: invitation history references `app_users`, so accepted members can be removed without violating invitation FKs.
-- RLS probes with the scoped login returned no tenant rows without tenant context.
+- RLS probes with the scoped login returned no tenant rows without tenant context. The repeatable synthetic fixture seed is in `tests/neon-live-fixture.sql` and is scoped to the isolated branch.
 
 ### Telegram Serverless endpoint modules and tasks
 
