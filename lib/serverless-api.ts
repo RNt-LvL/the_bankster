@@ -65,6 +65,7 @@ export async function banksterApiFetch(input: RequestInfo | URL, init: BanksterA
     const result = await client.call<unknown>("banksterApi", {
       route: endpoint,
       method,
+      initData: (window as Window & { Telegram?: { WebApp?: { initData?: string } } }).Telegram?.WebApp?.initData ?? "",
       query: Object.fromEntries(requestUrl.searchParams.entries()),
       body
     });
