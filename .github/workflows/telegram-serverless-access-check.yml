@@ -226,13 +226,14 @@ jobs:
 
       - name: Smoke-test isolated Neon Function
         run: |
-          url="https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech/health"
+          base="https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech"
+          url="$base/health"
           code="$(curl --silent --show-error --max-time 15 -o /tmp/neon-health.json -w '%{http_code}' "$url" || true)"
           echo "HTTP status: $code"
           cat /tmp/neon-health.json || true
           test "$code" = "200"
           node -e 'const x=require("/tmp/neon-health.json"); if(x.ok!==true || x.service!=="bankster-api" || x.databaseConfigured!==true) process.exit(1)'
-          auth_code="$(curl --silent --show-error --max-time 15 -o /tmp/neon-auth-probe.json -w '%{http_code}' -X POST "$url/../v1/b2b/dispatch" -H 'content-type: application/json' --data '{"initData":"invalid","route":"b2bOrganizations","method":"GET"}' || true)"
+          auth_code="$(curl --silent --show-error --max-time 15 -o /tmp/neon-auth-probe.json -w '%{http_code}' -X POST "$base/v1/b2b/dispatch" -H 'content-type: application/json' --data '{"initData":"invalid","route":"b2bOrganizations","method":"GET"}' || true)"
           echo "Invalid initData probe HTTP status: $auth_code"
           cat /tmp/neon-auth-probe.json || true
           test "$auth_code" = "401"
