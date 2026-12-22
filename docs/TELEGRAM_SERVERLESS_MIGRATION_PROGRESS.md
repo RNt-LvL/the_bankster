@@ -76,6 +76,16 @@ Applied only to the isolated test branch (not production):
 
 **Status: isolated test branch validated; production cutover pending**
 
+### Read-only production schema audit
+
+- Production branch `br-little-pond-bg08380j` already contains the core B2B/asset tables, forced RLS on the inspected tenant and ledger tables, and the checkpoint/proof schema from earlier migrations.
+- The production `bankster_runtime_login` is LOGIN + INHERIT + NOBYPASSRLS and has no direct INSERT privilege on deposits, ledger transactions or verified proofs.
+- The production `bankster_ton_verifier` and checkpoint-owner roles are NOLOGIN, NOBYPASSRLS and have no direct DML on deposits, ledger or proofs.
+- Production `business_customers` currently has no tenant-scoped UPDATE policy; migration `0022_customer_update_rls_policy.sql` adds it on the isolated branch. Migrations 0021–0024 have not been applied to production.
+- This was a schema/role/policy metadata inspection only. No production rows or schema were changed.
+- Do not apply 0021–0024 before the old-app compatibility window and real Telegram backend cutover are planned; applying them early could alter behavior of the still-live legacy app.
+
+
 - The Neon Function uses a dedicated `bankster_runtime_login` connection secret, with a NOBYPASSRLS read/write role that inherits the narrowly scoped `bankster_runtime` grants.
 - The function independently validates Telegram initData and binds the resulting Telegram ID to the platform-verified Serverless identity before any route operation.
 - RLS, membership checks and PostgreSQL transactions were exercised on the isolated test branch, including cross-organization denial.
