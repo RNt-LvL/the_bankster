@@ -2,17 +2,12 @@ import pg from "pg";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { verifyTelegramInitData } from "./telegram-initdata.mjs";
 import { ORG_ID_PATTERN as ORG_ID, hasOnlyKeys, normalizeCustomerInput, normalizeInvoiceInput } from "./b2b-validation.mjs";
+import { canPerformOrganizationAction } from "./authorization.mjs";
 
 const { Pool } = pg;
 const pool = process.env.BANKSTER_DATABASE_URL
   ? new Pool({ connectionString: process.env.BANKSTER_DATABASE_URL, max: 5, idleTimeoutMillis: 10000 })
   : null;
-const ROLE_ACTIONS = Object.freeze({
-  owner: new Set(["read", "manage_customers", "manage_invoices", "manage_members", "transfer_ownership"]),
-  admin: new Set(["read", "manage_customers", "manage_invoices", "manage_members"]),
-  accountant: new Set(["read", "manage_invoices"]),
-  viewer: new Set(["read"])
-});
 const ORG_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
 function json(body, status = 200) {
@@ -73,7 +68,7 @@ async function setTenantContext(client, telegramUserId, organizationId) {
 }
 
 function allowed(role, action) {
-  return Boolean(ROLE_ACTIONS[role]?.has(action));
+  return canPerformOrganizationAction(role, action);
 }
 
 async function readB2B(route, query, identity) {
