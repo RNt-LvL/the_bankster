@@ -64,9 +64,20 @@ test("synthetic initData fallback is disabled unless the explicit test-branch fl
   const identity = verifyTelegramInitDataWithTestFallback(raw, {
     TELEGRAM_BOT_TOKEN: "987654321:REAL_TOKEN_PLACEHOLDER",
     TELEGRAM_TEST_BOT_TOKEN: BOT_TOKEN,
-    BANKSTER_ALLOW_TEST_INITDATA: "true"
+    BANKSTER_ALLOW_TEST_INITDATA: "true",
+    BANKSTER_TEST_BRANCH_ID: "br-gentle-salad-bgd000mg"
   }, NOW);
   assert.equal(identity?.id, 123456789);
+});
+
+test("synthetic fallback is rejected outside the explicitly named isolated test branch", () => {
+  const identity = verifyTelegramInitDataWithTestFallback(signedInitData(), {
+    TELEGRAM_BOT_TOKEN: "987654321:REAL_TOKEN_PLACEHOLDER",
+    TELEGRAM_TEST_BOT_TOKEN: BOT_TOKEN,
+    BANKSTER_ALLOW_TEST_INITDATA: "true",
+    BANKSTER_TEST_BRANCH_ID: "br-production-or-other-branch"
+  }, NOW);
+  assert.equal(identity, null);
 });
 
 test("primary bot token remains preferred and works without test fallback", () => {
