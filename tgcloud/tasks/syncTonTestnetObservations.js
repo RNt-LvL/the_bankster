@@ -1,18 +1,18 @@
-import { fetch, tasks } from "sdk";
+import { cache, fetch, tasks } from "sdk";
 
 const NEON_API = "https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech";
 const RETRY_DELAYS = [5, 15, 30, 60, 120];
 
 function validInput(input) {
   return input && typeof input === "object" &&
-    typeof input.initData === "string" && input.initData.length > 0 && input.initData.length <= 8192 &&
+    typeof input.jobId === "string" && /^[0-9a-f-]{36}$/i.test(input.jobId) &&
     typeof input.organizationId === "string" && input.organizationId.length > 0 && input.organizationId.length <= 128 &&
     typeof input.address === "string" && input.address.length >= 20 && input.address.length <= 76;
 }
 
 async function enqueueAgain(input, delay, consecutiveFailures = 0) {
   await tasks.enqueue("syncTonTestnetObservations", {
-    initData: input.initData,
+    jobId: input.jobId,
     organizationId: input.organizationId,
     address: input.address,
     consecutiveFailures
@@ -21,6 +21,8 @@ async function enqueueAgain(input, delay, consecutiveFailures = 0) {
 
 export default async function (input) {
   if (!validInput(input)) return;
+  const initData = await cache.get("bankster:sync:initData:" + input.jobId);
+  if (typeof initData !== "string" || initData.length < 1 || initData.length > 8192) return;
   const failures = Number.isSafeInteger(input.consecutiveFailures) && input.consecutiveFailures >= 0
     ? input.consecutiveFailures : 0;
 
@@ -30,7 +32,7 @@ export default async function (input) {
       method: "POST",
       headers: { "content-type": "application/json", "accept": "application/json" },
       body: JSON.stringify({
-        initData: input.initData,
+        initData,
         route: "tonTestnetDeposits",
         method: "POST",
         query: {},
