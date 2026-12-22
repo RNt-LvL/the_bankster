@@ -1,4 +1,4 @@
-import { EndpointError, fetch } from "sdk";
+import { cache, EndpointError, fetch } from "sdk";
 
 const NEON_API = "https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech";
 const ALLOWED_METHODS = Object.freeze({
@@ -10,7 +10,10 @@ const ALLOWED_METHODS = Object.freeze({
   b2bMembers: ["GET", "PATCH", "DELETE"],
   b2bInvitations: ["GET", "POST", "DELETE"],
   b2bAcceptInvitation: ["POST"],
-  b2bTransferOwnership: ["POST"]
+  b2bTransferOwnership: ["POST"],
+  tonTestnetDeposits: ["GET", "POST"],
+  tonTestnetObservations: ["GET"],
+  tonTestnetObservationCheck: ["POST"]
 });
 const ROUTES = new Set(Object.keys(ALLOWED_METHODS));
 
@@ -35,6 +38,16 @@ export async function dispatchBanksterApi(route, input, ctx) {
   }
   const query = input.query && typeof input.query === "object" && !Array.isArray(input.query) ? input.query : {};
   const body = input.body && typeof input.body === "object" && !Array.isArray(input.body) ? input.body : {};
+
+  if (route.startsWith("tonTestnet")) {
+    const rateKey = route + ":" + String(query.organizationId ?? body.organizationId ?? "") + ":" + String(query.address ?? body.address ?? query.transactionHash ?? body.transactionHash ?? "");
+    try {
+      if (await cache.get("bankster:rate:" + rateKey)) return response(429, { error: "too_many_requests" });
+      await cache.set("bankster:rate:" + rateKey, true, { ttl: 3 });
+    } catch {
+      // Cache is a best-effort edge throttle; backend authorization and bounds remain mandatory.
+    }
+  }
 
   try {
     const upstream = await fetch(NEON_API + "/v1/b2b/dispatch", {
