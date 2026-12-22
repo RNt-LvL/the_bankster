@@ -102,6 +102,8 @@ jobs:
 
   bundle-neon-function:
     needs: validate
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -135,6 +137,18 @@ jobs:
           path: neon-functions/bankster-api/dist/banksterapi.zip
           if-no-files-found: error
           retention-days: 7
+
+      - name: Stage temporary bundle on isolated branch
+        env:
+          BUNDLE_BRANCH: migration/neon-bundle-${{ github.run_id }}
+        run: |
+          mkdir -p .github/deploy-artifacts
+          base64 -w0 neon-functions/bankster-api/dist/banksterapi.zip > .github/deploy-artifacts/banksterapi.zip.b64
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/deploy-artifacts/banksterapi.zip.b64
+          git commit -m "build: stage isolated Neon function bundle"
+          git push origin HEAD:refs/heads/"$BUNDLE_BRANCH"
 
 
   check-access:
