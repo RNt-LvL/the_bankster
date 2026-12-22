@@ -45,7 +45,7 @@ The following migrations were applied only to Neon test branch `br-gentle-salad-
 - `0022_customer_update_rls_policy.sql`: adds the missing tenant-scoped UPDATE policy for customer edits, paired with the existing narrow column UPDATE grant.
 - `0023_preserve_invitation_attribution.sql`: invitation creator/acceptor references point to `app_users`, not memberships, so removing an accepted member no longer violates invitation-history foreign keys.
 
-The scoped runtime login is `bankster_runtime_login` (NOBYPASSRLS, inheriting the least-privilege `bankster_runtime` role). Its connection string is stored only as Neon Function secret `BANKSTER_DATABASE_URL`. Read-only RLS probes returned no tenant rows without a verified organization context.
+The scoped runtime login is `bankster_runtime_login` (NOBYPASSRLS, inheriting the least-privilege `bankster_runtime` role). Its connection string is stored only as Neon Function secret `BANKSTER_DATABASE_URL`. Read-only RLS probes returned no tenant rows without a verified organization context. Synthetic fixture seed is documented in [tests/neon-live-fixture.sql](../tests/neon-live-fixture.sql); it is for the isolated branch only.
 
 ## Telegram secret and deployment gate
 
