@@ -1,5 +1,6 @@
 import { EndpointError, fetch } from "sdk";
 import { normalizeTonAddress } from "../lib/ton-address.js";
+import { parseMarketPrices, parseTonApiBalance, parseTonApiTransactions, parseTonApiUsdtBalance } from "../lib/ton-account.js";
 
 const TONAPI = "https://tonapi.io/v2";
 const USDT_MASTER = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
@@ -19,61 +20,11 @@ async function getJson(url) {
   }
 }
 
-function parseTransactions(payload) {
-  if (!payload || typeof payload !== "object" || !Array.isArray(payload.transactions)) return [];
-  return payload.transactions.slice(0, MAX_TRANSACTIONS).map((transaction) => {
-    const hash = typeof transaction?.hash === "string" ? transaction.hash : null;
-    const lt = transaction?.lt;
-    const logicalTime = typeof lt === "string" || typeof lt === "number" ? String(lt) : null;
-    const utime = transaction?.utime;
-    const timestamp = Number.isSafeInteger(utime) && utime > 0 ? utime : null;
-    const incoming = transaction?.in_msg;
-    const incomingNano = typeof incoming?.value === "string" && /^\d+$/.test(incoming.value)
-      ? incoming.value
-      : "0";
-    const source = incoming?.source;
-    const incomingFrom = typeof source === "string"
-      ? source
-      : typeof source?.address === "string" ? source.address : null;
-    const outgoing = Array.isArray(transaction?.out_msgs)
-      ? transaction.out_msgs.slice(0, 10).map((message) => {
-          const destination = message?.destination;
-          return {
-            nano: typeof message?.value === "string" && /^\d+$/.test(message.value) ? message.value : "0",
-            destination: typeof destination === "string"
-              ? destination
-              : typeof destination?.address === "string" ? destination.address : null
-          };
-        })
-      : [];
-    return { hash, logicalTime, timestamp, incomingNano, incomingFrom, outgoing };
-  });
-}
-
-function parseUsdtBalance(payload) {
-  if (!payload || typeof payload !== "object" || !Array.isArray(payload.balances)) return null;
-  const expectedMaster = normalizeTonAddress(USDT_MASTER);
-  if (!expectedMaster) return null;
-  const wallet = payload.balances.find((item) =>
-    item && typeof item === "object" && item.jetton &&
-    normalizeTonAddress(item.jetton.address) === expectedMaster
-  );
-  if (!wallet) return "0";
-  return typeof wallet.balance === "string" && /^\d+$/.test(wallet.balance)
-    ? wallet.balance
-    : null;
-}
-
 async function getMarketPrices() {
   const payload = await getJson(
     "https://api.coingecko.com/api/v3/simple/price?ids=the-open-network,tether&vs_currencies=usd"
   );
-  const ton = payload?.["the-open-network"]?.usd;
-  const usdt = payload?.tether?.usd;
-  return {
-    ton: typeof ton === "number" && Number.isFinite(ton) && ton > 0 ? ton : null,
-    usdt: typeof usdt === "number" && Number.isFinite(usdt) && usdt > 0 ? usdt : null
-  };
+  return parseMarketPrices(payload);
 }
 
 export default async function (input, ctx) {
@@ -97,11 +48,11 @@ export default async function (input, ctx) {
 
   return {
     address,
-    balanceNano: account.balance,
+    balanceNano,
     priceUsd: prices.ton,
-    usdtBalance: parseUsdtBalance(jettonPayload),
+    usdtBalance: parseTonApiUsdtBalance(jettonPayload, USDT_MASTER),
     usdtPriceUsd: prices.usdt,
-    transactions: parseTransactions(transactionPayload),
+    transactions: parseTonApiTransactions(transactionPayload),
     fetchedAt: new Date().toISOString()
   };
 }
