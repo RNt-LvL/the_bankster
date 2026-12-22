@@ -736,14 +736,19 @@ async function writeTonTestnet(route, body, identity) {
   return { status: 501, payload: { error: "endpoint_not_migrated" } };
 }
 
-async function handleRead(request, body, botToken) {
+async function handleRead(request, body, environment) {
   if (!/^application\/json\s*(?:;|$)/i.test(request.headers.get("content-type") ?? "")) {
     return json({ error: "invalid_content_type" }, 415);
   }
-  if (typeof botToken !== "string" || botToken.length < 20) {
+  const primaryToken = environment?.TELEGRAM_BOT_TOKEN;
+  const testFallbackEnabled = environment?.BANKSTER_ALLOW_TEST_INITDATA === "true" &&
+    environment?.BANKSTER_TEST_BRANCH_ID === "br-gentle-salad-bgd000mg" &&
+    typeof environment?.TELEGRAM_TEST_BOT_TOKEN === "string" &&
+    environment.TELEGRAM_TEST_BOT_TOKEN.length >= 20;
+  if ((typeof primaryToken !== "string" || primaryToken.length < 20) && !testFallbackEnabled) {
     return json({ error: "identity_verifier_not_configured" }, 503);
   }
-  const identity = verifyTelegramInitData(body?.initData, botToken);
+  const identity = verifyTelegramInitDataWithTestFallback(body?.initData, environment);
   if (!identity) return json({ error: "unauthorized" }, 401);
   const route = body?.route;
   const query = body?.query && typeof body.query === "object" && !Array.isArray(body.query) ? body.query : {};
@@ -798,7 +803,7 @@ export default {
       } catch {
         return json({ error: "invalid_json" }, 400);
       }
-      return handleRead(request, body, process.env.TELEGRAM_BOT_TOKEN);
+      return handleRead(request, body, process.env);
     }
     return json({ error: "not_found" }, 404);
   }
