@@ -44,6 +44,7 @@ test("invoice input enforces positive decimal amounts, supported currencies and 
   assert.equal(normalizeInvoiceInput({ customerId: "c1", amount: "1.1234567890", currency: "TON" }), null);
   assert.equal(normalizeInvoiceInput({ customerId: "c1", amount: "1", currency: "BTC" }), null);
   assert.equal(normalizeInvoiceInput({ customerId: "c1", amount: "1", currency: "TON", dueDate: "2027-02-29" }), null);
+  assert.equal(normalizeInvoiceInput({ customerId: "c1", amount: "1", currency: "TON", dueDate: "0000-01-01" }), null);
   assert.equal(normalizeInvoiceInput({ customerId: "c1", amount: "1", currency: "TON", extra: true }), null);
 });
 
