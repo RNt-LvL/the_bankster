@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { verifyTelegramInitData } from "../neon-functions/bankster-api/index.mjs";
+import { verifyTelegramInitData } from "../neon-functions/bankster-api/telegram-initdata.mjs";
 
 const BOT_TOKEN = "123456789:TEST_TOKEN_FOR_UNIT_TESTS_ONLY";
 const NOW = 1_800_000_000;
