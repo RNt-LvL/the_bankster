@@ -20,6 +20,8 @@ on:
       - "tgcloud/endpoints/b2b*.js"
       - "tgcloud/endpoints/tonTestnet*.js"
       - "tgcloud/tasks/syncTonTestnetObservations.js"
+      - "tgcloud/lib/ton-testnet-sync-task.js"
+      - "tests/telegram-serverless-task.test.mjs"
       - "tgcloud/lib/bankster-api.js"
       - "db/migrations/0008_b2b_customer_update_grant.sql"
       - "db/migrations/0021_atomic_member_role_updates.sql"
@@ -78,6 +80,7 @@ jobs:
           node --check neon-functions/bankster-api/ton-address.mjs
           node --check neon-functions/bankster-api/ton-testnet.mjs
           node --input-type=module --check < tgcloud/tasks/syncTonTestnetObservations.js
+          node --input-type=module --check < tgcloud/lib/ton-testnet-sync-task.js
           for file in tgcloud/endpoints/banksterApi.js tgcloud/endpoints/b2b*.js tgcloud/endpoints/tonTestnet*.js tgcloud/lib/bankster-api.js; do
             node --input-type=module --check < "$file"
           done
