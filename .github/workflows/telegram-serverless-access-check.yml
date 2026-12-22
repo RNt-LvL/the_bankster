@@ -13,6 +13,7 @@ on:
       - "lib/serverless-api.ts"
       - "package.json"
       - "neon-functions/bankster-api/**"
+      - "tests/neon-authorization.test.mjs"
       - "tests/neon-b2b-validation.test.mjs"
       - "tgcloud/endpoints/banksterApi.js"
       - "tests/neon-telegram-initdata.test.mjs"
@@ -64,6 +65,7 @@ jobs:
           node --check neon-functions/bankster-api/index.mjs
           node --check neon-functions/bankster-api/telegram-initdata.mjs
           node --check neon-functions/bankster-api/b2b-validation.mjs
+          node --check neon-functions/bankster-api/authorization.mjs
           node --input-type=module --check < tgcloud/endpoints/banksterApi.js
 
       - name: Run existing test suite
