@@ -23,6 +23,7 @@ on:
       - "tgcloud/lib/bankster-api.js"
       - "db/migrations/0008_b2b_customer_update_grant.sql"
       - "tests/neon-telegram-initdata.test.mjs"
+      - "tests/neon-live-smoke.mjs"
       - "lib/telegram-serverless.ts"
       - "miniapp-vite/**"
       - "tests/serverless-api.test.ts"
@@ -237,3 +238,8 @@ jobs:
           echo "Invalid initData probe HTTP status: $auth_code"
           cat /tmp/neon-auth-probe.json || true
           test "$auth_code" = "401"
+
+      - name: Exercise isolated Stage 2 routes with test-only Telegram identity
+        env:
+          BANKSTER_API_URL: https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech
+        run: node tests/neon-live-smoke.mjs
