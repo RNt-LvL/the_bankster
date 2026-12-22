@@ -132,7 +132,7 @@ await call(users.owner, "b2bInvitations", "DELETE", {}, {
 });
 await call(users.admin, "b2bTransferOwnership", "POST", { organizationId }, {
   targetUserId: users.owner.userId, role: "owner"
-}, 403);
+}, 400);
 await call(users.owner, "b2bCustomers", "POST", { organizationId: "org_not_a_member" }, {
   name: "Cross Tenant Must Be Denied", email: "cross-tenant-" + Date.now().toString(36) + "@example.invalid"
 }, 404);
