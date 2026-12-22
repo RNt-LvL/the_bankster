@@ -11,7 +11,7 @@ This document tracks the 19 Next.js API route handlers from `docs/TELEGRAM_SERVE
 | 2 | `/api/auth/session` | Retire; platform identity is per call | Replacement design only |
 | 3 | `/api/auth/logout` | Retire; optional app revocation requires a separate revocation store | Replacement design only |
 | 4 | `/api/b2b/audit` | B2B audit endpoint | Blocked on trusted persistence |
-| 5 | `/api/b2b/organizations` | B2B organizations endpoint | Blocked on trusted persistence |
+| 5 | `/api/b2b/organizations` | B2B organizations endpoint | Implemented as test-branch Neon Function slice; not enabled until `TELEGRAM_BOT_TOKEN` secret and end-to-end verification are complete |
 | 6 | `/api/b2b/customers` | B2B customers endpoint | Blocked on trusted persistence |
 | 7 | `/api/b2b/invitations` | B2B invitations endpoint | Blocked on atomic persistence |
 | 8 | `/api/b2b/invitations/accept` | Invitation acceptance endpoint | Blocked on atomic persistence |
@@ -51,7 +51,7 @@ See [Telegram Serverless storage feasibility decision](./TELEGRAM_SERVERLESS_STO
 
 ## Why the remaining routes are not marked ported
 
-Telegram Serverless has its own persistent SQLite database and SDK. The existing Bankster B2B repository is PostgreSQL-specific and relies on multi-statement transactions and transaction-local tenant RLS context. There is no verified bridge or data migration between those stores yet. Creating a second empty membership store would make users appear to have no organizations; copying privileged credentials into endpoint code would be unsafe. Therefore B2B, invitation, workspace, observation persistence and ownership mutations remain blocked until a reviewed data-plane and migration plan exists.
+Telegram Serverless has its own persistent SQLite database and SDK. The existing Bankster B2B repository is PostgreSQL-specific and relies on multi-statement transactions and transaction-local tenant RLS context. A transaction-capable Neon Function bridge now exists on the isolated test branch, and organization discovery has a code/deployment slice. The remaining B2B, invitation, workspace, observation persistence and ownership mutations still require individual transactional implementations and tests. The Telegram endpoint adapter is not deployed because the Bot API token secret is not provisioned.
 
 The three auth cookie routes are replaced conceptually by platform-verified per-call identity; no cookie or client-provided `initData` validation is required in the Serverless endpoint itself. The three health probes are operational endpoints and should not be exposed as user-facing Mini App methods.
 
