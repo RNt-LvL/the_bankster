@@ -1,6 +1,10 @@
 # Stage 2 secret provisioning runbook
 
-This is the only external credential still required to run authenticated Telegram end-to-end tests on the isolated migration branch.
+This is the only external credential still required to run authenticated Telegram end-to-end tests on the isolated migration branch, after its data has been approved for testing.
+
+## Confirm test-branch data classification first
+
+The Neon test branch may be a snapshot of another branch. Before enabling real Telegram identity verification, confirm it contains only approved test data, or create a fresh isolated branch with synthetic fixtures. Do not expose copied production data to live bot users merely to run an end-to-end test.
 
 ## Add the Telegram Bot API token to the test function
 
