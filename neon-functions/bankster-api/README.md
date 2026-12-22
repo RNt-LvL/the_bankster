@@ -7,7 +7,7 @@ This function is deployed only to the isolated Neon test branch:
 - Slug: `banksterapi`
 - URL: `https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech`
 - Runtime: Node.js 24
-- Current deployed version: 8 (B2B and TON testnet routes); CSV audit export is in the next deployment.
+- Current deployed version: 9 (B2B, CSV audit and TON testnet routes).
 
 ## Implemented read-only routes
 
