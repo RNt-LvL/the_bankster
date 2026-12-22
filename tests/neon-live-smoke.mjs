@@ -62,7 +62,7 @@ assert.ok(customerId);
 const customerList = await call(users.owner, "b2bCustomers", "GET", { organizationId });
 assert.ok(customerList.data.some((item) => item.id === customerId));
 const customerUpdated = await call(users.owner, "b2bCustomers", "PATCH", { organizationId }, {
-  customerId, name: "Stage 2 E2E Customer Updated", email: "stage2-e2e@example.invalid"
+  customerId, name: "Stage 2 E2E Customer Updated", email: customerEmail
 });
 assert.equal(customerUpdated.data.name, "Stage 2 E2E Customer Updated");
 
