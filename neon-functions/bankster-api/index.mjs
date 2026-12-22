@@ -3,6 +3,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { verifyTelegramInitData } from "./telegram-initdata.mjs";
 import { ORG_ID_PATTERN as ORG_ID, hasOnlyKeys, normalizeCustomerInput, normalizeInvoiceInput } from "./b2b-validation.mjs";
 import { canPerformOrganizationAction } from "./authorization.mjs";
+import { normalizeTonAddress } from "./ton-address.mjs";
+import { getTestnetTransactionPageCursor, matchesTestnetTransaction, parseTestnetIncomingTransfers } from "./ton-testnet.mjs";
 
 const { Pool } = pg;
 const pool = process.env.BANKSTER_DATABASE_URL
@@ -479,6 +481,236 @@ async function writeB2B(route, method, query, body, identity) {
   });
 }
 
+async function readBoundedJson(response, maximumBytes) {
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      total += part.value.byteLength;
+      if (total > maximumBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(part.value);
+    }
+  } catch {
+    return null;
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try { return JSON.parse(new TextDecoder().decode(bytes)); }
+  catch { return null; }
+}
+
+async function fetchTestnetIncomingTransfers(address, cursor = null) {
+  const url = new URL("https://testnet.toncenter.com/api/v2/getTransactions");
+  url.searchParams.set("address", address);
+  url.searchParams.set("limit", "100");
+  if (cursor) {
+    url.searchParams.set("lt", cursor.lt);
+    url.searchParams.set("hash", cursor.hash);
+  }
+  let response;
+  try {
+    response = await fetch(url, {
+      headers: { accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000)
+    });
+  } catch { return null; }
+  if (!response.ok) return null;
+  const payload = await readBoundedJson(response, 2_097_152);
+  const page = getTestnetTransactionPageCursor(payload);
+  const transfers = parseTestnetIncomingTransfers(payload, address);
+  if (!page || transfers === null) return null;
+  const nextCursor = page.transactionCount === 100 ? page.cursor : null;
+  if (page.transactionCount === 100 && !nextCursor) return null;
+  return { transfers, transactionCount: page.transactionCount, nextCursor };
+}
+
+async function readTonTestnet(route, query, identity) {
+  if (route === "tonTestnetDeposits") {
+    const rawAddress = typeof query.address === "string" ? query.address.trim() : "";
+    const address = normalizeTonAddress(rawAddress);
+    if (!address) return { status: 400, payload: { error: "invalid_testnet_address" } };
+    const page = await fetchTestnetIncomingTransfers(address);
+    if (page === null) return { status: 502, payload: { error: "testnet_provider_invalid_response" } };
+    return { data: {
+      network: "ton-testnet", address, observationOnly: true, ledgerCredited: false,
+      transfers: page.transfers
+    }};
+  }
+
+  const organizationId = typeof query.organizationId === "string" ? query.organizationId : "";
+  const rawAddress = typeof query.address === "string" ? query.address.trim() : "";
+  const address = rawAddress ? normalizeTonAddress(rawAddress) : null;
+  const limit = query.limit === undefined ? 100 : Number(query.limit);
+  if (!ORG_ID.test(organizationId) || (rawAddress && !address) ||
+      !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    return { status: 400, payload: { error: "invalid_testnet_observation_query" } };
+  }
+  return withTransaction(async (client) => {
+    const access = await setTenantContext(client, identity.id, organizationId);
+    if (access.error) return { status: access.status, payload: { error: access.error } };
+    const result = await client.query(
+      `SELECT o.transaction_hash, o.logical_time, o.source_address, o.destination_address,
+              o.amount_atomic::text AS amount_atomic, o.block_utime, o.observed_at, o.finality_status
+         FROM public.asset_chain_observations AS o
+         INNER JOIN public.asset_chain_watch_addresses AS w
+           ON w.id = o.watch_address_id AND w.organization_id = o.organization_id
+        WHERE o.organization_id = $1 AND ($2::text IS NULL OR w.address = $2)
+        ORDER BY o.observed_at DESC, o.transaction_hash LIMIT $3`,
+      [organizationId, address, limit]
+    );
+    return { data: {
+      network: "ton-testnet", observationOnly: true, ledgerCredited: false,
+      finalityStatus: "unverified",
+      observations: result.rows.map((row) => ({
+        transactionHash: row.transaction_hash,
+        logicalTime: row.logical_time,
+        source: row.source_address,
+        destination: row.destination_address,
+        amountNano: String(row.amount_atomic),
+        timestamp: row.block_utime === null ? null : Number(row.block_utime),
+        observedAt: new Date(row.observed_at).toISOString(),
+        finalityStatus: row.finality_status
+      }))
+    }};
+  });
+}
+
+async function writeTonTestnet(route, body, identity) {
+  if (route === "tonTestnetDeposits") {
+    const organizationId = typeof body?.organizationId === "string" ? body.organizationId.trim() : "";
+    const address = normalizeTonAddress(body?.address);
+    if (!ORG_ID.test(organizationId) || !address) {
+      return { status: 400, payload: { error: "invalid_testnet_sync_request" } };
+    }
+    const syncState = await withTransaction(async (client) => {
+      const access = await setTenantContext(client, identity.id, organizationId);
+      if (access.error) return { error: access.error, status: access.status };
+      if (!["owner", "admin", "accountant"].includes(access.membership.role)) {
+        return { error: "forbidden", status: 403 };
+      }
+      const result = await client.query(
+        "SELECT history_cursor_lt, history_cursor_hash, history_backfill_complete FROM public.asset_chain_watch_addresses WHERE organization_id = $1 AND network = 'ton-testnet' AND address = $2 LIMIT 1",
+        [organizationId, address]
+      );
+      const row = result.rows[0];
+      return {
+        lt: row?.history_cursor_lt ?? null,
+        hash: row?.history_cursor_hash ?? null,
+        backfillComplete: row?.history_backfill_complete === true
+      };
+    });
+    if (syncState.error) return { status: syncState.status, payload: { error: syncState.error } };
+    const cursor = syncState.backfillComplete || !syncState.lt || !syncState.hash
+      ? null : { lt: syncState.lt, hash: syncState.hash };
+    const page = await fetchTestnetIncomingTransfers(address, cursor);
+    if (page === null) return { status: 502, payload: { error: "testnet_provider_invalid_response" } };
+    const backfillComplete = syncState.backfillComplete || page.transactionCount < 100;
+    const nextCursor = backfillComplete ? null : page.nextCursor;
+    const inserted = await withTransaction(async (client) => {
+      const access = await setTenantContext(client, identity.id, organizationId);
+      if (access.error) throw new Error("ORGANIZATION_ACCESS_CHANGED");
+      if (!["owner", "admin", "accountant"].includes(access.membership.role)) throw new Error("INSUFFICIENT_ROLE");
+      const result = await client.query(
+        "SELECT public.record_ton_testnet_observations($1, $2, $3::jsonb) AS inserted_count",
+        [organizationId, address, JSON.stringify(page.transfers)]
+      );
+      const count = Number(result.rows[0]?.inserted_count ?? 0);
+      if (!Number.isSafeInteger(count) || count < 0 || count > page.transfers.length) throw new Error("INVALID_OBSERVATION_COUNT");
+      await client.query(
+        "SELECT public.update_ton_testnet_observation_cursor($1, $2, $3, $4, $5)",
+        [organizationId, address, nextCursor?.lt ?? null, nextCursor?.hash ?? null, backfillComplete]
+      );
+      return count;
+    });
+    return { data: {
+      network: "ton-testnet", address, observed: page.transfers.length,
+      pageTransactions: page.transactionCount, newlyStored: inserted, nextCursor,
+      historyPageComplete: backfillComplete, observationOnly: true,
+      ledgerCredited: false, finalityStatus: "unverified"
+    }};
+  }
+
+  if (route === "tonTestnetObservationCheck") {
+    const organizationId = typeof body?.organizationId === "string" ? body.organizationId.trim() : "";
+    const transactionHash = typeof body?.transactionHash === "string" ? body.transactionHash.trim() : "";
+    if (!ORG_ID.test(organizationId) || !/^[A-Za-z0-9_+/=-]{16,128}$/.test(transactionHash)) {
+      return { status: 400, payload: { error: "invalid_testnet_observation_check" } };
+    }
+    const target = await withTransaction(async (client) => {
+      const access = await setTenantContext(client, identity.id, organizationId);
+      if (access.error) return { error: access.error, status: access.status };
+      if (!["owner", "admin", "accountant"].includes(access.membership.role)) return { error: "forbidden", status: 403 };
+      const result = await client.query(
+        `SELECT w.address, o.logical_time
+           FROM public.asset_chain_observations o
+           INNER JOIN public.asset_chain_watch_addresses w
+             ON w.id = o.watch_address_id AND w.organization_id = o.organization_id
+          WHERE o.organization_id = $1 AND o.network = 'ton-testnet' AND o.transaction_hash = $2
+          LIMIT 1`,
+        [organizationId, transactionHash]
+      );
+      const row = result.rows[0];
+      return row?.logical_time ? { address: row.address, logicalTime: row.logical_time } : null;
+    });
+    if (target?.error) return { status: target.status, payload: { error: target.error } };
+    if (!target) return { status: 404, payload: { error: "saved_observation_not_found" } };
+
+    const url = new URL("https://testnet.toncenter.com/api/v2/getTransactions");
+    url.searchParams.set("address", target.address);
+    url.searchParams.set("lt", target.logicalTime);
+    url.searchParams.set("hash", transactionHash);
+    url.searchParams.set("limit", "1");
+    url.searchParams.set("archival", "true");
+    let payload = null;
+    try {
+      const response = await fetch(url, {
+        headers: { accept: "application/json" }, cache: "no-store",
+        signal: AbortSignal.timeout(8000)
+      });
+      if (response.ok) payload = await readBoundedJson(response, 2_097_152);
+    } catch {}
+    const found = payload === null ? null : matchesTestnetTransaction(payload, target.logicalTime, transactionHash);
+    if (found === null || found === false) {
+      if (found === null) {
+        await withTransaction(async (client) => {
+          const access = await setTenantContext(client, identity.id, organizationId);
+          if (access.error || !["owner", "admin", "accountant"].includes(access.membership.role)) throw new Error("ACCESS_CHANGED");
+          await client.query("SELECT public.record_ton_testnet_observation_check($1, $2, $3)", [organizationId, transactionHash, "provider_unavailable"]);
+        });
+        return { status: 502, payload: { error: "testnet_provider_unavailable", finalityStatus: "unverified" } };
+      }
+      return { data: {
+        network: "ton-testnet", transactionHash, checkResult: "inconclusive",
+        finalityStatus: "unverified", observationOnly: true, ledgerCredited: false,
+        message: "The provider did not return this transaction in the targeted lookup; this is not proof of non-inclusion."
+      }};
+    }
+    await withTransaction(async (client) => {
+      const access = await setTenantContext(client, identity.id, organizationId);
+      if (access.error || !["owner", "admin", "accountant"].includes(access.membership.role)) throw new Error("ACCESS_CHANGED");
+      await client.query("SELECT public.record_ton_testnet_observation_check($1, $2, $3)", [organizationId, transactionHash, "provider_seen"]);
+    });
+    return { data: {
+      network: "ton-testnet", transactionHash, checkResult: "provider_seen",
+      finalityStatus: "unverified", observationOnly: true, ledgerCredited: false
+    }};
+  }
+
+  return { status: 501, payload: { error: "endpoint_not_migrated" } };
+}
+
 async function handleRead(request, body, botToken) {
   if (!/^application\/json\s*(?:;|$)/i.test(request.headers.get("content-type") ?? "")) {
     return json({ error: "invalid_content_type" }, 415);
@@ -493,13 +725,13 @@ async function handleRead(request, body, botToken) {
   const method = body?.method ?? "GET";
   const allowedMethods = ["GET", "POST", "PATCH", "DELETE"];
   if (!allowedMethods.includes(method)) return json({ error: "method_not_allowed" }, 405);
-  if (!["b2bOrganizations", "b2bWorkspace", "b2bCustomers", "b2bInvoices", "b2bMembers", "b2bAudit", "b2bInvitations", "b2bAcceptInvitation", "b2bTransferOwnership"].includes(route)) {
+  if (!["b2bOrganizations", "b2bWorkspace", "b2bCustomers", "b2bInvoices", "b2bMembers", "b2bAudit", "b2bInvitations", "b2bAcceptInvitation", "b2bTransferOwnership", "tonTestnetDeposits", "tonTestnetObservations", "tonTestnetObservationCheck"].includes(route)) {
     return json({ error: "route_not_supported" }, 404);
   }
   try {
-    const result = method === "GET"
-      ? await readB2B(route, query, identity)
-      : await writeB2B(route, method, query, body?.body, identity);
+    const result = route.startsWith("tonTestnet")
+      ? (method === "GET" ? await readTonTestnet(route, query, identity) : await writeTonTestnet(route, body?.body, identity))
+      : (method === "GET" ? await readB2B(route, query, identity) : await writeB2B(route, method, query, body?.body, identity));
     const status = Number.isInteger(result.status) ? result.status : 200;
     const payload = result.payload ?? (Object.prototype.hasOwnProperty.call(result, "status")
       ? Object.fromEntries(Object.entries(result).filter(([key]) => key !== "status"))
