@@ -789,7 +789,7 @@ export default {
       return json({
         ok: databaseReady,
         service: "bankster-api",
-        version: 4,
+        version: 5,
         databaseConfigured: Boolean(pool),
         databaseReady
       }, databaseReady ? 200 : 503);
