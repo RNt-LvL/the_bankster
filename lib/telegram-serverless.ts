@@ -8,7 +8,7 @@ export type TelegramServerlessApi = {
   call<T>(
     name: string,
     input: Record<string, unknown>,
-    callback: (error: TelegramServerlessError | null, result?: T) => void
+    callback: (error: TelegramServerlessError | null, result?: unknown) => void
   ): void;
 };
 
