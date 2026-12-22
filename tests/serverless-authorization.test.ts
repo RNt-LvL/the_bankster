@@ -4,6 +4,7 @@ import {
   canPerformOrganizationAction,
   getOrganizationRolePermissions,
   getVerifiedTelegramUserId,
+  matchesVerifiedTelegramIdentity,
   isOrganizationRole,
   resolveOrganizationAccess,
   validateOrganizationSelector
@@ -15,6 +16,14 @@ test("verified identity is read only from platform context", () => {
   assert.equal(getVerifiedTelegramUserId({ initData: { user: { id: "42" } } }), null);
   assert.equal(getVerifiedTelegramUserId({ user: { id: 42 } }), null);
   assert.equal(getVerifiedTelegramUserId({ initData: { user: { id: Number.MAX_SAFE_INTEGER + 1 } } }), null);
+});
+
+test("Neon responses must match the platform-verified Telegram identity", () => {
+  const ctx = { initData: { user: { id: 987654321 } } };
+  assert.equal(matchesVerifiedTelegramIdentity(ctx, { identity: { telegramUserId: 987654321 } }), true);
+  assert.equal(matchesVerifiedTelegramIdentity(ctx, { identity: { telegramUserId: 987654322 } }), false);
+  assert.equal(matchesVerifiedTelegramIdentity(ctx, {}), false);
+  assert.equal(matchesVerifiedTelegramIdentity({}, { identity: { telegramUserId: 987654321 } }), false);
 });
 
 test("role matrix separates owner, admin, accountant and viewer", () => {
