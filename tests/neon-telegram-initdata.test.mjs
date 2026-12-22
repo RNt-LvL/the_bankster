@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { verifyTelegramInitData } from "../neon-functions/bankster-api/telegram-initdata.mjs";
+import { verifyTelegramInitData, verifyTelegramInitDataWithTestFallback } from "../neon-functions/bankster-api/telegram-initdata.mjs";
 
 const BOT_TOKEN = "123456789:TEST_TOKEN_FOR_UNIT_TESTS_ONLY";
 const NOW = 1_800_000_000;
@@ -53,4 +53,27 @@ test("rejects malformed or missing identity", () => {
   assert.equal(verifyTelegramInitData("", BOT_TOKEN, NOW), null);
   assert.equal(verifyTelegramInitData(signedInitData({ user: JSON.stringify({ id: "123", first_name: "Test" }) }), BOT_TOKEN, NOW), null);
   assert.equal(verifyTelegramInitData(signedInitData(), "", NOW), null);
+});
+
+test("synthetic initData fallback is disabled unless the explicit test-branch flag is true", () => {
+  const raw = signedInitData();
+  assert.equal(verifyTelegramInitDataWithTestFallback(raw, {
+    TELEGRAM_BOT_TOKEN: "987654321:REAL_TOKEN_PLACEHOLDER",
+    TELEGRAM_TEST_BOT_TOKEN: BOT_TOKEN
+  }, NOW), null);
+  const identity = verifyTelegramInitDataWithTestFallback(raw, {
+    TELEGRAM_BOT_TOKEN: "987654321:REAL_TOKEN_PLACEHOLDER",
+    TELEGRAM_TEST_BOT_TOKEN: BOT_TOKEN,
+    BANKSTER_ALLOW_TEST_INITDATA: "true"
+  }, NOW);
+  assert.equal(identity?.id, 123456789);
+});
+
+test("primary bot token remains preferred and works without test fallback", () => {
+  const identity = verifyTelegramInitDataWithTestFallback(signedInitData(), {
+    TELEGRAM_BOT_TOKEN: BOT_TOKEN,
+    TELEGRAM_TEST_BOT_TOKEN: "unused-test-token",
+    BANKSTER_ALLOW_TEST_INITDATA: "false"
+  }, NOW);
+  assert.equal(identity?.id, 123456789);
 });
