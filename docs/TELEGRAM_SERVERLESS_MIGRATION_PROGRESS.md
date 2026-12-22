@@ -20,7 +20,7 @@ PR: [#57 — WIP Telegram Serverless migration](https://github.com/RNt-LvL/the_b
 
 ### Neon Function vertical slice
 
-- Neon Function `banksterapi`, deployment 25, is active on isolated test branch `br-gentle-salad-bgd000mg`, Node.js 24.
+- Neon Function `banksterapi`, deployment 27, is active on isolated test branch `br-gentle-salad-bgd000mg`, Node.js 24.
 - `BANKSTER_DATABASE_URL` is a Neon Function secret containing a scoped `bankster_runtime_login` connection (LOGIN + NOBYPASSRLS, inherits `bankster_runtime`).
 - The function independently verifies Telegram WebApp initData, checks auth-date freshness, rejects duplicate parameters and compares the signed user ID with the platform identity returned by the Telegram adapter.
 - Health smoke executes `SELECT 1` through the scoped DB connection. Latest response: HTTP 200, `databaseReady: true`, build version 5.
@@ -29,7 +29,7 @@ PR: [#57 — WIP Telegram Serverless migration](https://github.com/RNt-LvL/the_b
 ### B2B and TON routes
 
 - Neon Function implements organizations, workspace GET/bootstrap POST, customers CRUD, invoices GET/create/void, members GET/role change/removal, audit JSON/CSV, invitations list/create/revoke/accept, ownership transfer, and TON testnet deposit observations/read/check routes.
-- GitHub Actions run #164 (`51195309287`) passed the live isolated route smoke using signed synthetic Telegram identities. It covered tenant membership, role boundaries (owner/admin/accountant/viewer), CRUD, audit JSON/CSV, invitation acceptance/replay rejection, ownership transfer, and testnet observation persistence/read/check paths.
+- GitHub Actions run #173 (`51196173967`) passed the live isolated route smoke using signed synthetic Telegram identities. It covered tenant membership, role boundaries (owner/admin/accountant/viewer), CRUD, audit JSON/CSV, invitation acceptance/replay rejection, ownership transfer, and testnet observation persistence/read/check paths.
 - The adapter rejects a successful Neon response if its verified Telegram user ID differs from the platform-verified `ctx.initData.user.id`.
 - Testnet routes store unverified observations only; no testnet or mainnet ledger crediting was moved.
 
@@ -51,7 +51,7 @@ Applied only to the isolated test branch (not production):
 
 ## Validation
 
-- GitHub Actions run #164 (`51195309287`) passed: syntax checks, complete test suite, TypeScript, Next.js rollback build, Vite build, Telegram CLI access check, targeted static deployment, hosted Mini App smoke, Neon health/DB smoke and isolated B2B/TON live route smoke.
+- GitHub Actions run #173 (`51196173967`) passed: syntax checks, complete test suite, TypeScript, Next.js rollback build, Vite build, Telegram CLI access check, targeted static deployment, hosted Mini App smoke, Neon health/DB smoke and isolated B2B/TON live route smoke.
 - GitHub Actions run #136 (`51192615678`) passed the backfill task unit tests.
 - Run #141 (`51193172666`) passed the platform/Neon identity comparison tests.
 - No actual Telegram user's initData has yet been tested end-to-end through the Telegram Serverless adapter because the real BotFather token is not provisioned.
@@ -71,3 +71,31 @@ Applied only to the isolated test branch (not production):
 - No Neon production branch migration or Telegram Serverless DB schema migration was run.
 - No full `tgcloud push` mirror was run.
 - PR #57 remains draft/open and unmerged.
+
+## Stage 3 — Neon access and tenant isolation
+
+**Status: isolated test branch validated; production cutover pending**
+
+- The Neon Function uses a dedicated `bankster_runtime_login` connection secret, with a NOBYPASSRLS read/write role that inherits the narrowly scoped `bankster_runtime` grants.
+- The function independently validates Telegram initData and binds the resulting Telegram ID to the platform-verified Serverless identity before any route operation.
+- RLS, membership checks and PostgreSQL transactions were exercised on the isolated test branch, including cross-organization denial.
+- Migrations 0021–0024 have only been applied to the isolated test branch. Production RLS/schema/roles/grants remain unchanged.
+
+## Stage 4 — TON and payments
+
+**Status: read-only TON deployed; testnet proof-credit SQL boundary tested; verifier integration pending**
+
+- Read-only TON balance/history is available through the deployed `getTonAccount` endpoint; quote refresh runs in a Serverless Task.
+- Testnet observation endpoints are implemented but not deployed; observations remain unverified and never credit the ledger.
+- Added test-branch migration `0024_atomic_testnet_deposit_credit.sql`, with a NOLOGIN proof-owner role and an EXECUTE-only verifier boundary. Its function is hard-coded to `ton-testnet` and atomically records proof, ledger entries and deposit status using an idempotency key.
+- `db/tests/verified_testnet_deposit_credit.sql` passed on the isolated Neon test branch: first credit, duplicate delivery, mismatched replay, wrong receive address, fractional amount, balanced entries and no direct verifier table writes.
+- The Go TON proof verifier remains testnet-only for end-to-end account-history checks. It is not connected to the SQL credit function; there is no verifier login or pinned checkpoint provisioned, and no real chain deposit was credited. Mainnet credit remains impossible.
+
+## Stage 5 — cutover
+
+**Status: static site published; BotFather and production cutover intentionally pending**
+
+- Hosted Vite Mini App URL: https://app8830868593.tgcloud.ai/.
+- CI run #173 (`51196173967`) passed validation, builds, CLI access, static deployment and hosted-app smoke.
+- The BotFather Mini App URL has not been changed. No production Neon migration, production payment operation or production switch has been performed.
+- Real Telegram end-to-end auth is still blocked on provisioning the real BotFather token as a write-only Neon Function secret; the synthetic token remains isolated to the test branch.
