@@ -57,6 +57,7 @@ export function verifyTelegramInitData(raw, botToken, nowSeconds = Math.floor(Da
 export function verifyTelegramInitDataWithTestFallback(raw, config, nowSeconds = Math.floor(Date.now() / 1000)) {
   const primary = verifyTelegramInitData(raw, config?.TELEGRAM_BOT_TOKEN, nowSeconds);
   if (primary) return primary;
-  if (config?.BANKSTER_ALLOW_TEST_INITDATA !== "true") return null;
+  if (config?.BANKSTER_ALLOW_TEST_INITDATA !== "true" ||
+      config?.BANKSTER_TEST_BRANCH_ID !== "br-gentle-salad-bgd000mg") return null;
   return verifyTelegramInitData(raw, config?.TELEGRAM_TEST_BOT_TOKEN, nowSeconds);
 }
