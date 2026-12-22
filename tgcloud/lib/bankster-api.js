@@ -66,8 +66,10 @@ export async function dispatchBanksterApi(route, input, ctx) {
     if (route === "tonTestnetDeposits" && input.method === "POST" && upstream.ok &&
         payload?.data?.historyPageComplete === false) {
       try {
+        const jobId = crypto.randomUUID();
+        await cache.set("bankster:sync:initData:" + jobId, input.initData, { ttl: 86400 });
         await tasks.enqueue("syncTonTestnetObservations", {
-          initData: input.initData,
+          jobId,
           organizationId: body.organizationId,
           address: payload.data.address,
           consecutiveFailures: 0
