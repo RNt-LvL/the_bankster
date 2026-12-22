@@ -7,9 +7,20 @@ const ALLOWED_ROUTES = new Set([
   "b2bTransferOwnership", "tonTestnetObservations", "tonTestnetObservationCheck",
   "tonTestnetDeposits"
 ]);
-const READ_ROUTES = new Set([
-  "b2bWorkspace", "b2bOrganizations", "b2bCustomers", "b2bInvoices", "b2bAudit", "b2bMembers"
-]);
+const ALLOWED_METHODS = Object.freeze({
+  b2bWorkspace: ["GET", "POST"],
+  b2bOrganizations: ["GET"],
+  b2bCustomers: ["GET", "POST", "PATCH", "DELETE"],
+  b2bInvoices: ["GET", "POST", "PATCH"],
+  b2bAudit: ["GET"],
+  b2bMembers: ["GET", "PATCH", "DELETE"],
+  b2bInvitations: ["GET", "POST", "DELETE"],
+  b2bAcceptInvitation: ["POST"],
+  b2bTransferOwnership: ["POST"],
+  tonTestnetObservations: ["GET"],
+  tonTestnetObservationCheck: ["POST"],
+  tonTestnetDeposits: ["GET", "POST"]
+});
 
 function response(status, payload) {
   return { status, payload };
@@ -22,13 +33,8 @@ export default async function (input, ctx) {
   }
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       !ALLOWED_ROUTES.has(input.route) ||
-      !["GET", "POST", "PATCH", "DELETE"].includes(input.method)) {
-    throw new EndpointError("Invalid API request.", { code: "INVALID_API_REQUEST" });
-  }
-
-  // Read-only B2B vertical slice. Every write and every unported route remains
-  // fail-closed until its atomic Neon implementation and security tests exist.
-  if (input.method !== "GET" || !READ_ROUTES.has(input.route)) {
+      !["GET", "POST", "PATCH", "DELETE"].includes(input.method) ||
+      !ALLOWED_METHODS[input.route]?.includes(input.method)) {
     return response(501, { error: "endpoint_not_migrated" });
   }
   if (input.route === "b2bAudit" && input.query?.format === "csv") {
@@ -40,12 +46,21 @@ export default async function (input, ctx) {
   const query = input.query && typeof input.query === "object" && !Array.isArray(input.query)
     ? input.query
     : {};
+  const body = input.body && typeof input.body === "object" && !Array.isArray(input.body)
+    ? input.body
+    : {};
 
   try {
-    const upstream = await fetch(NEON_API + "/v1/b2b/read", {
+    const upstream = await fetch(NEON_API + "/v1/b2b/dispatch", {
       method: "POST",
       headers: { "content-type": "application/json", "accept": "application/json" },
-      body: JSON.stringify({ initData: input.initData, route: input.route, query })
+      body: JSON.stringify({
+        initData: input.initData,
+        route: input.route,
+        method: input.method,
+        query,
+        body
+      })
     });
     let payload;
     try { payload = await upstream.json(); }
