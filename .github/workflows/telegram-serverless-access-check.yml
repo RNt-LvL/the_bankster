@@ -31,6 +31,9 @@ jobs:
       - name: Type-check project
         run: npm run lint
 
+      - name: Build Next.js reference app
+        run: npm run build
+
   check-access:
     needs: validate
     runs-on: ubuntu-latest
