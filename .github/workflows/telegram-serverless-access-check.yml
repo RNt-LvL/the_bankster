@@ -14,9 +14,12 @@ on:
       - "package.json"
       - "neon-functions/bankster-api/**"
       - "tests/neon-authorization.test.mjs"
+      - "tests/neon-ton-testnet.test.mjs"
       - "tests/neon-b2b-validation.test.mjs"
       - "tgcloud/endpoints/banksterApi.js"
       - "tgcloud/endpoints/b2b*.js"
+      - "tgcloud/endpoints/tonTestnet*.js"
+      - "tgcloud/tasks/syncTonTestnetObservations.js"
       - "tgcloud/lib/bankster-api.js"
       - "db/migrations/0008_b2b_customer_update_grant.sql"
       - "tests/neon-telegram-initdata.test.mjs"
@@ -67,7 +70,10 @@ jobs:
           node --check neon-functions/bankster-api/telegram-initdata.mjs
           node --check neon-functions/bankster-api/b2b-validation.mjs
           node --check neon-functions/bankster-api/authorization.mjs
-          for file in tgcloud/endpoints/banksterApi.js tgcloud/endpoints/b2b*.js tgcloud/lib/bankster-api.js; do
+          node --check neon-functions/bankster-api/ton-address.mjs
+          node --check neon-functions/bankster-api/ton-testnet.mjs
+          node --input-type=module --check < tgcloud/tasks/syncTonTestnetObservations.js
+          for file in tgcloud/endpoints/banksterApi.js tgcloud/endpoints/b2b*.js tgcloud/endpoints/tonTestnet*.js tgcloud/lib/bankster-api.js; do
             node --input-type=module --check < "$file"
           done
 
