@@ -154,39 +154,40 @@ async function readB2B(route, query, identity) {
     }
 
     if (route === "b2bAudit") {
-      const rawLimit = query.limit === undefined ? "100" : String(query.limit);
-      const limit = Number(rawLimit);
-      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000) {
-        return { status: 400, payload: { error: "invalid_limit" } };
-      }
+      const isCsv = query.format === "csv";
       const result = await client.query(
-        "SELECT id, actor_user_id, event_type, subject_type, subject_id, metadata, created_at FROM public.organization_audit_events ORDER BY created_at DESC, id DESC LIMIT $1",
-        [limit]
+        "SELECT id, actor_user_id, event_type, subject_type, subject_id, created_at FROM public.organization_audit_events ORDER BY created_at DESC, id DESC LIMIT $1",
+        [isCsv ? 1000 : 100]
       );
-      if (query.format === "csv") {
+      if (isCsv) {
         const csvCell = (value) => {
-          const text = value === null || value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
-          return '"' + text.replace(/"/g, '""') + '"';
+          const text = value === null || value === undefined ? "" : String(value);
+          const first = text.trimStart()[0];
+          const safe = first && "=+-@".includes(first) ? "'" + text : text;
+          return '"' + safe.replace(/"/g, '""') + '"';
         };
         const rows = [
-          ["id", "actor_user_id", "event_type", "subject_type", "subject_id", "metadata", "created_at"],
+          ["Event ID", "Occurred at (UTC)", "Event type", "Actor", "Subject type", "Subject ID"],
           ...result.rows.map((row) => [
-            row.id, row.actor_user_id, row.event_type, row.subject_type,
-            row.subject_id, row.metadata, new Date(row.created_at).toISOString()
+            row.id,
+            new Date(row.created_at).toISOString(),
+            row.event_type,
+            row.actor_user_id ? "Telegram member" : "System",
+            row.subject_type,
+            row.subject_id ?? ""
           ])
         ];
         return {
-          csv: rows.map((row) => row.map(csvCell).join(",")).join(String.fromCharCode(13, 10)) + String.fromCharCode(13, 10),
-          filename: "bankster-audit-" + organizationId + ".csv"
+          csv: "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join(String.fromCharCode(13, 10)) + String.fromCharCode(13, 10),
+          filename: "the-bankster-audit-" + new Date().toISOString().slice(0, 10) + ".csv"
         };
       }
       return { data: result.rows.map((row) => ({
         id: row.id, actorUserId: row.actor_user_id, eventType: row.event_type,
-        subjectType: row.subject_type, subjectId: row.subject_id, metadata: row.metadata,
+        subjectType: row.subject_type, subjectId: row.subject_id,
         createdAt: new Date(row.created_at).toISOString()
       })) };
     }
-
     return { status: 501, payload: { error: "endpoint_not_migrated" } };
   });
 }
