@@ -18,6 +18,12 @@ PR: [#57 — WIP Telegram Serverless migration](https://github.com/RNt-LvL/the_b
 
 ## Stage 2 — backend implemented and isolated E2E-tested; Telegram cutover pending
 
+### Deployment configuration change (2026-12-23)
+
+- Extracted the Neon Function URL from `bankster-api-core.js` into `tgcloud/lib/backend-config.js`.
+- The current migration source is explicitly pinned to the isolated test branch `br-gentle-salad-bgd000mg`; a unit test checks the environment marker, branch ID and HTTPS host.
+- Telegram Serverless projects are one-bot projects and do not expose Node.js `process.env` in runtime modules. Production must therefore be deployed as a separately linked Telegram Serverless project/bot with a separately reviewed backend config and separate CLI access credentials. No production URL has been inserted and no endpoint modules have been pushed.
+
 ### Neon Function vertical slice
 
 - Neon Function `banksterapi`, deployment 27, is active on isolated test branch `br-gentle-salad-bgd000mg`, Node.js 24.
