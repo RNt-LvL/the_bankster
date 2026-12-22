@@ -835,12 +835,22 @@ export default function Home() {
     setTonAccount(null);
     setTonLoading(true);
     setTonError("");
-    fetch(`/api/ton/account?address=${encodeURIComponent(address)}`, { signal: controller.signal })
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "TON data is unavailable.");
-        return data as TonAccount;
-      })
+    const serverlessClient = getTelegramServerlessClient();
+    const loadTonAccount = async () => {
+      if (serverlessClient) {
+        const data = await serverlessClient.call<TonAccount>("getTonAccount", { address });
+        if (!data || typeof data.balanceNano !== "string" || !/^\\d+$/.test(data.balanceNano) ||
+            !Array.isArray(data.transactions) || typeof data.fetchedAt !== "string") {
+          throw new Error("Telegram Serverless returned an invalid TON account response.");
+        }
+        return data;
+      }
+      const response = await fetch(`/api/ton/account?address=${encodeURIComponent(address)}`, { signal: controller.signal });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "TON data is unavailable.");
+      return data as TonAccount;
+    };
+    loadTonAccount()
       .then(setTonAccount)
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
