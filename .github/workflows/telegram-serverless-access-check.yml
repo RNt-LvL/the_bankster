@@ -123,3 +123,18 @@ jobs:
           fi
           npx --yes @tgcloud/cli fetch
           npx --yes @tgcloud/cli push dist/ tgcloud/endpoints/getTelegramProfile.js tgcloud/endpoints/getTonAccount.js tgcloud/lib/telegram-profile.js tgcloud/lib/ton-address.js tgcloud/lib/ton-account.js
+
+      - name: Smoke-test hosted static Mini App
+        run: |
+          url="https://app8830868593.tgcloud.ai/"
+          code=""
+          for attempt in $(seq 1 12); do
+            code="$(curl -sS -o /tmp/bankster-miniapp.html -w '%{http_code}' "$url" || true)"
+            if [ "$code" = "200" ]; then break; fi
+            sleep 3
+          done
+          test "$code" = "200"
+          grep -q 'id="root"' /tmp/bankster-miniapp.html
+          asset="$(grep -oE 'src="/assets/[^"]+"' /tmp/bankster-miniapp.html | head -n 1 | cut -d '"' -f 2)"
+          test -n "$asset"
+          curl --fail --silent --show-error "$url$asset" -o /dev/null
