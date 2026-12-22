@@ -42,7 +42,8 @@ export default async function (input, ctx) {
     getMarketPrices()
   ]);
 
-  if (!account || typeof account.balance !== "string" || !/^\d+$/.test(account.balance)) {
+  const balanceNano = parseTonApiBalance(account);
+  if (balanceNano === null) {
     fail("TON balance could not be verified. Please retry later.", "TON_PROVIDER_UNAVAILABLE");
   }
 
