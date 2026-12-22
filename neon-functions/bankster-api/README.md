@@ -7,23 +7,22 @@ This function is deployed only to the isolated Neon test branch:
 - Slug: `banksterapi`
 - URL: `https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech`
 - Runtime: Node.js 24
-- Current deployed version: see Neon Functions for the active deployment.
+- Current deployed version: 5.
 
-## Implemented route
+## Implemented read-only routes
 
-`POST /v1/organizations`
+`POST /v1/b2b/read` accepts `{ "initData": "<raw Telegram.WebApp.initData>", "route": "...", "query": { ... } }`.
 
-Request body: `{ "initData": "<raw Telegram.WebApp.initData>" }`
+Implemented route keys: `b2bOrganizations`, `b2bWorkspace`, `b2bCustomers`, `b2bInvoices`, `b2bMembers`, `b2bAudit` (JSON only).
 
 The function:
 1. Independently verifies Telegram's signed initData using `TELEGRAM_BOT_TOKEN` stored as a Neon Function secret.
 2. Rejects duplicate parameters, malformed signatures, expired auth_date, excessive future skew and malformed user objects.
 3. Uses only the user ID from the verified signed payload.
 4. Connects using `BANKSTER_DATABASE_URL`, a dedicated test-branch login inherited from the non-login `bankster_runtime` role. It does not use the owner URL.
-5. Calls the fixed-purpose `public.list_telegram_user_organizations(bigint)` function and returns only the user's memberships.
-6. Returns authenticated responses with `Cache-Control: no-store`.
-
-The Mini App Serverless adapter additionally compares the returned Telegram ID with platform-verified `ctx.initData.user.id`. Thus both trust boundaries must agree.
+5. Resolves organization membership through the fixed-purpose `public.list_telegram_user_organizations(bigint)` function before setting tenant context.
+6. Reads tenant tables inside a PostgreSQL transaction with `app.current_organization_id` set only after membership verification; existing RLS remains active.
+7. Returns authenticated responses with `Cache-Control: no-store` and a verified Telegram ID for the Serverless adapter to compare with `ctx.initData.user.id`.
 
 ## Test branch role setup
 
@@ -37,6 +36,6 @@ The test branch owner was granted `SET TRUE, INHERIT FALSE` membership in `banks
 
 ## Not yet implemented
 
-Only organization discovery is implemented in this function. Customers, invoices, members, invitations, audit, workspace bootstrap, ownership transfer, TON observation persistence and deposit/ledger operations are not ported. They must use the same verified identity boundary, re-check organization membership/role inside the transaction, set `app.current_organization_id` transaction-locally, and preserve atomicity.
+Only read-only B2B GET operations are implemented in this function. All B2B writes, invitations, ownership transfer, CSV audit export, TON observation persistence and deposit/ledger operations are not ported. They must use the same verified identity boundary, re-check organization membership/role inside the transaction, set `app.current_organization_id` transaction-locally, and preserve atomicity.
 
 The function has been deployed to the isolated test branch. A live end-to-end Telegram-authenticated organization query is not yet validated because the bot token secret is not provisioned. Do not deploy the Telegram adapter or change the Mini App's production route until that test passes.
