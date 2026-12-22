@@ -110,3 +110,8 @@ Applied only to the isolated test branch (not production):
 - CI run #173 (`51196173967`) passed validation, builds, CLI access, static deployment and hosted-app smoke.
 - The BotFather Mini App URL has not been changed. No production Neon migration, production payment operation or production switch has been performed.
 - Real Telegram end-to-end auth is still blocked on provisioning the real BotFather token as a write-only Neon Function secret; the synthetic token remains isolated to the test branch.
+
+
+## Production cutover runbook
+
+The ordered gates for real Telegram identity, targeted backend deployment, production Neon migration, TON verifier readiness and the final BotFather switch are documented in [TELEGRAM_SERVERLESS_PRODUCTION_CUTOVER.md](TELEGRAM_SERVERLESS_PRODUCTION_CUTOVER.md). BotFather remains the final manual action and has not been changed.
