@@ -21,6 +21,16 @@ Branch: `migration/telegram-serverless`
 
 - Reviewed the existing B2B organization discovery, workspace selection, audit read path, repository authorization service, PostgreSQL transaction wrapper and tenant RLS policies. Added `docs/B2B_SERVERLESS_READ_ONLY_GATE.md` with the exact current authorization contract, the unsafe Data API gap, a least-privilege first-slice design and a cross-tenant negative-test matrix. No B2B endpoint was exposed because the required secure Neon transport/JWT claim design is not yet proven.
 
+
+## Stage 1 — static React Mini App
+
+- Added a separate Vite build under `miniapp-vite/` that mounts the existing React screen component, TON Connect provider, complete existing stylesheet and public brand assets. The existing screen source and design are reused rather than recreated.
+- The Vite build writes the static bundle to repository-root `dist/`; `tgcloud.jsonc` configures Telegram Serverless static hosting with SPA fallback and immutable caching for hashed assets.
+- Removed browser calls to Next.js API routes and the cookie-session login/logout fallback from the static UI. Telegram identity now requires the platform-verified `getTelegramProfile` endpoint; TON account reads require `getTonAccount`.
+- Added a fixed allow-list adapter that routes the existing B2B and testnet UI operations through the `banksterApi` Serverless bridge contract. Added tests for every route mapping and rejection of unknown paths. The actual B2B/testnet server operations are not yet implemented; these screens remain visible and fail closed until the later backend stage.
+- Added a GitHub Actions validation/deployment workflow. It builds the existing rollback app and Vite static app, runs the test suite/type-check, verifies no frame-blocking headers are emitted, checks Telegram CLI access, then uses a targeted `tgcloud push` for `dist/` and only the already-reviewed read-only profile/TON modules. It does not perform a full module mirror, database migration or BotFather URL change.
+- Static deployment will occur only after the workflow completes successfully. No claim of deployment or build success is made before that run is observed.
+
 ## Not migrated yet
 
 - The Next.js frontend is still the active app. It has not been converted to a static Vite build. An isolated plain-HTML prototype exists in `miniapp-prototype/`; it calls `getTelegramProfile` and renders only the allow-listed response. It is not wired into hosting or deployment.
