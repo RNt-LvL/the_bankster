@@ -51,11 +51,8 @@ export default async function (input, ctx) {
     try { payload = await upstream.json(); }
     catch { return response(503, { error: "backend_unavailable" }); }
 
-    const returnedId = payload?.data?.identity?.id;
-    // The Neon Function currently returns the verified identity for the
-    // organizations response; other read routes are checked against the
-    // request's verified context before being enabled below.
-    if (upstream.ok && input.route === "b2bOrganizations" && returnedId !== verifiedUserId) {
+    const returnedId = payload?.identity?.telegramUserId;
+    if (upstream.ok && returnedId !== verifiedUserId) {
       return response(401, { error: "telegram_identity_mismatch" });
     }
     return response(upstream.status, payload);
