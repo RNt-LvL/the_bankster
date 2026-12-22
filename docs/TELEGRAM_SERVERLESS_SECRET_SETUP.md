@@ -1,26 +1,29 @@
 # Stage 2 secret provisioning runbook
 
-This is the only external credential still required to run authenticated Telegram end-to-end tests on the isolated migration branch, after its data has been approved for testing.
+The isolated Neon Function already has:
 
-## Confirm test-branch data classification first
+- `BANKSTER_DATABASE_URL`: scoped `bankster_runtime_login` connection for the test branch.
+- `TELEGRAM_BOT_TOKEN`: a synthetic CI-only test value, not the Bankster bot token.
 
-The Neon test branch may be a snapshot of another branch. Before enabling real Telegram identity verification, confirm it contains only approved test data, or create a fresh isolated branch with synthetic fixtures. Do not expose copied production data to live bot users merely to run an end-to-end test.
+The test-only value lets CI create signed fake Telegram initData and verify the backend's HMAC boundary. It cannot authenticate real Telegram Mini App users.
 
-## Add the Telegram Bot API token to the test function
+## Replace the test token with the real BotFather token
 
-1. Open Neon project `rough-smoke-39343281`.
-2. Select the isolated test branch `br-gentle-salad-bgd000mg`.
-3. Open Functions → `banksterapi` → Environment / Secrets.
-4. Add a write-only secret named `TELEGRAM_BOT_TOKEN` with the Bot API token for the Bankster bot from BotFather.
-5. Save/redeploy the function if the Console requires it.
+1. Confirm the Neon branch `br-gentle-salad-bgd000mg` is approved for testing. It contains synthetic Stage 2 fixtures; do not copy it to a live user-facing path.
+2. Open Neon project `rough-smoke-39343281`.
+3. Select branch `br-gentle-salad-bgd000mg`.
+4. Open Functions → `banksterapi` → Environment / Secrets.
+5. Replace the existing write-only `TELEGRAM_BOT_TOKEN` value with the Bankster bot's real Bot API token from BotFather.
+6. Save/redeploy the function if the Console requires it.
 
-Do not paste the token into ChatGPT, GitHub source, a workflow file, the Mini App, or Telegram Serverless modules. Do not replace `BANKSTER_DATABASE_URL`; that secret already contains the scoped NOBYPASSRLS test-branch login.
+Do not paste the token into ChatGPT, GitHub source, a workflow file, the Mini App, Telegram Serverless modules or artifacts. Do not replace `BANKSTER_DATABASE_URL`.
 
-## After provisioning
+## After replacing the token
 
-- Deploy the dedicated Telegram Serverless endpoint modules from `tgcloud/endpoints/` and `tgcloud/lib/bankster-api.js` using the targeted CLI push (never a full project mirror).
-- Run a real Telegram Mini App request and verify that the platform context ID equals the independently verified initData ID.
-- Run the B2B/TON test-branch end-to-end suite, including cross-tenant denial, role boundaries, invitation replay/expiry, atomic audit writes, ownership transfer, observation idempotency and background task continuation.
+- Run the invalid-initData probe (must return 401) and a real Telegram Mini App request (must authenticate).
+- Targeted-deploy the B2B/TON endpoint modules from `tgcloud/endpoints/`, `tgcloud/lib/bankster-api.js`, and `tgcloud/tasks/syncTonTestnetObservations.js`. Do not run a full project mirror.
+- Verify that the platform context ID equals the independently verified Neon identity.
+- Observe task continuation with real signed initData and complete positive provider-match reconciliation testing.
 - Keep production Neon, Render, BotFather Mini App URL and ledger crediting unchanged until a separate rollout approval.
 
-The Neon Function currently fails closed with 503 for authenticated calls while `TELEGRAM_BOT_TOKEN` is absent. This is intentional.
+The Stage 2 isolated backend route tests passed using the synthetic token. They do not prove the real bot token is configured or that the Telegram Serverless adapter has been deployed.
