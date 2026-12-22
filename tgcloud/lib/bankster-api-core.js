@@ -1,6 +1,7 @@
 import { getVerifiedTelegramUserId, matchesVerifiedTelegramIdentity } from "./authorization.js";
+import { BANKSTER_BACKEND } from "./backend-config.js";
 
-const NEON_API = "https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech";
+const NEON_API = BANKSTER_BACKEND.baseUrl;
 const ALLOWED_METHODS = Object.freeze({
   b2bWorkspace: ["GET", "POST"],
   b2bOrganizations: ["GET"],
