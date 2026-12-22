@@ -128,11 +128,23 @@ await call(users.admin, "b2bTransferOwnership", "POST", { organizationId }, {
   targetUserId: users.owner.userId
 });
 
+const testnetAddress = "0:" + "a".repeat(64);
+const depositSync = await call(users.owner, "tonTestnetDeposits", "POST", {}, {
+  organizationId, address: testnetAddress
+});
+assert.equal(depositSync.data.observationOnly, true);
+assert.equal(depositSync.data.ledgerCredited, false);
+assert.equal(depositSync.data.historyPageComplete, true);
+const depositLookup = await call(users.owner, "tonTestnetDeposits", "GET", { address: testnetAddress });
+assert.ok(Array.isArray(depositLookup.data.transfers));
 const observations = await call(users.owner, "tonTestnetObservations", "GET", { organizationId });
 assert.ok(Array.isArray(observations.data.observations));
 await call(users.owner, "tonTestnetObservationCheck", "POST", {}, {
   organizationId, transactionHash: "invalid"
 }, 400);
+await call(users.owner, "tonTestnetObservationCheck", "POST", {}, {
+  organizationId, transactionHash: "F".repeat(64)
+}, 404);
 await call(users.owner, "b2bCustomers", "GET", { organizationId: "org_not_a_member" }, {}, 404);
 
 console.log("Neon isolated Stage 2 live smoke: all B2B auth, tenant, CRUD, invitation, audit, ownership and TON observation route checks passed.");
