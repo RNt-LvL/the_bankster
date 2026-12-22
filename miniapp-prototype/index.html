@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#101318" />
+    <title>Bankster · Telegram Mini App</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="https://telegram.org/js/telegram-web-app.js?65"></script>
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand-mark" aria-hidden="true">B</div>
+        <div>
+          <p class="eyebrow">BANKSTER</p>
+          <h1>Account access</h1>
+        </div>
+        <span class="status" id="runtime-status">Checking</span>
+      </header>
+
+      <section class="panel">
+        <p class="eyebrow">TELEGRAM IDENTITY</p>
+        <h2 id="profile-title">Connecting securely…</h2>
+        <p class="muted" id="profile-copy">Waiting for Telegram to verify this Mini App session.</p>
+        <dl class="details" id="profile-details" hidden></dl>
+        <div class="notice" id="notice" role="status" aria-live="polite">
+          Your Telegram identity is checked by the Serverless endpoint. The browser does not submit a user ID.
+        </div>
+        <button id="retry" type="button" hidden>Try again</button>
+      </section>
+
+      <footer>
+        <span>Migration preview</span>
+        <span>Read-only · No financial actions</span>
+      </footer>
+    </main>
+  </body>
+</html>
