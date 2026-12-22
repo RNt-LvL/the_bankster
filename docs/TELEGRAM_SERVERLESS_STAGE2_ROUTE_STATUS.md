@@ -7,25 +7,25 @@ This document tracks the 19 Next.js API route handlers from `docs/TELEGRAM_SERVE
 
 | # | Existing route | Serverless target | Status |
 |---:|---|---|---|
-| 1 | `/api/auth/telegram` | Platform verified `ctx.initData`; no cookie issuer | Replacement design only |
-| 2 | `/api/auth/session` | Retire; platform identity is per call | Replacement design only |
-| 3 | `/api/auth/logout` | Retire; optional app revocation requires a separate revocation store | Replacement design only |
-| 4 | `/api/b2b/audit` | B2B audit endpoint | JSON GET implemented on test branch; CSV export not ported; adapter not enabled pending secret/E2E tests |
-| 5 | `/api/b2b/organizations` | B2B organizations endpoint | GET implemented on test branch; adapter not enabled pending `TELEGRAM_BOT_TOKEN` secret and E2E tests |
-| 6 | `/api/b2b/customers` | B2B customers endpoint | GET/POST/PATCH/DELETE implemented on test branch; narrow customer UPDATE grant is in migration 0008 and applied only to test branch; no E2E validation yet |
-| 7 | `/api/b2b/invitations` | B2B invitations endpoint | GET/POST/DELETE implemented on test branch; no E2E validation yet |
-| 8 | `/api/b2b/invitations/accept` | Invitation acceptance endpoint | POST calls fixed-purpose atomic SQL function on test branch; no E2E validation yet |
-| 9 | `/api/b2b/invoices` | B2B invoices endpoint | GET/POST/PATCH implemented on test branch; no E2E validation yet |
-| 10 | `/api/b2b/members` | B2B members endpoint | GET/PATCH/DELETE implemented on test branch; no E2E validation yet |
-| 11 | `/api/b2b/ownership/transfer` | Ownership transfer endpoint | POST calls fixed-purpose ownership-transfer SQL function on test branch; requires E2E/concurrency tests and separate operational approval |
-| 12 | `/api/b2b/workspace` | Workspace read/bootstrap | GET/POST implemented on test branch; POST calls atomic workspace bootstrap function; no E2E validation yet |
+| 1 | `/api/auth/telegram` | Platform identity + `getTelegramProfile` | Replaced in the Mini App flow; legacy Next.js handler retained only for rollback |
+| 2 | `/api/auth/session` | Retired from Mini App flow | No cookie session endpoint is called; platform identity is per endpoint call |
+| 3 | `/api/auth/logout` | Retired from Mini App flow | No Bankster cookie session exists in the Serverless flow; app-level revocation remains a separate future feature |
+| 4 | `/api/b2b/audit` | B2B audit endpoint | JSON GET and bounded CSV export implemented in Neon Function v9 on test branch; adapter not enabled pending secret/E2E tests |
+| 5 | `/api/b2b/organizations` | B2B organizations endpoint | GET implemented in Neon Function v9 on test branch; adapter not enabled pending `TELEGRAM_BOT_TOKEN` secret and E2E tests |
+| 6 | `/api/b2b/customers` | B2B customers endpoint | GET/POST/PATCH/DELETE implemented in Neon Function v9; narrow customer UPDATE grant is in migration 0008 and applied only to test branch; no E2E validation yet |
+| 7 | `/api/b2b/invitations` | B2B invitations endpoint | GET/POST/DELETE implemented in Neon Function v9 on test branch; no E2E validation yet |
+| 8 | `/api/b2b/invitations/accept` | Invitation acceptance endpoint | POST calls fixed-purpose atomic SQL function in Neon Function v9; no E2E validation yet |
+| 9 | `/api/b2b/invoices` | B2B invoices endpoint | GET/POST/PATCH implemented in Neon Function v9 on test branch; no E2E validation yet |
+| 10 | `/api/b2b/members` | B2B members endpoint | GET/PATCH/DELETE implemented in Neon Function v9 on test branch; no E2E validation yet |
+| 11 | `/api/b2b/ownership/transfer` | Ownership transfer endpoint | POST calls fixed-purpose ownership-transfer SQL function in Neon Function v9; requires E2E/concurrency tests and separate operational approval |
+| 12 | `/api/b2b/workspace` | Workspace read/bootstrap | GET/POST implemented in Neon Function v9; POST calls atomic workspace bootstrap function; no E2E validation yet |
 | 13 | `/api/health/config` | Private operational diagnostic | Not exposed to Mini App |
 | 14 | `/api/health/database` | Private operational diagnostic | Not exposed to Mini App |
 | 15 | `/api/health/telegram` | Private operational diagnostic | Not exposed to Mini App |
 | 16 | `/api/ton/account` | Existing `getTonAccount` | Read-only account lookup exists; quote refresh moved to task |
-| 17 | `/api/ton/testnet-deposits` | Testnet observation endpoint(s) | Blocked on trusted persistence for POST |
-| 18 | `/api/ton/testnet-observations` | Testnet observation endpoint | Blocked on trusted persistence |
-| 19 | `/api/ton/testnet-observations/check` | Testnet provider check endpoint | Blocked on trusted persistence |
+| 17 | `/api/ton/testnet-deposits` | Testnet observation endpoint(s) | GET/POST implemented in Neon Function v9; POST persists idempotent observations and cursor atomically; background task continues historical pages. No ledger credit. E2E/token gate remains. |
+| 18 | `/api/ton/testnet-observations` | Testnet observation endpoint | GET implemented in Neon Function v9 with membership check and RLS. E2E/token gate remains. |
+| 19 | `/api/ton/testnet-observations/check` | Testnet provider check endpoint | POST implemented in Neon Function v9; provider match is recorded as evidence only, not finality proof or credit. E2E/token gate remains. |
 
 ## Implemented in this slice
 
@@ -45,7 +45,7 @@ This document tracks the 19 Next.js API route handlers from `docs/TELEGRAM_SERVE
 
 ## Neon Function vertical slice
 
-A transaction-capable Neon Function has now been deployed on the isolated test branch. It uses a dedicated NOBYPASSRLS login inherited from `bankster_runtime`, independently verifies raw Telegram `initData` with a write-only `TELEGRAM_BOT_TOKEN` secret, and calls `list_telegram_user_organizations`. The database URL is held as a Neon Function secret, not in the Telegram runtime or browser. The Telegram Serverless adapter and frontend now contain the forwarding code, but the adapter is not deployed and the Telegram bot-token secret is not provisioned. The vertical slice is therefore code/deployment groundwork, not a completed route cutover.
+Neon Function version 9 is active on the isolated test branch. It uses a dedicated NOBYPASSRLS login inherited from `bankster_runtime`, independently verifies raw Telegram `initData` with a write-only `TELEGRAM_BOT_TOKEN` secret, and calls `list_telegram_user_organizations`. The database URL is held as a Neon Function secret, not in the Telegram runtime or browser. The Telegram Serverless adapter and frontend now contain dedicated forwarding modules for all B2B and TON testnet routes, but those endpoint modules are not deployed and the Telegram bot-token secret is not provisioned. The backend code is deployed to the isolated branch, but no authenticated route cutover is complete.
 
 ## Storage feasibility decision
 
@@ -53,9 +53,9 @@ See [Telegram Serverless storage feasibility decision](./TELEGRAM_SERVERLESS_STO
 
 ## Why the remaining routes are not marked ported
 
-Telegram Serverless has its own persistent SQLite database and SDK. The existing Bankster B2B repository is PostgreSQL-specific and relies on multi-statement transactions and transaction-local tenant RLS context. A transaction-capable Neon Function bridge now exists on the isolated test branch, and organization discovery has a code/deployment slice. The remaining B2B, invitation, workspace, observation persistence and ownership mutations still require individual transactional implementations and tests. The Telegram endpoint adapter is not deployed because the Bot API token secret is not provisioned.
+Telegram Serverless has its own persistent SQLite database and SDK. The existing Bankster B2B repository is PostgreSQL-specific and relies on multi-statement transactions and transaction-local tenant RLS context. The Neon Function implements the B2B and TON testnet route methods on the isolated test branch. The remaining acceptance work is live Telegram end-to-end testing, concurrency/rollback tests, deployment of the dedicated Telegram endpoint modules after the Bot API token secret is provisioned, and observing the background task. The Telegram adapter is not deployed because the Bot API token secret is not provisioned.
 
-The three auth cookie routes are replaced conceptually by platform-verified per-call identity; no cookie or client-provided `initData` validation is required in the Serverless endpoint itself. The three health probes are operational endpoints and should not be exposed as user-facing Mini App methods.
+The three auth cookie routes are replaced by platform-verified per-call identity. The Telegram endpoint compares the platform identity with the identity independently verified by the Neon Function; raw client `initData` is never trusted without HMAC verification. The three health probes are operational endpoints and should not be exposed as user-facing Mini App methods.
 
 ## Background task rules
 
