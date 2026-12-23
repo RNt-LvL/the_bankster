@@ -4,7 +4,7 @@ import { TON_MAINNET_CONFIG_BOC_BASE64 } from "./fixtures/ton-mainnet-config.js"
 import { decodeTONConfigParam, parseTONCatchainConfigCell } from "../tgcloud/lib/ton-config-params.js";
 import { parseTONValidatorSetConfigCell } from "../tgcloud/lib/ton-validator-set.js";
 
-test("extracts validator and catchain parameters from a real mainnet config BOC", () => {
+test("extracts validator and catchain parameters from a real mainnet config BOC", async () => {
   const validatorsParam = decodeTONConfigParam(TON_MAINNET_CONFIG_BOC_BASE64, 34);
   const validatorSet = await parseTONValidatorSetConfigCell(validatorsParam.boc, validatorsParam.rootIndex);
   assert.ok(validatorSet.total > 0);
