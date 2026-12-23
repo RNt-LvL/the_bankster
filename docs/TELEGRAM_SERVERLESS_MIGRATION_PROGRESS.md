@@ -279,3 +279,41 @@ Telegram's official Serverless documentation states that runtime modules can acc
 The current `tgcloud/lib/bankster-api-core.js` still sends B2B and TON API requests to the production Neon Function at `/v1/b2b/dispatch`. Therefore the Mini App and Telegram endpoints are deployed on Telegram Serverless, but not all application compute has been moved there yet. The Neon Function remains a separate application runtime.
 
 Read-only inspection confirmed that the Neon Data API is currently disabled on both the production branch and the isolated test branch. Telegram Serverless modules can use only the platform SDK and project modules at runtime (no npm packages or filesystem), so the current `pg`-based Neon Function cannot simply be imported into TGCloud. The next migration phase must replace that function boundary with a reviewed HTTP database-access design while preserving PostgreSQL transactions and tenant isolation. Production Data API must not be enabled with default grants or without a tested JWT/RLS design.
+
+
+## Stage 4 — production Telegram SQLite B2B runtime and Neon export bridge (2026-12-23)
+
+**Status: Telegram modules deployed and database smoke-tested; production data import is owner-triggered and not yet confirmed.**
+
+- Telegram Serverless production snapshot revision 29 contains 39 modules, including the B2B SQLite repository and write paths, TON testnet SQLite observation paths, and the migration importer.
+- The deployed SQLite schema is verified: 19 required tables, 14 required B2B triggers, no missing tables or triggers. The additive schema was already in sync at deployment time.
+- Production tasks ran successfully:
+  - TON observation uniqueness is now tenant-scoped: `organization_id + network + transaction_hash`.
+  - 14 B2B audit/integrity triggers installed.
+  - SQLite trigger smoke passed: owner membership, invitation acceptance, ownership transfer, customer/invoice delete guard and audit events.
+  - Database verification returned `ok: true`, schema version 4.
+- The B2B Mini App owner flow now attempts an idempotent import on workspace load. It calls a Neon export route restricted to the signed-in organization owner; the importer writes parent rows first, verifies each imported row and per-table counts, records a SHA-256 digest and marks the migration complete only after parity checks. It does not export Telegram auth sessions or initData replay records.
+- Neon export access is limited to SELECT. Migration `0025_runtime_asset_export_select.sql` grants the runtime role read access to six asset tables whose forced RLS policies remain enabled; applied to both the isolated test branch and production. No ledger write privilege was added.
+- The Neon Function export route is deployed to production as deployment 6. The same export route passed the isolated live smoke in GitHub Actions run #284.
+- Production source row counts at the last read-only audit: app_users 1, organizations 1, memberships 1, customers 1, invoices 0, audit events 1, invitations 1. Asset accounts, ledger entries/transactions, TON observations/checks/proofs/deposits/watch addresses and TON key-block checkpoints are all empty.
+- The production data itself has **not yet been imported into Telegram SQLite in a verified owner session**. The first owner opening the deployed Mini App should trigger the import automatically; the result must then be checked in the Telegram SQLite migration marker/counts before treating the data cutover as complete.
+- The Mini App and Telegram modules were deployed by run #284; hosted static smoke, production Neon health (HTTP 200 / databaseReady true) and invalid-initData rejection (HTTP 401) passed.
+
+## Stage 5 — TON observations in Telegram SQLite
+
+**Status: observation-only runtime deployed; cryptographic deposit verification and crediting remain disabled.**
+
+- Testnet incoming observations are now fetched and stored directly in Telegram SQLite. The observation table uses tenant-scoped deduplication and exact atomic amount strings.
+- Long-history continuation is queued as a Telegram Serverless task. The task re-checks the Telegram user’s current organization membership and role before writing more observations.
+- Provider rechecks are stored as provider observations only. They are not cryptographic inclusion proofs; finality remains `unverified`, and the code never credits a ledger balance.
+- Tests cover provider parsing, cursor paging, idempotent observation insertion and background continuation.
+- The Go verifier package contains key-block link verification, operator-pinned checkpoint/CAS interfaces, validator-signature quorum checks and proof-checked account-history routines. It is not yet integrated into the Telegram V8 runtime. The runtime still lacks a completed, independently bootstrapped and exercised masterchain trust chain and a complete JS verifier path.
+- No authenticated TON checkpoint is provisioned in production; the production checkpoint table is empty. Do not enable testnet or mainnet ledger credits until the verifier is ported/integrated, independent checkpoint bootstrap and fork/conflict handling are established, and positive/negative proof vectors pass end-to-end.
+
+## Remaining cutover gates
+
+1. Confirm the production owner-triggered Neon -> Telegram SQLite import has run; compare imported counts and digest/parity for the real organization.
+2. Run live Mini App B2B read/write and invitation flows against the imported Telegram SQLite organization; keep Neon read-only as rollback until this is accepted.
+3. Finish and integrate TON masterchain/key-block trust, validator transitions, Merkle/account inclusion, finality and replay protection entirely in the Telegram runtime; then run the complete testnet deposit cycle. Ledger credit remains disabled until this passes.
+4. Remove Neon Function fallback only after all production B2B/TON routes are served locally and parity is demonstrated.
+5. Keep Render and Neon available for rollback until the production cutover is verified. Render has not been disabled.
