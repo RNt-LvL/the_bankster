@@ -43,6 +43,39 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
   }
   const query = input.query && typeof input.query === "object" && !Array.isArray(input.query) ? input.query : {};
   const body = input.body && typeof input.body === "object" && !Array.isArray(input.body) ? input.body : {};
+  const backendMode = db ? await db.get(
+    "SELECT config_value FROM bankster_runtime_config WHERE config_key='backend_mode' LIMIT 1",
+    {}
+  ) : null;
+  const sqliteOnly = backendMode?.config_value === "sqlite_only";
+
+  if (sqliteOnly && route === "b2bMigrationImport") {
+    return response(200, { imported: false, alreadyCurrent: true, source: "telegram_sqlite" });
+  }
+
+  if (sqliteOnly && route.startsWith("b2b")) {
+    if (input.method === "GET") {
+      const local = await readB2BFromSQLite({ route, query, telegramUserId: verifiedUserId, db });
+      if (local !== null) return local;
+      if (route === "b2bOrganizations") return { data: [] };
+      return response(503, { error: "sqlite_route_unavailable" });
+    }
+    const writeScope = typeof body.organizationId === "string" && body.organizationId
+      ? body.organizationId
+      : route === "b2bAcceptInvitation" ? "invitation" : "workspace";
+    const writeLock = "bankster:b2b:sqlite-only:" + writeScope;
+    if (!await cache.add(writeLock, verifiedUserId, { ttl: 60 })) {
+      return response(409, { error: "organization_write_in_progress" });
+    }
+    try {
+      const local = await writeB2BToSQLite({
+        route, method: input.method, query, body, telegramUserId: verifiedUserId, db
+      });
+      return local ?? response(503, { error: "sqlite_route_unavailable" });
+    } finally {
+      try { await cache.delete(writeLock); } catch {}
+    }
+  }
 
   if (route === "b2bMigrationImport") {
     const organizationId = typeof body.organizationId === "string" ? body.organizationId : "";
@@ -132,6 +165,7 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
         db, fetch, tasks
       });
     }
+    if (sqliteOnly) return response(503, { error: "sqlite_route_unavailable" });
   }
 
   try {
