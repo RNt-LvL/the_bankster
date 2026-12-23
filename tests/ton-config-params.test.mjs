@@ -6,7 +6,7 @@ import { parseTONValidatorSetConfigCell } from "../tgcloud/lib/ton-validator-set
 
 test("extracts validator and catchain parameters from a real mainnet config BOC", () => {
   const validatorsParam = decodeTONConfigParam(TON_MAINNET_CONFIG_BOC_BASE64, 34);
-  const validatorSet = parseTONValidatorSetConfigCell(validatorsParam.boc, validatorsParam.rootIndex);
+  const validatorSet = await parseTONValidatorSetConfigCell(validatorsParam.boc, validatorsParam.rootIndex);
   assert.ok(validatorSet.total > 0);
   assert.ok(validatorSet.main > 0);
   assert.ok(validatorSet.totalWeight > 0n);
