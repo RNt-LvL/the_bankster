@@ -86,3 +86,18 @@ test("testnet sync route checks tenant role and queues history continuation", as
   assert.equal(queued[0], "syncTonTestnetObservations");
   assert.equal(queued[1].telegramUserId, 123);
 });
+
+test("incremental polling of a completed watch does not restart historical backfill", async () => {
+  const updates = [];
+  const db = {
+    async get() { return { id: "watch-1", history_backfill_complete: 1 }; },
+    async run(query, values) { updates.push({ query, values }); return { changes: 0 }; }
+  };
+  const page = { transfers: [], transactionCount: 100, cursor: { lt: "55", hash: "D".repeat(32) } };
+  const saved = await persistTonTestnetPage({ db, organizationId: "org-1", address, page });
+  assert.equal(saved.historyPageComplete, true);
+  assert.equal(saved.nextCursor, null);
+  const update = updates.find((item) => item.query.includes("UPDATE asset_chain_watch_addresses"));
+  assert.equal(update.values[":complete"], 1);
+  assert.equal(update.values[":lt"], null);
+});
