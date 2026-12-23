@@ -149,6 +149,7 @@ jobs:
           node --input-type=module --check < tgcloud/tasks/checkBanksterMigrationStatus.js
           node --input-type=module --check < tgcloud/tasks/activateBanksterSQLiteOnly.js
           node --input-type=module --check < tgcloud/tasks/pinTONOfficialTrustAnchors.js
+          node --input-type=module --check < tgcloud/tasks/smokeWasmRuntime.js
           node --input-type=module --check < tgcloud/tasks/rollbackBanksterToNeon.js
           node --input-type=module --check < tgcloud/tasks/cleanupServerlessSmokeData.js
           node --input-type=module --check < tgcloud/tasks/verifyBanksterDatabase.js
@@ -329,6 +330,7 @@ jobs:
           npx --yes @tgcloud/cli run tasks/smokeBanksterNeonImport '{}'
           npx --yes @tgcloud/cli run tasks/smokeTonTestnetSQLite '{}'
           npx --yes @tgcloud/cli run tasks/smokeTonProofPrimitives '{}'
+          npx --yes @tgcloud/cli run tasks/smokeWasmRuntime '{}'
           npx --yes @tgcloud/cli run tasks/verifyBanksterDatabase '{}'
           npx --yes @tgcloud/cli run tasks/cleanupServerlessSmokeData '{}'
           npx --yes @tgcloud/cli run tasks/checkBanksterMigrationStatus '{}'
