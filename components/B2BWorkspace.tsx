@@ -82,6 +82,21 @@ export function B2BWorkspace({ organizationId, role }: { organizationId: string;
 
   useEffect(() => { void load(); }, [load]);
 
+  async function importLegacyData() {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await api<{ imported: boolean; alreadyCurrent?: boolean; counts?: Record<string, number> }>(
+        "/api/b2b/migrate",
+        { method: "POST", body: JSON.stringify({ organizationId }) }
+      );
+      const total = Object.values(result.counts ?? {}).reduce((sum, value) => sum + value, 0);
+      setNotice(result.alreadyCurrent
+        ? "Legacy data is already synchronized."
+        : "Legacy import verified. " + total + " rows checked across the workspace.");
+      await load();
+    } catch (e) { setError(messageFor(e)); } finally { setBusy(false); }
+  }
+
   async function submitCustomer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true); setError(""); setNotice("");
@@ -139,7 +154,8 @@ export function B2BWorkspace({ organizationId, role }: { organizationId: string;
 
   return (
     <section className="b2b-panel">
-      <div className="section-title"><h2>Business tools</h2><span>POSTGRESQL WORKSPACE</span></div>
+      <div className="section-title"><h2>Business tools</h2><span>WORKSPACE</span></div>
+      {role === "owner" && <button type="button" className="refresh-button" disabled={busy || loading} onClick={() => void importLegacyData()}>IMPORT LEGACY DATA</button>}
       <nav className="b2b-tabs" aria-label="Business sections">
         {(["customers", "invoices", "team", "activity"] as Tab[]).map((item) => <button key={item} type="button" className={tab === item ? "selected" : ""} onClick={() => setTab(item)}>{item === "team" ? "Team" : item[0].toUpperCase() + item.slice(1)}</button>)}
       </nav>
