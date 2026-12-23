@@ -141,6 +141,9 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
   if (existing?.status === "importing" && existing.source_digest !== digest) {
     return { status: 409, payload: { error: "source_changed_during_import" } };
   }
+  if (existing && !["importing", "complete"].includes(existing.status)) {
+    return { status: 409, payload: { error: "invalid_migration_marker_state" } };
+  }
 
   if (!existing) {
     await db.run(sql`INSERT INTO bankster_migration_runs
