@@ -6,7 +6,8 @@ import {
   parseMarketPrices,
   parseTonApiBalance,
   parseTonApiTransactions,
-  parseTonApiUsdtBalance
+  parseTonApiUsdtBalance,
+  readBoundedJson
 } from "../tgcloud/lib/ton-account.js";
 
 const USDT_MASTER = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
@@ -92,4 +93,24 @@ test("rate-limits TON account calls per verified Telegram user", async () => {
 test("fails open when the optional TON account edge cache is unavailable", async () => {
   const cache = { async add() { throw new Error("cache unavailable"); } };
   assert.equal(await consumeTonAccountRateLimit(cache, 123456), true);
+});
+
+
+test("reads bounded JSON provider responses", async () => {
+  const response = new Response(JSON.stringify({ balance: "123" }), {
+    headers: { "content-type": "application/json" }
+  });
+  assert.deepEqual(await readBoundedJson(response, 128), { balance: "123" });
+});
+
+test("rejects oversized JSON provider responses", async () => {
+  const response = new Response(JSON.stringify({ value: "x".repeat(256) }), {
+    headers: { "content-type": "application/json" }
+  });
+  await assert.rejects(readBoundedJson(response, 32), /exceeds the configured byte limit/);
+});
+
+test("rejects malformed JSON provider responses", async () => {
+  const response = new Response("{invalid");
+  await assert.rejects(readBoundedJson(response, 128), SyntaxError);
 });
