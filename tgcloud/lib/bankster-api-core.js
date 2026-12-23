@@ -3,6 +3,8 @@ import { BANKSTER_BACKEND } from "./backend-config.js";
 import { importBanksterOrganizationFromNeon } from "./bankster-neon-import.js";
 import { readB2BFromSQLite } from "./bankster-sqlite-b2b.js";
 import { writeB2BToSQLite } from "./bankster-sqlite-b2b-write.js";
+import { readB2BFromSQLite } from "./bankster-sqlite-b2b.js";
+import { writeB2BToSQLite } from "./bankster-sqlite-b2b-write.js";
 
 const NEON_API = BANKSTER_BACKEND.baseUrl;
 const ALLOWED_METHODS = Object.freeze({
@@ -41,6 +43,17 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
   }
   const query = input.query && typeof input.query === "object" && !Array.isArray(input.query) ? input.query : {};
   const body = input.body && typeof input.body === "object" && !Array.isArray(input.body) ? input.body : {};
+
+  if (route.startsWith("b2b") && route !== "b2bMigrationImport" && input.method === "GET") {
+    const localResult = await readB2BFromSQLite({ route, query, telegramUserId: verifiedUserId, db });
+    if (localResult !== null) return localResult;
+  }
+  if (route.startsWith("b2b") && route !== "b2bMigrationImport" && input.method !== "GET") {
+    const localResult = await writeB2BToSQLite({
+      route, method: input.method, query, body, telegramUserId: verifiedUserId, db
+    });
+    if (localResult !== null) return localResult;
+  }
 
   if (route === "b2bMigrationImport") {
     return await importBanksterOrganizationFromNeon({
