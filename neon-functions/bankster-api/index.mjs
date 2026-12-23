@@ -73,6 +73,7 @@ function allowed(role, action) {
   return canPerformOrganizationAction(role, action);
 }
 
+// Owner-scoped migration export is read-only and excludes auth sessions and replay secrets.
 async function readB2B(route, query, identity) {
   if (route === "b2bMigrationExport") {
     const organizationId = typeof query.organizationId === "string" ? query.organizationId : "";
