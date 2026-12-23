@@ -1,6 +1,6 @@
 # Telegram Serverless — current migration state
 
-Last verified: 2026-12-23 04:15 UTC  
+Last verified: 2026-12-23 04:16 UTC  
 Repository: `RNt-LvL/the_bankster`  
 Migration branch: `migration/telegram-serverless`  
 PR: [#57](https://github.com/RNt-LvL/the_bankster/pull/57) — open, not merged
@@ -39,6 +39,10 @@ The TON background sync now takes its backend URL from `BANKSTER_BACKEND.baseUrl
 The TON account endpoint now applies a per-verified-Telegram-user cache throttle (3-second window) and a shared provider limiter (TonAPI: 5-second start spacing; TonCenter: 2-second spacing). It caches balances and transaction history for 30 seconds and jetton balances for 5 minutes, applies 10-second upstream timeouts, and rejects JSON bodies above 1 MiB. TonCenter is used as a fallback for balance, transaction history and USDT jetton data when TonAPI cannot provide valid data. Market-price refreshes run as a background task with a 5-second timeout and a 64 KiB response limit. Helpers and tests are in `tgcloud/lib/ton-account.js` and `tests/telegram-serverless-ton.test.ts`.
 
 GitHub Actions run #217 passed all validation, test, type-check, build, Telegram Serverless access, bundle and deployment jobs. Its test suite reported 235 passed, 0 failed and 5 skipped. It deployed the provider-spacing and TonCenter fallback changes to snapshot revision 13; the static app and production Neon health/auth smoke tests passed (HTTP 200 / invalid initData 401).
+
+GitHub Actions run #452 (`51245003997`) passed every job: validation, unit/integration tests, type-check, rollback build, Vite build, Telegram CLI access, Neon Function bundle, isolated Neon B2B/TON smoke, Telegram Serverless deploy, hosted static asset smoke and production Neon health/auth-negative smoke. The TON primitive smoke now passes its Merkle, Ed25519, validator-set parsing and block-signature checks; it explicitly reports `validatorSetAuthenticated: false`, `finalityVerified: false`, and `creditAuthorized: false`. Production health returned HTTP 200 with `databaseReady: true`; invalid initData returned HTTP 401. The deployment installed the B2B and TON credit-guard triggers; the credit guard confirms TON ledger writes remain blocked and mainnet credit is disabled.
+
+The post-deploy migration status task reports `backend_mode: neon_fallback`, zero organizations imported into Telegram Serverless SQLite, and two pinned trust-anchor checkpoint records (mainnet seqno 46894135; testnet seqno 58834988). Production organization/customer data therefore remains in Neon and is accessed through the Neon fallback; no customer data was copied into the Telegram Serverless SQLite database.
 
 ## Legacy route disposition
 
