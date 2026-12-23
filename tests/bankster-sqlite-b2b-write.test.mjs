@@ -39,7 +39,7 @@ test("creates a local workspace and owner identity when SQLite-only mode has no 
     db
   });
   assert.equal(result.role, "owner");
-  assert.match(result.organizationId, /^org_[0-9a-f-]{36}$/);
+  assert.match(result.organizationId, /^org_[0-9a-f]{32}$/);
   assert.ok(db.calls.some((call) => call.query.includes("INSERT INTO app_users")));
   const organizationInsert = db.calls.find((call) => call.query.includes("INSERT INTO organizations"));
   assert.equal(organizationInsert.params[":name"], "New local business");
