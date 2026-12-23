@@ -82,7 +82,7 @@ export default async function () {
     if (taskResult.status !== "requeued" || !taskQueued ||
         taskQueued.name !== "syncTonTestnetObservations" ||
         taskQueued.input.telegramUserId !== telegramUserId) {
-      throw new Error("TON_SQLITE_BACKGROUND_CONTINUATION_FAILED");
+      throw new Error("TON_SQLITE_BACKGROUND_CONTINUATION_FAILED:" + JSON.stringify({ taskResult, taskQueued }));
     }
 
     const observations = await db.get(
