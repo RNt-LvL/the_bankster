@@ -19,7 +19,8 @@ const REQUIRED_TABLES = Object.freeze([
   "asset_deposits",
   "asset_receive_addresses",
   "asset_staking_positions",
-  "ton_keyblock_checkpoints"
+  "ton_keyblock_checkpoints",
+  "bankster_migration_runs"
 ]);
 
 export default async function () {
@@ -31,7 +32,7 @@ export default async function () {
   }
   return {
     ok: true,
-    schemaVersion: 2,
+    schemaVersion: 3,
     requiredTables: REQUIRED_TABLES.length,
     missing: []
   };
