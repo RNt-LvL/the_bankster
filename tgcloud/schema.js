@@ -307,3 +307,13 @@ export const tonKeyblockCheckpoints = table("ton_keyblock_checkpoints", {
   seqnoCheck: check("ton_keyblock_checkpoints_seqno_check", sql`${t.masterchainSeqno} > 0`),
   networkCheck: check("ton_keyblock_checkpoints_network_check", sql`${t.network} in ('ton-mainnet', 'ton-testnet')`)
 }));
+
+
+// Idempotent marker for one-time, owner-authorized Neon -> Telegram SQLite imports.
+export const banksterMigrationRuns = table("bankster_migration_runs", {
+  id: text("id").primaryKey(),
+  sourceVersion: integer("source_version").notNull(),
+  sourceDigest: text("source_digest").notNull(),
+  rowCounts: json("row_counts").notNull().default({}),
+  importedAt: createdAt()
+});
