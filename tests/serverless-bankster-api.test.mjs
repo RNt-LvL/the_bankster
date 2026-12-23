@@ -87,7 +87,7 @@ test("applies a best-effort edge rate limit to TON routes", async () => {
   assert.equal(deps.calls.some((item) => item.type === "fetch"), false);
 });
 
-test("queues bounded TON history continuation with initData kept only in cache", async () => {
+test("does not enqueue new legacy Neon observation tasks for an unmigrated organization", async () => {
   const deps = createDeps({
     payload: {
       identity: { telegramUserId: 987654321 },
@@ -101,16 +101,12 @@ test("queues bounded TON history continuation with initData kept only in cache",
     body: { organizationId: "org_stage2_test_20261223", address: "0:" + "a".repeat(64) }
   };
   const result = await dispatchBanksterApiCore("tonTestnetDeposits", request, ctx, deps);
-  assert.equal(result.payload.data.backgroundSyncQueued, true);
-  assert.equal(deps.queued.length, 1);
-  assert.equal(deps.queued[0].name, "syncTonTestnetObservations");
-  assert.equal(deps.queued[0].options.delay, 2);
-  assert.equal(deps.stored.size, 1);
-  assert.equal([...deps.stored.values()][0], "signed-init-data");
-  assert.equal(JSON.stringify(deps.queued[0].input).includes("signed-init-data"), false);
+  assert.equal(result.payload.data.historyPageComplete, false);
+  assert.equal(deps.queued.length, 0);
+  assert.equal(deps.stored.size, 0);
 });
 
-test("clears cached initData if task enqueue fails", async () => {
+test("does not cache signed initData for new Neon observation retries", async () => {
   const deps = createDeps({
     payload: {
       identity: { telegramUserId: 987654321 },
@@ -125,9 +121,10 @@ test("clears cached initData if task enqueue fails", async () => {
     body: { organizationId: "org_stage2_test_20261223", address: "0:" + "a".repeat(64) }
   };
   const result = await dispatchBanksterApiCore("tonTestnetDeposits", request, ctx, deps);
-  assert.equal(result.payload.data.backgroundSyncQueued, false);
+  assert.equal(result.payload.data.historyPageComplete, false);
+  assert.equal(deps.queued.length, 0);
   assert.equal(deps.stored.size, 0);
-  assert.ok(deps.calls.some((item) => item.type === "delete"));
+  assert.equal(deps.calls.some((item) => item.type === "delete"), false);
 });
 
 test("returns CSV payloads without JSON wrapping", async () => {
