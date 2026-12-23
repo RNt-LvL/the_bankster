@@ -1,7 +1,7 @@
 import { db } from "sdk";
 import { sql } from "sdk/db";
 
-const REQUIRED_TRIGGERS = Object.freeze(["bankster_org_owner_membership", "bankster_org_owner_transfer", "bankster_customer_invoice_guard", "bankster_invoice_customer_guard_insert", "bankster_invoice_customer_guard_update", "bankster_customer_created", "bankster_customer_updated", "bankster_customer_deleted", "bankster_invoice_created", "bankster_invoice_voided", "bankster_membership_created", "bankster_membership_role_changed", "bankster_membership_removed", "bankster_invitation_created", "bankster_invitation_accepted", "bankster_invitation_revoked", "bankster_ton_credit_disabled_insert", "bankster_ton_credit_disabled_update"]);
+const REQUIRED_TRIGGERS = Object.freeze(["bankster_org_local_migration_marker", "bankster_org_owner_membership", "bankster_org_owner_transfer", "bankster_customer_invoice_guard", "bankster_invoice_customer_guard_insert", "bankster_invoice_customer_guard_update", "bankster_customer_created", "bankster_customer_updated", "bankster_customer_deleted", "bankster_invoice_created", "bankster_invoice_voided", "bankster_membership_created", "bankster_membership_role_changed", "bankster_membership_removed", "bankster_invitation_created", "bankster_invitation_accepted", "bankster_invitation_revoked", "bankster_ton_credit_disabled_insert", "bankster_ton_credit_disabled_update"]);
 
 const REQUIRED_TABLES = Object.freeze([
   "app_users",
@@ -22,7 +22,8 @@ const REQUIRED_TABLES = Object.freeze([
   "asset_receive_addresses",
   "asset_staking_positions",
   "ton_keyblock_checkpoints",
-  "bankster_migration_runs"
+  "bankster_migration_runs",
+  "bankster_runtime_config"
 ]);
 
 const REQUIRED_COLUMNS = Object.freeze({
