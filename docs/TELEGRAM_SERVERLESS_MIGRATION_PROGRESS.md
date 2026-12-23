@@ -384,3 +384,12 @@ Read-only inspection confirmed that the Neon Data API is currently disabled on b
 - The parity-gated `activateBanksterSQLiteOnly` task remains unexecuted. Render remains available as rollback.
 - Remaining TON work is substantial: authenticate forward/backward masterchain proofs from the pinned checkpoint, validate key-block transitions and validator-set changes, verify weighted signatures over the correct block IDs, prove shard/account/transaction inclusion, establish finality/fork-choice and implement replay protection. Current JS primitives and the Go reference package do not yet form a complete verifier in Telegram V8. TON credit must remain disabled.
 
+
+
+## Stage 8 — V8 execution constraint discovered (2026-12-23)
+
+- A minimal WebAssembly module was deployed to Telegram Serverless and executed as a runtime smoke. The runtime rejected instantiation with `CompileError: WebAssembly.instantiate(): Wasm code generation disallowed by embedder`.
+- The Go verifier therefore cannot be embedded as WASM in Telegram V8. The experimental WASI host and smoke tasks were removed from the deployment workflow; no Go-WASM code remains in the deployed source.
+- The Go verifier package remains a reference implementation and CI-tested library, not production Telegram runtime code. Completing the TON verifier requires a pure-JavaScript implementation of the proof parsing, masterchain/key-block chain, validator transitions/signatures and account/transaction inclusion checks.
+- No TON credit path was enabled. This limitation is a hard blocker for claiming the full cryptographic verification task complete.
+
