@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runTonTestnetSync } from "../tgcloud/lib/ton-testnet-sync-task.js";
+import { runTonTestnetSQLiteSync as runTonTestnetSync } from "../tgcloud/lib/ton-testnet-sqlite.js";
 
 const address = "0:" + "a".repeat(64);
 const input = {
