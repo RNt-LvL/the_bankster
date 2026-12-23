@@ -19,7 +19,8 @@ async function organizationsForUser(telegramUserId, db) {
 export async function readB2BFromSQLite({ route, query, telegramUserId, db }) {
   if (route === "b2bOrganizations") {
     const rows = await organizationsForUser(telegramUserId, db);
-    if (!rows.length || rows.some((row) => row.migration_id === null)) return null;
+    if (!rows.length) return { data: [] };
+    if (rows.some((row) => row.migration_id === null)) return null;
     return { data: rows.map((row) => ({
       organizationId: row.organization_id,
       name: row.name,
