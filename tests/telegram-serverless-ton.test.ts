@@ -6,6 +6,8 @@ import {
   consumeTonAccountRateLimit,
   parseMarketPrices,
   parseTonCenterBalance,
+  parseTonCenterJettonBalance,
+  parseTonCenterTransactions,
   parseTonApiBalance,
   parseTonApiTransactions,
   parseTonApiUsdtBalance,
@@ -39,6 +41,38 @@ test("parses TON Center fallback balance only from a valid success response", ()
   assert.equal(parseTonCenterBalance({ ok: false, result: "123456789" }), null);
   assert.equal(parseTonCenterBalance({ ok: true, result: "-1" }), null);
   assert.equal(parseTonCenterBalance(null), null);
+});
+
+
+test("maps TON Center transactions into the UI-safe shape", () => {
+  const transactions = parseTonCenterTransactions({
+    ok: true,
+    result: [{
+      transaction_id: { hash: "center-hash", lt: "42" },
+      utime: 1700000000,
+      in_msg: { value: "500", source: "0:sender" },
+      out_msgs: [{ value: "200", destination: "0:recipient" }]
+    }]
+  });
+  assert.equal(transactions?.length, 1);
+  assert.equal(transactions?.[0].hash, "center-hash");
+  assert.equal(transactions?.[0].logicalTime, "42");
+  assert.equal(transactions?.[0].incomingNano, "500");
+  assert.equal(transactions?.[0].incomingFrom, "0:sender");
+  assert.equal(transactions?.[0].outgoing[0].destination, "0:recipient");
+  assert.equal(parseTonCenterTransactions({ ok: false, result: [] }), null);
+  assert.equal(parseTonCenterTransactions({ ok: true, result: [{ in_msg: { value: "-1" } }] }), null);
+});
+
+test("accepts TON Center USDT only for the configured jetton master", () => {
+  assert.equal(parseTonCenterJettonBalance({
+    jetton_wallets: [{ jetton: USDT_MASTER, balance: "12345" }]
+  }, USDT_MASTER), "12345");
+  assert.equal(parseTonCenterJettonBalance({ jetton_wallets: [] }, USDT_MASTER), "0");
+  assert.equal(parseTonCenterJettonBalance({
+    jetton_wallets: [{ jetton: "0:" + "a".repeat(64), balance: "12345" }]
+  }, USDT_MASTER), "0");
+  assert.equal(parseTonCenterJettonBalance(null, USDT_MASTER), null);
 });
 
 test("parses TON balance only from an integer nanoTON string", () => {
