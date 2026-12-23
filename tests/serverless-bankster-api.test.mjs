@@ -147,6 +147,22 @@ test("fails closed instead of falling back to Neon for a completed SQLite organi
   assert.equal(deps.calls.some((item) => item.type === "fetch"), false);
 });
 
+test("fails closed for migrated users when the local organization list is unavailable", async () => {
+  const deps = createDeps();
+  deps.db = {
+    async get(query) {
+      if (query.includes("bankster_migration_runs")) return null;
+      if (query.includes("organization_memberships")) return { found: 1 };
+      return null;
+    },
+    async all() { return []; }
+  };
+  const result = await dispatchBanksterApiCore("b2bOrganizations", input, ctx, deps);
+  assert.equal(result.status, 503);
+  assert.equal(result.payload.error, "sqlite_route_unavailable");
+  assert.equal(deps.calls.some((item) => item.type === "fetch"), false);
+});
+
 test("returns CSV payloads without JSON wrapping", async () => {
   const deps = createDeps({ payload: { identity: { telegramUserId: 987654321 }, csv: "id,event\n1,created", filename: "audit.csv" } });
   const result = await dispatchBanksterApiCore("b2bAudit", input, ctx, deps);
