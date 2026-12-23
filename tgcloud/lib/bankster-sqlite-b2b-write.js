@@ -24,14 +24,47 @@ function allowed(role, roles) { return roles.includes(role); }
 export async function writeB2BToSQLite({ route, method, query, body, telegramUserId, db }) {
   const organizationId = clean(body.organizationId ?? query.organizationId, 128);
   if (route === "b2bWorkspace" && method === "POST") {
+    const subject = "telegram:" + telegramUserId;
     const rows = await db.all(
       "SELECT o.id, o.name, m.role FROM organizations o INNER JOIN organization_memberships m ON m.organization_id = o.id " +
       "INNER JOIN app_users u ON u.id = m.user_id INNER JOIN bankster_migration_runs r ON r.id = o.id AND r.status='complete' " +
-      "WHERE u.auth_subject = :subject ORDER BY o.created_at, o.id LIMIT 1",
-      { ":subject": "telegram:" + telegramUserId }
+      "WHERE u.auth_subject = :subject AND m.deleted_at IS NULL ORDER BY o.created_at, o.id LIMIT 1",
+      { ":subject": subject }
     );
-    const row = rows[0];
-    return row ? { organizationId: row.id, organizationName: row.name, role: row.role } : null;
+    if (rows[0]) return {
+      organizationId: rows[0].id,
+      organizationName: rows[0].name,
+      role: rows[0].role
+    };
+
+    const now = nowSeconds();
+    await db.run(
+      "INSERT INTO app_users (id, auth_subject, created_at, updated_at) VALUES (:id, :subject, :now, :now) ON CONFLICT(auth_subject) DO NOTHING",
+      { ":id": "tg_" + telegramUserId, ":subject": subject, ":now": now }
+    );
+    const user = await db.get("SELECT id FROM app_users WHERE auth_subject=:subject LIMIT 1", { ":subject": subject });
+    if (!user) return result(503, { error: "service_unavailable" });
+
+    const organizationId = "org_" + uuid().replace(/-/g, "");
+    const name = clean(body.name ?? body.organizationName, 160) || "My Business";
+    await db.run(
+      "INSERT INTO organizations (id, name, owner_user_id, updated_by_user_id, created_at, updated_at) " +
+      "VALUES (:id, :name, :owner, :owner, :now, :now)",
+      { ":id": organizationId, ":name": name, ":owner": user.id, ":now": now }
+    );
+
+    const created = await db.get(
+      "SELECT o.id, o.name, m.role FROM organizations o " +
+      "INNER JOIN organization_memberships m ON m.organization_id=o.id " +
+      "WHERE o.id=:org AND m.user_id=:user AND m.deleted_at IS NULL LIMIT 1",
+      { ":org": organizationId, ":user": user.id }
+    );
+    const marker = await db.get(
+      "SELECT id,status FROM bankster_migration_runs WHERE id=:org AND status='complete'",
+      { ":org": organizationId }
+    );
+    if (!created || !marker) return result(503, { error: "workspace_creation_incomplete" });
+    return { organizationId: created.id, organizationName: created.name, role: created.role };
   }
   if (route === "b2bAcceptInvitation" && method === "POST") {
     const token = clean(body.token, 128);
