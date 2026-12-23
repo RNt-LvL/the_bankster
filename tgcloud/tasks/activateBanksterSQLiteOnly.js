@@ -108,6 +108,14 @@ export default async function ({ expectedOrganizationCount, confirmation } = {})
   );
   if (Number(orphanMemberships?.total ?? 0) !== 0) throw new Error("CUTOVER_ORPHAN_MEMBERSHIPS");
 
+  const creditGuards = await db.all(
+    "SELECT name FROM sqlite_master WHERE type='trigger' AND name IN (" +
+      "'bankster_ton_credit_disabled_insert','bankster_ton_credit_disabled_update'," +
+      "'bankster_ton_ledger_credit_disabled_insert','bankster_ton_ledger_credit_disabled_update')",
+    {}
+  );
+  if (creditGuards.length !== 4) throw new Error("CUTOVER_TON_CREDIT_GUARDS_INCOMPLETE");
+
   const unsafeTON = await db.get(
     "SELECT " +
     "(SELECT count(*) FROM asset_deposits WHERE status='credited') AS credited_deposits, " +
