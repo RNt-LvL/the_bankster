@@ -135,7 +135,7 @@ export default async function () {
     const observedDepositId = "ton_credit_guard_update_" + suffix;
     await db.run(
       "INSERT INTO asset_deposits (id,organization_id,account_id,asset_code,network,deposit_address,transaction_hash,message_index,amount_atomic,confirmations,status) " +
-      "VALUES (:id,:org,'smoke-account','TON','ton-testnet',:address,:hash,0,'1',0,'observed')",
+      "VALUES (:id,:org,'smoke-account','TON','ton-testnet',:address,:hash,0,'1',0,'detected')",
       { ":id": observedDepositId, ":org": organizationId, ":address": normalizedAddress, ":hash": "D".repeat(64) }
     );
     let updateCreditBlocked = false;
