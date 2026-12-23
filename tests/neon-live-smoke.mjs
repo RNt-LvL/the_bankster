@@ -51,6 +51,7 @@ assert.ok(organizations.data.some((item) => item.organizationId === organization
 const migrationExport = await call(users.owner, "b2bMigrationExport", "GET", { organizationId });
 assert.equal(migrationExport.data.schemaVersion, 1);
 assert.equal(migrationExport.data.organization.id, organizationId);
+assert.equal(migrationExport.data.organization.owner_user_id, users.owner.userId);
 assert.ok(migrationExport.data.tables.app_users.length >= 1);
 assert.ok(migrationExport.data.tables.organization_memberships.length >= 1);
 assert.ok(!("telegram_auth_sessions" in migrationExport.data.tables));
