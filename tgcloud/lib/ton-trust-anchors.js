@@ -80,7 +80,7 @@ export function validateTONTrustAnchor(anchor, expectedNetwork) {
   if (!anchor || anchor.network !== expectedNetwork ||
       !["ton-mainnet", "ton-testnet"].includes(expectedNetwork) ||
       anchor.trustModel !== "operator_pinned_official_global_config_https" ||
-      !/^https:\/\/ton-blockchain\.github\.io\/(?:testnet-)?global\.config\.json$/.test(anchor.sourceUrl ?? "") ||
+      anchor.sourceUrl !== (expectedNetwork === "ton-testnet" ? TESTNET_SOURCE : MAINNET_SOURCE) ||
       !Number.isInteger(anchor.initBlock?.seqno) || anchor.initBlock.seqno <= 0 ||
       !/^[0-9a-f]{64}$/.test(anchor.initBlock.rootHash ?? "") ||
       !/^[0-9a-f]{64}$/.test(anchor.initBlock.fileHash ?? "")) return false;
