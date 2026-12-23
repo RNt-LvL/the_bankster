@@ -234,7 +234,8 @@ export default function Home() {
         const organizationsPayload = await organizationsResponse.json();
         if (controller.signal.aborted || workspaceEpochRef.current !== workspaceEpoch) return;
         if (!organizationsResponse.ok || !Array.isArray(organizationsPayload.data)) {
-          throw new Error("Could not load organization memberships.");
+          const reason = typeof organizationsPayload.error === "string" ? organizationsPayload.error : "invalid_response";
+          throw new Error(`Не удалось загрузить список организаций: ${reason} · HTTP ${organizationsResponse.status}.`);
         }
         const availableOrganizations = organizationsPayload.data as UserOrganization[];
         setOrganizations(availableOrganizations);
@@ -299,7 +300,9 @@ export default function Home() {
         if (controller.signal.aborted || workspaceEpochRef.current !== workspaceEpoch) return;
         if (!customersResponse.ok || !invoicesResponse.ok ||
             !Array.isArray(customersData.data) || !Array.isArray(invoicesData.data)) {
-          throw new Error("Не удалось загрузить клиентов и счета из серверной базы.");
+          const customerReason = typeof customersData.error === "string" ? customersData.error : "ok";
+          const invoiceReason = typeof invoicesData.error === "string" ? invoicesData.error : "ok";
+          throw new Error(`Не удалось загрузить данные организации: customers ${customersResponse.status} (${customerReason}); invoices ${invoicesResponse.status} (${invoiceReason}).`);
         }
         const customers = customersData.data as Array<{id:string;name:string;email:string;createdAt:string}>;
         const customerNames = new Map(customers.map((item) => [item.id, item.name]));
