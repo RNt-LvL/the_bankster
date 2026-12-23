@@ -1,6 +1,7 @@
 import { getVerifiedTelegramUserId, matchesVerifiedTelegramIdentity } from "./authorization.js";
 import { BANKSTER_BACKEND } from "./backend-config.js";
 import { importBanksterOrganizationFromNeon } from "./bankster-neon-import.js";
+import { readB2BFromSQLite } from "./bankster-sqlite-b2b.js";
 
 const NEON_API = BANKSTER_BACKEND.baseUrl;
 const ALLOWED_METHODS = Object.freeze({
@@ -49,6 +50,13 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
       db,
       sql
     });
+  }
+
+  if (route.startsWith("b2b") && route !== "b2bMigrationImport" && input.method === "GET") {
+    const localResult = await readB2BFromSQLite({
+      route, query, telegramUserId: verifiedUserId, db
+    });
+    if (localResult !== null) return localResult;
   }
 
   if (route.startsWith("tonTestnet")) {
