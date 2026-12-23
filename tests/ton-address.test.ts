@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeTonAddress } from "../lib/ton-address.ts";
+import { normalizeTonAddress as normalizeTonAddressV8 } from "../tgcloud/lib/ton-address.js";
 
 function friendlyAddress(tag = 0x11, workchain = 0, seed = 7) {
   const bytes = Buffer.alloc(36);
@@ -95,4 +96,13 @@ test("trusts a jetton balance only for the expected master contract", () => {
   assert.equal(parseJettonBalanceResponse({ jetton_wallets: [{ jetton: "0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", balance: "500" }] }, master), null);
   assert.equal(parseJettonBalanceResponse({ jetton_wallets: [{ jetton: master, balance: "-5" }] }, master), null);
   assert.equal(parseJettonBalanceResponse(null, master), null);
+});
+
+test("V8-friendly decoder accepts mainnet and testnet friendly tags", () => {
+  const hash = "07".repeat(32);
+  assert.equal(normalizeTonAddressV8(friendlyAddress(0x11)), `0:${hash}`);
+  assert.equal(normalizeTonAddressV8(friendlyAddress(0x51, 0xff)), `-1:${hash}`);
+  assert.equal(normalizeTonAddressV8(friendlyAddress(0x91)), `0:${hash}`);
+  assert.equal(normalizeTonAddressV8(friendlyAddress(0xd1, 0xff)), `-1:${hash}`);
+  assert.equal(normalizeTonAddressV8(friendlyAddress(0x01)), null);
 });
