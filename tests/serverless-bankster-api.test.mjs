@@ -230,6 +230,26 @@ test("SQLite-only mode never invokes the Neon migration exporter again", async (
   assert.equal(deps.calls.some((item) => item.type === "fetch"), false);
 });
 
+test("Neon fallback turns legacy SQLite import into a safe no-op", async () => {
+  const deps = createDeps();
+  deps.db = {
+    async get(query) {
+      if (query.includes("bankster_runtime_config")) return { config_value: "neon_fallback" };
+      return null;
+    },
+    async all() { return []; }
+  };
+  const request = { ...input, method: "POST", body: { organizationId: "org_legacy_1" } };
+  const result = await dispatchBanksterApiCore("b2bMigrationImport", request, ctx, deps);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.payload, {
+    imported: false,
+    alreadyCurrent: true,
+    source: "neon_primary"
+  });
+  assert.equal(deps.calls.some((item) => item.type === "fetch"), false);
+});
+
 test("SQLite-only mode never falls back to Neon for TON routes", async () => {
   const deps = createDeps();
   deps.db = {
