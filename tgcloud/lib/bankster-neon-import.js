@@ -41,7 +41,10 @@ function convert(column, value) {
 function comparable(column, value) {
   if (value === null || value === undefined) return null;
   if (JSON_COLUMNS.has(column)) {
-    try { return JSON.stringify(JSON.parse(value)); } catch { return String(value); }
+    if (typeof value === "string") {
+      try { return JSON.stringify(JSON.parse(value)); } catch { return value; }
+    }
+    try { return JSON.stringify(value); } catch { return String(value); }
   }
   if (column === "amount" || column === "amount_atomic" || column === "principal_atomic" || column === "reward_atomic") return String(value);
   if (TIMESTAMP_COLUMNS.has(column)) return Number(value);
