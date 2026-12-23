@@ -64,7 +64,7 @@ export default async function () {
       { ":org": organizationId, ":address": normalizedAddress }
     );
     let taskQueued = null;
-    const fakePage = { ok: true, result: Array.from({ length: 100 }, (_, index) => ({
+    const fakePage = { ok: true, result: Array.from({ length: 10 }, (_, index) => ({
       transaction_id: { hash: index.toString(16).padStart(64, "0"), lt: String(10000 - index) },
       in_msg: { value: "1000000000", destination: index === 0 ? normalizedAddress : "0:" + "c".repeat(64),
         source: "0:" + "b".repeat(64) },
