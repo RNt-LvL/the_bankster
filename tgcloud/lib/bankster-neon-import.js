@@ -131,7 +131,7 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
     return { status: 502, payload: { error: "invalid_migration_export" } };
   }
   const digest = await digestBanksterExport(exported);
-  const existing = await db.get(sql`SELECT source_digest, status FROM bankster_migration_runs WHERE id = ${organizationId} AND status = 'importing'`);
+  const existing = await db.get(sql`SELECT source_digest, status FROM bankster_migration_runs WHERE id = ${organizationId}`);
   if (existing?.source_digest === digest && existing.status === "complete") {
     return { status: 200, payload: { imported: false, alreadyCurrent: true, organizationId, counts: exported.counts } };
   }
