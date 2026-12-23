@@ -1,10 +1,10 @@
 import { utf8Encode } from "./encoding.js";
 import { BANKSTER_BACKEND } from "./backend-config.js";
 const SOURCE_TABLES = Object.freeze({
-  business_customers: ["id", "organization_id", "name", "email", "created_by_user_id", "created_at", "updated_at"],
-  business_invoices: ["id", "organization_id", "customer_id", "amount", "currency", "status", "description", "due_date", "created_by_user_id", "created_at", "updated_at"],
+  business_customers: ["id", "organization_id", "name", "email", "created_by_user_id", "updated_by_user_id", "deleted_at", "deleted_by_user_id", "created_at", "updated_at"],
+  business_invoices: ["id", "organization_id", "customer_id", "amount", "currency", "status", "description", "due_date", "created_by_user_id", "created_at", "updated_at", "voided_by_user_id"],
   organization_audit_events: ["id", "organization_id", "actor_user_id", "event_type", "subject_type", "subject_id", "metadata", "created_at"],
-  organization_invitations: ["id", "organization_id", "token_hash", "role", "created_by_user_id", "created_at", "expires_at", "accepted_at", "accepted_by_user_id", "revoked_at"],
+  organization_invitations: ["id", "organization_id", "token_hash", "role", "created_by_user_id", "created_at", "expires_at", "accepted_at", "accepted_by_user_id", "revoked_at", "revoked_by_user_id"],
   asset_accounts: ["id", "organization_id", "owner_user_id", "asset_code", "network", "account_kind", "created_at"],
   asset_ledger_transactions: ["id", "organization_id", "idempotency_key", "operation_type", "reference", "metadata", "created_at"],
   asset_ledger_entries: ["id", "organization_id", "transaction_id", "account_id", "asset_code", "network", "direction", "amount_atomic", "created_at"],
@@ -18,7 +18,7 @@ const SOURCE_TABLES = Object.freeze({
 });
 
 const TIMESTAMP_COLUMNS = new Set([
-  "created_at", "updated_at", "joined_at", "expires_at", "accepted_at", "revoked_at",
+  "created_at", "updated_at", "joined_at", "expires_at", "accepted_at", "revoked_at", "deleted_at",
   "first_seen_at", "last_seen_at", "history_cursor_updated_at", "observed_at",
   "checked_at", "verified_at", "starts_at", "unbonding_ends_at"
 ]);
@@ -133,7 +133,7 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
   }
   const ownerUser = exported.tables.app_users.find((row) => row.id === exported.organization.owner_user_id);
   const ownerMembership = exported.tables.organization_memberships.find((row) =>
-    row.user_id === exported.organization.owner_user_id && row.role === "owner");
+    row.user_id === exported.organization.owner_user_id && row.role === "owner" && row.deleted_at == null);
   const userSubjects = exported.tables.app_users.map((row) => row.auth_subject);
   if (!ownerUser || ownerUser.auth_subject !== "telegram:" + telegramUserId || !ownerMembership ||
       new Set(userSubjects).size !== userSubjects.length) {
@@ -175,16 +175,16 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
   }
 
   const organization = exported.organization;
-  await insertIgnore(db, "organizations", ["id", "name", "owner_user_id", "created_at", "updated_at"], organization);
+  await insertIgnore(db, "organizations", ["id", "name", "owner_user_id", "updated_by_user_id", "created_at", "updated_at"], organization);
   const localOrg = await db.get(sql`SELECT owner_user_id FROM organizations WHERE id = ${organizationId}`);
   if (!localOrg || localOrg.owner_user_id !== organization.owner_user_id ||
-      !await verifyRow(db, "organizations", ["id", "name", "owner_user_id", "created_at", "updated_at"], organization, ["id"])) {
+      !await verifyRow(db, "organizations", ["id", "name", "owner_user_id", "updated_by_user_id", "created_at", "updated_at"], organization, ["id"])) {
     return { status: 409, payload: { error: "migration_organization_conflict" } };
   }
 
   for (const row of exported.tables.organization_memberships) {
     const membership = { ...row, id: row.organization_id + ":" + row.user_id };
-    const columns = ["id", "organization_id", "user_id", "role", "invited_by_user_id", "joined_at", "created_at"];
+    const columns = ["id", "organization_id", "user_id", "role", "invited_by_user_id", "joined_at", "updated_by_user_id", "deleted_at", "deleted_by_user_id", "created_at"];
     await insertIgnore(db, "organization_memberships", columns, membership);
     if (!await verifyRow(db, "organization_memberships", columns, membership, ["organization_id", "user_id"])) {
       return { status: 409, payload: { error: "migration_membership_parity_failed" } };
