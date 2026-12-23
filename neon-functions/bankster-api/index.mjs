@@ -88,17 +88,17 @@ async function readB2B(route, query, identity) {
 
       stage = "organization";
       const organizationResult = await client.query(
-        "SELECT id, name, owner_user_id, created_at, updated_at FROM public.organizations WHERE id = $1 LIMIT 2",
+        "SELECT id, name, owner_user_id, updated_by_user_id, created_at, updated_at FROM public.organizations WHERE id = $1 LIMIT 2",
         [organizationId]
       );
       if (organizationResult.rows.length !== 1) return { status: 404, payload: { error: "organization_not_found" } };
 
       const tables = [
-        ["organization_memberships", "SELECT organization_id, user_id, role, invited_by_user_id, joined_at, created_at FROM public.organization_memberships WHERE organization_id = $1 ORDER BY user_id"],
-        ["business_customers", "SELECT id, organization_id, name, email, created_by_user_id, created_at, updated_at FROM public.business_customers WHERE organization_id = $1 ORDER BY id"],
-        ["business_invoices", "SELECT id, organization_id, customer_id, amount::text AS amount, currency, status, description, created_by_user_id, created_at, updated_at, due_date FROM public.business_invoices WHERE organization_id = $1 ORDER BY id"],
+        ["organization_memberships", "SELECT organization_id, user_id, role, invited_by_user_id, joined_at, updated_by_user_id, deleted_at, deleted_by_user_id, created_at FROM public.organization_memberships WHERE organization_id = $1 ORDER BY user_id"],
+        ["business_customers", "SELECT id, organization_id, name, email, created_by_user_id, updated_by_user_id, deleted_at, deleted_by_user_id, created_at, updated_at FROM public.business_customers WHERE organization_id = $1 ORDER BY id"],
+        ["business_invoices", "SELECT id, organization_id, customer_id, amount::text AS amount, currency, status, description, created_by_user_id, created_at, updated_at, due_date, voided_by_user_id FROM public.business_invoices WHERE organization_id = $1 ORDER BY id"],
         ["organization_audit_events", "SELECT id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata, created_at FROM public.organization_audit_events WHERE organization_id = $1 ORDER BY id"],
-        ["organization_invitations", "SELECT id, organization_id, token_hash, role, created_by_user_id, created_at, expires_at, accepted_at, accepted_by_user_id, revoked_at FROM public.organization_invitations WHERE organization_id = $1 ORDER BY id"],
+        ["organization_invitations", "SELECT id, organization_id, token_hash, role, created_by_user_id, created_at, expires_at, accepted_at, accepted_by_user_id, revoked_at, revoked_by_user_id FROM public.organization_invitations WHERE organization_id = $1 ORDER BY id"],
         ["asset_accounts", "SELECT * FROM public.asset_accounts WHERE organization_id = $1 ORDER BY id"],
         ["asset_ledger_transactions", "SELECT * FROM public.asset_ledger_transactions WHERE organization_id = $1 ORDER BY id"],
         ["asset_ledger_entries", "SELECT * FROM public.asset_ledger_entries WHERE organization_id = $1 ORDER BY id"],
@@ -126,13 +126,13 @@ async function readB2B(route, query, identity) {
       stage = "app_users";
       const userIds = [...new Set([
         organizationResult.rows[0].owner_user_id,
-        ...exported.organization_memberships.map((row) => row.user_id),
-        ...exported.organization_memberships.map((row) => row.invited_by_user_id).filter(Boolean),
-        ...exported.business_customers.map((row) => row.created_by_user_id).filter(Boolean),
-        ...exported.business_invoices.map((row) => row.created_by_user_id).filter(Boolean),
+        organizationResult.rows[0].updated_by_user_id,
+        ...exported.organization_memberships.flatMap((row) => [row.user_id, row.invited_by_user_id, row.updated_by_user_id, row.deleted_by_user_id].filter(Boolean)),
+        ...exported.business_customers.flatMap((row) => [row.created_by_user_id, row.updated_by_user_id, row.deleted_by_user_id].filter(Boolean)),
+        ...exported.business_invoices.flatMap((row) => [row.created_by_user_id, row.voided_by_user_id].filter(Boolean)),
         ...exported.asset_accounts.map((row) => row.owner_user_id).filter(Boolean),
         ...exported.organization_audit_events.map((row) => row.actor_user_id).filter(Boolean),
-        ...exported.organization_invitations.flatMap((row) => [row.created_by_user_id, row.accepted_by_user_id].filter(Boolean))
+        ...exported.organization_invitations.flatMap((row) => [row.created_by_user_id, row.accepted_by_user_id, row.revoked_by_user_id].filter(Boolean))
       ])];
       const usersResult = await client.query(
         "SELECT id, auth_subject, email, display_name, created_at, updated_at FROM public.app_users WHERE id::text = ANY($1::text[]) ORDER BY id",
