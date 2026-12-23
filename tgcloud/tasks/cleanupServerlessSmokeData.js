@@ -6,13 +6,14 @@ export default async function () {
   );
   const organizationIds = markers.map((row) => row.id);
   if (!organizationIds.length) return { ok: true, organizationsRemoved: 0, rowsRemoved: 0 };
+  const params = Object.fromEntries(organizationIds.map((id, index) => [":org" + index, id]));
   const users = await db.all(
     "SELECT owner_user_id AS id FROM organizations WHERE id IN (" +
     organizationIds.map((_, index) => ":org" + index).join(",") + ") " +
     "UNION SELECT user_id AS id FROM organization_memberships WHERE organization_id IN (" +
-    organizationIds.map((_, index) => ":org" + index).join(",") + ")"
+    organizationIds.map((_, index) => ":org" + index).join(",") + ")",
+    params
   );
-  const params = Object.fromEntries(organizationIds.map((id, index) => [":org" + index, id]));
   const tables = [
     "asset_chain_observation_checks", "asset_chain_observations", "asset_chain_watch_addresses",
     "asset_chain_verified_proofs", "asset_ledger_entries", "asset_ledger_transactions",
