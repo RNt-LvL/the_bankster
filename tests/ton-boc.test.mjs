@@ -18,6 +18,7 @@ test("rejects empty, malformed, oversized and non-standard payloads", () => {
   const cases = [
     ["", "empty_boc"],
     ["not base64!", "invalid_boc_base64"],
+    ["AB==", "invalid_boc_base64"],
     ["AAAAAAAAAAAAAAAA", "invalid_boc_magic"],
     ["te6ccgEBAQEABgAACAAAACo", "invalid_boc_base64"]
   ];
