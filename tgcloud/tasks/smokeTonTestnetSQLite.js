@@ -124,8 +124,8 @@ export default async function () {
     let creditBlocked = false;
     try {
       await db.run(
-        "INSERT INTO asset_deposits (id,organization_id,account_id,asset_code,network,deposit_address,transaction_hash,message_index,amount_atomic,confirmations,status) " +
-        "VALUES (:id,:org,'smoke-account','TON','ton-testnet',:address,:hash,0,'1',0,'credited')",
+        "INSERT INTO asset_deposits (id,organization_id,account_id,asset_code,network,deposit_address,transaction_hash,message_index,amount_atomic,confirmations,status,ledger_transaction_id,verified_proof_id) " +
+        "VALUES (:id,:org,'smoke-account','TON','ton-testnet',:address,:hash,0,'1',0,'credited','smoke-ledger','smoke-proof')",
         { ":id": "ton_credit_guard_smoke_" + suffix, ":org": organizationId, ":address": normalizedAddress, ":hash": "C".repeat(64) }
       );
     } catch (error) {
@@ -140,7 +140,7 @@ export default async function () {
     );
     let updateCreditBlocked = false;
     try {
-      await db.run("UPDATE asset_deposits SET status='credited' WHERE id=:id", { ":id": observedDepositId });
+      await db.run("UPDATE asset_deposits SET status='credited',ledger_transaction_id='smoke-ledger',verified_proof_id='smoke-proof' WHERE id=:id", { ":id": observedDepositId });
     } catch (error) {
       updateCreditBlocked = String(error?.message ?? error).includes("TON_CREDIT_DISABLED_UNTIL_VERIFIER_INTEGRATION");
     }
