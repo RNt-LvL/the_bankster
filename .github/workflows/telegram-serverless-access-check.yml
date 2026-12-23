@@ -116,6 +116,9 @@ jobs:
         run: |
           test -s dist/index.html
           test -d dist/assets
+          test -s dist/tonconnect-manifest.json
+          test -s dist/bankster-icon.svg
+          node -e 'const fs=require("node:fs"); const m=JSON.parse(fs.readFileSync("dist/tonconnect-manifest.json","utf8")); if(m.url!=="https://app8830868593.tgcloud.ai" || m.iconUrl!=="https://app8830868593.tgcloud.ai/bankster-icon.svg") process.exit(1)'
           ! grep -R -E 'X-Frame-Options|frame-ancestors' dist
 
   bundle-neon-function:
@@ -249,6 +252,9 @@ jobs:
           asset="$(grep -oE 'src="/assets/[^"]+"' /tmp/bankster-miniapp.html | head -n 1 | cut -d '"' -f 2)"
           test -n "$asset"
           curl --fail --silent --show-error "$url$asset" -o /dev/null
+          curl --fail --silent --show-error "$url/tonconnect-manifest.json" -o /tmp/tonconnect-manifest.json
+          node -e 'const m=require("/tmp/tonconnect-manifest.json"); if(m.url!=="https://app8830868593.tgcloud.ai" || m.iconUrl!=="https://app8830868593.tgcloud.ai/bankster-icon.svg") process.exit(1)'
+          curl --fail --silent --show-error "$url/bankster-icon.svg" -o /dev/null
 
       - name: Smoke-test production Neon Function
         run: |
