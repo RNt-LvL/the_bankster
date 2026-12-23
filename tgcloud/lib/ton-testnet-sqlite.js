@@ -165,7 +165,7 @@ export async function handleTonTestnetSQLite({ route, method, query, body, teleg
     const checkResult = check === true ? "provider_seen" : check === false ? "provider_not_found" : "provider_unavailable";
     await db.run(
       "INSERT INTO asset_chain_observation_checks (id,organization_id,observation_id,provider,check_result,checked_at) " +
-      "VALUES (:id,:org,:observation,'toncenter-testnet',:result,unixepoch())",
+      "VALUES (:id,:org,:observation,'toncenter-v2-testnet',:result,unixepoch())",
       { ":id": crypto.randomUUID(), ":org": organizationId, ":observation": target.id, ":result": checkResult }
     );
     if (check === null) return { status: 502, payload: { error: "testnet_provider_unavailable", finalityStatus: "unverified" } };
