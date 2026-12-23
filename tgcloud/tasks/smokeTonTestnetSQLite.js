@@ -1,0 +1,86 @@
+import { db, fetch } from "sdk";
+import { handleTonTestnetSQLite } from "../lib/ton-testnet-sqlite.js";
+
+export default async function () {
+  const suffix = crypto.randomUUID().replace(/-/g, "");
+  const organizationId = "ton_sqlite_smoke_" + suffix;
+  const telegramUserId = 900000000000000 + Math.floor(Math.random() * 1000000);
+  const userId = "tg_" + telegramUserId;
+  const address = "0:" + "a".repeat(64);
+  let queued = null;
+  try {
+    await db.run(
+      "INSERT INTO bankster_migration_runs (id,source_version,source_digest,status,row_counts,imported_at) " +
+      "VALUES (:id,1,:digest,'importing','{}',unixepoch())",
+      { ":id": organizationId, ":digest": suffix.padEnd(64, "0") }
+    );
+    await db.run(
+      "INSERT INTO app_users (id,auth_subject,created_at,updated_at) VALUES (:id,:subject,unixepoch(),unixepoch())",
+      { ":id": userId, ":subject": "telegram:" + telegramUserId }
+    );
+    await db.run(
+      "INSERT INTO organizations (id,name,owner_user_id,created_at,updated_at) VALUES (:id,'TON SQLite smoke',:owner,unixepoch(),unixepoch())",
+      { ":id": organizationId, ":owner": userId }
+    );
+    await db.run(
+      "INSERT INTO organization_memberships (id,organization_id,user_id,role,joined_at,created_at) VALUES (:id,:org,:user,'owner',unixepoch(),unixepoch())",
+      { ":id": organizationId + ":" + userId, ":org": organizationId, ":user": userId }
+    );
+    await db.run(
+      "UPDATE bankster_migration_runs SET status='complete',imported_at=unixepoch() WHERE id=:id",
+      { ":id": organizationId }
+    );
+
+    const response = await handleTonTestnetSQLite({
+      route: "tonTestnetDeposits",
+      method: "POST",
+      query: {},
+      body: { organizationId, address },
+      telegramUserId,
+      db,
+      fetch,
+      tasks: { enqueue: async (name, input, options) => { queued = { name, input, options }; } }
+    });
+    if (response?.status && response.status !== 200) throw new Error("TON_SQLITE_PROVIDER_SMOKE_FAILED:" + response.payload?.error);
+    if (response?.data?.observationOnly !== true || response?.data?.ledgerCredited !== false ||
+        response?.data?.finalityStatus !== "unverified") throw new Error("TON_SQLITE_OBSERVATION_POLICY_FAILED");
+    const observations = await db.get(
+      "SELECT count(*) AS total FROM asset_chain_observations WHERE organization_id=:org AND network='ton-testnet'",
+      { ":org": organizationId }
+    );
+    const credited = await db.get(
+      "SELECT (SELECT count(*) FROM asset_ledger_transactions WHERE organization_id=:org) + " +
+      "(SELECT count(*) FROM asset_deposits WHERE organization_id=:org) AS total",
+      { ":org": organizationId }
+    );
+    const invalidFinality = await db.get(
+      "SELECT count(*) AS total FROM asset_chain_observations WHERE organization_id=:org AND finality_status <> 'unverified'",
+      { ":org": organizationId }
+    );
+    if (Number(credited?.total ?? 0) !== 0 || Number(invalidFinality?.total ?? 0) !== 0) {
+      throw new Error("TON_SQLITE_CREDIT_OR_FINALITY_GUARD_FAILED");
+    }
+    return {
+      ok: true,
+      providerResponded: true,
+      observations: Number(observations?.total ?? 0),
+      backgroundContinuationPrepared: Boolean(queued),
+      ledgerTransactions: 0,
+      deposits: 0,
+      finality: "unverified"
+    };
+  } finally {
+    await db.run("DELETE FROM asset_chain_observation_checks WHERE organization_id=:org", { ":org": organizationId });
+    await db.run("DELETE FROM asset_chain_observations WHERE organization_id=:org", { ":org": organizationId });
+    await db.run("DELETE FROM asset_chain_watch_addresses WHERE organization_id=:org", { ":org": organizationId });
+    await db.run("DELETE FROM asset_ledger_entries WHERE organization_id=:org", { ":org": organizationId });
+    await db.run("DELETE FROM asset_ledger_transactions WHERE organization_id=:org", { ":org": organizationId });
+    await db.run("DELETE FROM asset_deposits WHERE organization_id=:org", { ":org": organizationId });
+    await db.run("DELETE FROM asset_accounts WHERE organization_id=:org", { ":org": organizationId });
+    await db.run("DELETE FROM organization_audit_events WHERE organization_id=:org", { ":org": organizationId });
+    await db.run("DELETE FROM organization_memberships WHERE organization_id=:org", { ":org": organizationId });
+    await db.run("DELETE FROM organizations WHERE id=:org", { ":org": organizationId });
+    await db.run("DELETE FROM app_users WHERE id=:user", { ":user": userId });
+    await db.run("DELETE FROM bankster_migration_runs WHERE id=:org", { ":org": organizationId });
+  }
+}
