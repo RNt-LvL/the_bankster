@@ -80,11 +80,7 @@ export default async function () {
     const exactAnchor = seqno === expected.seqno &&
       checkpoint.root_hash === expected.rootHash && checkpoint.file_hash === expected.fileHash &&
       checkpoint.trust_reference === "validator.init_block";
-    const verifiedAdvance = seqno > expected.seqno &&
-      /^[0-9a-f]{64}$/.test(checkpoint.root_hash ?? "") &&
-      /^[0-9a-f]{64}$/.test(checkpoint.file_hash ?? "") &&
-      checkpoint.trust_reference === "verified_keyblock_chain_from_init_block";
-    if (checkpoint.trust_source !== expected.source || (!exactAnchor && !verifiedAdvance)) {
+    if (checkpoint.trust_source !== expected.source || !exactAnchor) {
       throw new Error("TON_TRUST_ANCHOR_CHANGED:" + expected.network);
     }
     trustAnchorsPinned.push(expected.network);
