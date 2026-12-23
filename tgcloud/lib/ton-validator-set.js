@@ -88,9 +88,9 @@ function walkDictionary(boc, cellIndex, remainingBits, prefix, output, budget) {
     const publicKey = bytes(cell, valueState, 256);
     const weight = uint(cell, valueState, 64);
     if (weight === 0n || weight > MAX_U64) fail("invalid_validator_weight");
-    if (tag === 0x73) bytes(cell, valueState, 256);
+    const adnlAddress = tag === 0x73 ? bytes(cell, valueState, 256) : null;
     if (valueState.offset !== cell.bitLength || cell.refs.length !== 0) fail("validator_descriptor_trailing_data");
-    output.push({ index: Number(nextPrefix), publicKey, weight });
+    output.push({ index: Number(nextPrefix), publicKey, weight, adnlAddress, descriptorTag: tag });
     if (output.length > MAX_VALIDATORS) fail("validator_dictionary_too_large");
     return;
   }
@@ -132,7 +132,13 @@ export async function parseTONValidatorSetConfigCell(decodedBOC, configCellIndex
     if (aggregateWeight > MAX_U64) fail("validator_weight_overflow");
     const publicKeyHex = Array.from(entry.publicKey, (byte) => byte.toString(16).padStart(2, "0")).join("");
     const idHex = await tonValidatorNodeId(publicKeyHex);
-    validators.push(Object.freeze({ idHex, publicKeyHex, weight: entry.weight.toString() }));
+    const adnlAddressHex = entry.adnlAddress
+      ? Array.from(entry.adnlAddress, (byte) => byte.toString(16).padStart(2, "0")).join("")
+      : null;
+    validators.push(Object.freeze({
+      index: entry.index, idHex, publicKeyHex, adnlAddressHex,
+      descriptorTag: entry.descriptorTag, weight: entry.weight.toString()
+    }));
   }
   if (aggregateWeight !== totalWeight) fail("validator_total_weight_mismatch");
   return Object.freeze({
