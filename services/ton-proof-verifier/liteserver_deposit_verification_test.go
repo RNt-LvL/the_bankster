@@ -291,3 +291,32 @@ func TestPinnedMasterchainHistoryAPIRejectsNilAuthenticatedHead(t *testing.T) {
 		t.Fatalf("expected nil authenticated head rejection, got %v", err)
 	}
 }
+
+func TestVerifyIncomingTONDepositFromProvedHistoryRejectsTransactionAbsentFromCurrentCanonicalHistory(t *testing.T) {
+	target, destination, minimum := validHistoryDeposit()
+	// The authenticated account state points at the current canonical head.
+	// The candidate is not present in the canonical history returned from that
+	// head (for example, it was observed on a fork that was later reorganized).
+	canonicalHead := *target
+	canonicalHead.LT = 20
+	canonicalHead.PrevTxLT = 0
+	canonicalHead.PrevTxHash = make([]byte, 32)
+	setCanonicalHistoryHash(&canonicalHead)
+	api := &mockProvedAccountHistoryAPI{
+		master: validMasterchainID(),
+		account: &tlb.Account{IsActive: true, LastTxLT: canonicalHead.LT, LastTxHash: canonicalHead.Hash},
+		pages: []historyPage{{lt: canonicalHead.LT, hash: canonicalHead.Hash, txs: []*tlb.Transaction{&canonicalHead}}},
+	}
+
+	_, err := verifyIncomingTONDepositFromProvedAccountHistory(
+		context.Background(), api, tonTestnetNetwork, destination,
+		target.Hash, target.LT, minimum,
+	)
+	if !errors.Is(err, ErrProvedDepositNotFound) {
+		t.Fatalf("candidate absent from current authenticated account history must not be accepted; got %v", err)
+	}
+	if api.calls != 1 {
+		t.Fatalf("expected one canonical history page, got %d", api.calls)
+	}
+}
+

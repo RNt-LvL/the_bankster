@@ -201,3 +201,20 @@ jobs:
           go mod tidy
           go test -race -count=1 ./...
           go vet ./...
+
+  ton-testnet-live-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/ton-proof-verifier/go.mod
+          cache-dependency-path: services/ton-proof-verifier/go.mod
+      - name: Verify live TON testnet masterchain and deposit proofs from signed init_block
+        working-directory: services/ton-proof-verifier
+        env:
+          BANKSTER_TON_TESTNET_LIVE_PROOF: "1"
+        run: |
+          go mod tidy
+          go test -count=1 -run '^TestLiveTONTestnet' -v .
