@@ -25,7 +25,7 @@ function response(status, payload) {
 }
 
 export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
-  const { cache, EndpointError, fetch, tasks } = dependencies;
+  const { cache, db, EndpointError, fetch, sql, tasks } = dependencies;
   const verifiedUserId = getVerifiedTelegramUserId(ctx);
   if (verifiedUserId === null) {
     throw new EndpointError("A verified Telegram user is required.", { code: "TELEGRAM_USER_REQUIRED" });
@@ -45,7 +45,9 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
       organizationId: body.organizationId,
       initData: input.initData,
       telegramUserId: verifiedUserId,
-      fetch
+      fetch,
+      db,
+      sql
     });
   }
 
