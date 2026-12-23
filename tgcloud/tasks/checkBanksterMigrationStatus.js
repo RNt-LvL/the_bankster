@@ -1,7 +1,10 @@
 import { db } from "sdk";
 
 export default async function () {
-  const runs = await db.all("SELECT status,row_counts FROM bankster_migration_runs", {});
+  const [runs, backend] = await Promise.all([
+    db.all("SELECT status,row_counts FROM bankster_migration_runs", {}),
+    db.get("SELECT config_value FROM bankster_runtime_config WHERE config_key='backend_mode' LIMIT 1", {})
+  ]);
   const byStatus = { complete: 0, importing: 0, other: 0 };
   const rowsImported = {};
   for (const run of runs) {
@@ -27,6 +30,7 @@ export default async function () {
   ]);
   return {
     ok: true,
+    backendMode: backend?.config_value ?? "neon_bridge",
     organizations: runs.length,
     byStatus,
     rowsImported,
