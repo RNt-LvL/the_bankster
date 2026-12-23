@@ -113,9 +113,10 @@ function hashAt(node, level) {
  * Recomputes TON cell representation hashes/depths from decoded BOC data.
  * This follows the level-mask and exotic-cell rules; serialized hashes are never trusted.
  */
-export async function computeTONBOCCellHashes(decodedBOC) {
+export async function computeTONBOCCellHashes(decodedBOC, options = {}) {
+  const maxCells = options.maxCells ?? 4096;
   if (!decodedBOC || !Array.isArray(decodedBOC.cells) || decodedBOC.cells.length < 1 ||
-      decodedBOC.cells.length > 4096 || !Number.isInteger(decodedBOC.rootIndex) ||
+      decodedBOC.cells.length > maxCells || !Number.isInteger(decodedBOC.rootIndex) ||
       decodedBOC.rootIndex < 0 || decodedBOC.rootIndex >= decodedBOC.cells.length) {
     fail("invalid_decoded_boc");
   }
