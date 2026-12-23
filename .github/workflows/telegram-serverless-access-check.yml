@@ -73,6 +73,7 @@ on:
       - "tgcloud/lib/ton-boc.js"
       - "tgcloud/lib/ton-cell-hash.js"
       - "tgcloud/lib/ton-validator-set.js"
+      - "tgcloud/lib/ton-trust-anchors.js"
       - "tgcloud/tasks/**"
       - "tests/ton-validator-set.test.mjs"
       - "tests/ton-trust-anchors.test.mjs"
