@@ -80,9 +80,9 @@ test("testnet sync route checks tenant role and queues history continuation", as
     body: { organizationId: "org-1", address }, telegramUserId: 123,
     db, tasks, fetch: async () => ({ ok: true, json: async () => page })
   });
-  assert.equal(response.data.observationOnly, true);
-  assert.equal(response.data.ledgerCredited, false);
-  assert.equal(response.data.backgroundSyncQueued, true);
+  assert.equal(response.payload.observationOnly, true);
+  assert.equal(response.payload.ledgerCredited, false);
+  assert.equal(response.payload.backgroundSyncQueued, true);
   assert.equal(queued[0], "syncTonTestnetObservations");
   assert.equal(queued[1].telegramUserId, 123);
 });
