@@ -13,6 +13,9 @@ export default async function () {
     observed_at: Math.floor(Date.now() / 1000), updated_at: Math.floor(Date.now() / 1000),
     verified_proof_id: null
   };
+  const depositParams = Object.fromEntries(Object.entries(base)
+    .filter(([key]) => !["status", "ledger_transaction_id", "verified_proof_id"].includes(key))
+    .map(([key, value]) => [":" + key, value]));
   const mustReject = async (label, operation) => {
     try { await operation(); }
     catch (error) {
@@ -25,12 +28,12 @@ export default async function () {
     await mustReject("credited_insert", () => db.run(
       "INSERT INTO asset_deposits (id, organization_id, account_id, asset_code, network, deposit_address, transaction_hash, message_index, amount_atomic, confirmations, status, ledger_transaction_id, observed_at, updated_at, verified_proof_id) " +
       "VALUES (:id, :organization_id, :account_id, :asset_code, :network, :deposit_address, :transaction_hash, :message_index, :amount_atomic, :confirmations, 'credited', NULL, :observed_at, :updated_at, NULL)",
-      Object.fromEntries(Object.entries(base).filter(([key]) => key !== "status").map(([key, value]) => [":" + key, value]))
+      depositParams
     ));
     await db.run(
       "INSERT INTO asset_deposits (id, organization_id, account_id, asset_code, network, deposit_address, transaction_hash, message_index, amount_atomic, confirmations, status, ledger_transaction_id, observed_at, updated_at, verified_proof_id) " +
       "VALUES (:id, :organization_id, :account_id, :asset_code, :network, :deposit_address, :transaction_hash, :message_index, :amount_atomic, :confirmations, :status, NULL, :observed_at, :updated_at, NULL)",
-      Object.fromEntries(Object.entries(base).map(([key, value]) => [":" + key, value]))
+      { ...depositParams, ":status": "detected" }
     );
     await mustReject("credited_update", () => db.run(
       "UPDATE asset_deposits SET status='credited' WHERE id=:id",
