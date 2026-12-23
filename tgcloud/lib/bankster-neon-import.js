@@ -148,7 +148,11 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
   if (!existing) {
     await db.run(sql`INSERT INTO bankster_migration_runs
       (id, source_version, source_digest, status, row_counts, imported_at)
-      VALUES (${organizationId}, 1, ${digest}, 'importing', '{}', unixepoch())`);
+      VALUES (${organizationId}, 1, ${digest}, 'importing', '{}', unixepoch()) ON CONFLICT(id) DO NOTHING`);
+  }
+  const activeMarker = await db.get(sql`SELECT source_digest,status FROM bankster_migration_runs WHERE id = ${organizationId}`);
+  if (activeMarker?.status !== "importing" || activeMarker.source_digest !== digest) {
+    return { status: 409, payload: { error: "migration_already_in_progress_or_changed" } };
   }
 
   const users = exported.tables.app_users;
