@@ -4,6 +4,17 @@ import { TonConnectUIProvider } from "@tonconnect/ui-react";
 import Home from "../../app/page";
 import "../../app/globals.css";
 
+// Signal Telegram before React and wallet-provider initialization. This lets the
+// Telegram WebView dismiss its launch placeholder even if a later UI dependency fails.
+type TelegramStartupBridge = { ready?: () => void; expand?: () => void };
+const telegramWebApp = (window as Window & { Telegram?: { WebApp?: TelegramStartupBridge } }).Telegram?.WebApp;
+try {
+  telegramWebApp?.ready?.();
+  telegramWebApp?.expand?.();
+} catch (error) {
+  console.warn("[telegram-startup] WebApp startup signal failed", error);
+}
+
 const root = document.getElementById("root");
 if (!root) throw new Error("BANKSTER_ROOT_ELEMENT_MISSING");
 
