@@ -77,11 +77,15 @@ async function readB2B(route, query, identity) {
   if (route === "b2bMigrationExport") {
     const organizationId = typeof query.organizationId === "string" ? query.organizationId : "";
     if (!ORG_ID.test(organizationId)) return { status: 400, payload: { error: "invalid_organization" } };
-    return withTransaction(async (client) => {
+    let stage = "transaction_start";
+    try {
+      return await withTransaction(async (client) => {
+      stage = "tenant_access";
       const access = await setTenantContext(client, identity.id, organizationId);
       if (access.error) return { status: access.status, payload: { error: access.error } };
       if (access.membership.role !== "owner") return { status: 403, payload: { error: "owner_required" } };
 
+      stage = "organization";
       const organizationResult = await client.query(
         "SELECT id, name, owner_user_id, created_at, updated_at FROM public.organizations WHERE id = $1 LIMIT 2",
         [organizationId]
@@ -108,6 +112,7 @@ async function readB2B(route, query, identity) {
       const exported = {};
       let totalRows = 1;
       for (const [name, statement] of tables) {
+        stage = "table:" + name;
         let result;
         try { result = await client.query(statement + " LIMIT 5001", [organizationId]); }
         catch {
@@ -117,6 +122,7 @@ async function readB2B(route, query, identity) {
         exported[name] = result.rows;
         totalRows += result.rows.length;
       }
+      stage = "app_users";
       const userIds = [...new Set([
         organizationResult.rows[0].owner_user_id,
         ...exported.organization_memberships.map((row) => row.user_id),
@@ -138,7 +144,10 @@ async function readB2B(route, query, identity) {
         totalRows,
         exportedAt: new Date().toISOString()
       }};
-    });
+      });
+    } catch (error) {
+      return { status: 500, payload: { error: "migration_export_failed", stage, code: typeof error?.code === "string" ? error.code.slice(0, 32) : "unknown" } };
+    }
   }
 
   if (route === "b2bOrganizations") {
