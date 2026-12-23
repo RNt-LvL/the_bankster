@@ -93,7 +93,7 @@ export function B2BWorkspace({ organizationId, role }: { organizationId: string;
     }
   }, [organizationId, role]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { migrationAttempted.current = false; void load(); }, [load]);
 
   async function importLegacyData() {
     setBusy(true); setError(""); setNotice("");
