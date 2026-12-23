@@ -83,7 +83,13 @@ jobs:
 
       - name: Resolve and verify TON verifier dependencies
         working-directory: services/ton-proof-verifier
-        run: go mod tidy
+        run: |
+          go mod tidy
+          echo '--- RESOLVED_GO_MOD_BEGIN ---'
+          cat go.mod
+          echo '--- RESOLVED_GO_SUM_BEGIN ---'
+          cat go.sum
+          echo '--- RESOLVED_MODULE_FILES_END ---'
 
       - name: Run TON verifier unit tests and static analysis
         working-directory: services/ton-proof-verifier
