@@ -125,6 +125,7 @@ function parseMcBlockExtra(boc, index) {
     const address = new Uint8Array(32);
     for (let i = 0; i < 32; i += 1) address[i] = Number(reader.readUint(8));
     configAddressHex = toHex(address);
+    if (reader.readBit() !== 1) fail("EMPTY_CONFIG_PARAMS");
     configDictIndex = reader.readRef();
   }
   reader.assertFinished("MC_BLOCK_EXTRA");
