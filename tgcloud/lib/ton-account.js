@@ -15,7 +15,7 @@ export async function readBoundedJson(response, maxBytes = 1_048_576) {
     throw new TypeError("A positive safe JSON byte limit is required.");
   }
   const contentLength = response?.headers?.get?.("content-length");
-  if (contentLength && /^\\d+$/.test(contentLength.trim()) && Number(contentLength) > maxBytes) {
+  if (contentLength && /^\d+$/.test(contentLength.trim()) && Number(contentLength) > maxBytes) {
     await response.body?.cancel?.();
     throw new RangeError("JSON response exceeds the configured byte limit.");
   }
