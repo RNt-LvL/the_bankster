@@ -10,6 +10,7 @@ export default async function () {
   const invitationId = "sqlite_smoke_invite_" + suffix;
   const now = Math.floor(Date.now() / 1000);
   let failedDeleteWasBlocked = false;
+  let failedInvoiceWithoutCustomerWasBlocked = false;
   try {
     await db.run(
       "INSERT INTO app_users (id,auth_subject,created_at,updated_at) VALUES (:id,:subject,:now,:now)",
@@ -48,6 +49,17 @@ export default async function () {
     }
     if (!failedDeleteWasBlocked) throw new Error("SMOKE_CUSTOMER_INVOICE_GUARD_FAILED");
 
+    try {
+      await db.run(
+        "INSERT INTO business_invoices (id,organization_id,customer_id,amount,currency,status,created_by_user_id,created_at,updated_at) VALUES (:id,:org,'missing_customer','1.00','TON','draft',:actor,:now,:now)",
+        { ":id": "invalid_" + invoiceId, ":org": organizationId, ":actor": ownerId, ":now": now }
+      );
+    } catch (error) {
+      if (String(error?.message ?? error).includes("invoice_customer_not_found")) failedInvoiceWithoutCustomerWasBlocked = true;
+      else throw error;
+    }
+    if (!failedInvoiceWithoutCustomerWasBlocked) throw new Error("SMOKE_INVOICE_CUSTOMER_GUARD_FAILED");
+
     await db.run(
       "INSERT INTO organization_invitations (id,organization_id,token_hash,role,created_by_user_id,created_at,expires_at) VALUES (:id,:org,:hash,'admin',:actor,:now,:expires)",
       { ":id": invitationId, ":org": organizationId, ":hash": suffix.padEnd(64, "a"), ":actor": ownerId, ":now": now, ":expires": now + 3600 }
@@ -81,7 +93,7 @@ export default async function () {
     );
     if (Number(audit?.total ?? 0) < 8) throw new Error("SMOKE_AUDIT_TRIGGER_FAILED");
     return { ok: true, ownerMembership: true, invitationMembership: true, ownershipTransfer: true,
-      customerInvoiceGuard: true, auditEvents: Number(audit.total) };
+      customerInvoiceGuard: true, invoiceCustomerGuard: failedInvoiceWithoutCustomerWasBlocked, auditEvents: Number(audit.total) };
   } finally {
     await db.run("DELETE FROM organization_audit_events WHERE organization_id=:org", { ":org": organizationId });
     await db.run("DELETE FROM business_invoices WHERE organization_id=:org", { ":org": organizationId });
