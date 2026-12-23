@@ -84,14 +84,15 @@ async function readB2B(route, query, identity) {
       stage = "tenant_access";
       const access = await setTenantContext(client, identity.id, organizationId);
       if (access.error) return { status: access.status, payload: { error: access.error } };
-      if (access.membership.role !== "owner") return { status: 403, payload: { error: "owner_required" } };
-
       stage = "organization";
       const organizationResult = await client.query(
         "SELECT id, name, owner_user_id, updated_by_user_id, created_at, updated_at FROM public.organizations WHERE id = $1 LIMIT 2",
         [organizationId]
       );
       if (organizationResult.rows.length !== 1) return { status: 404, payload: { error: "organization_not_found" } };
+      if (organizationResult.rows[0].owner_user_id !== access.actorUserId) {
+        return { status: 403, payload: { error: "owner_required" } };
+      }
 
       const tables = [
         ["organization_memberships", "SELECT organization_id, user_id, role, invited_by_user_id, joined_at, updated_by_user_id, deleted_at, deleted_by_user_id, created_at FROM public.organization_memberships WHERE organization_id = $1 ORDER BY user_id"],
