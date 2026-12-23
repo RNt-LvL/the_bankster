@@ -135,6 +135,7 @@ jobs:
           node --input-type=module --check < tgcloud/lib/ton-boc.js
           node --input-type=module --check < tgcloud/lib/ton-cell-hash.js
           node --input-type=module --check < tgcloud/lib/ton-validator-set.js
+          node --input-type=module --check < tgcloud/lib/ton-trust-anchors.js
           node --input-type=module --check < tgcloud/schema.js
           node --input-type=module --check < tgcloud/tasks/installBanksterB2BTriggers.js
           node --input-type=module --check < tgcloud/tasks/installBanksterTonCreditGuard.js
@@ -144,6 +145,7 @@ jobs:
           node --input-type=module --check < tgcloud/tasks/smokeBanksterNeonImport.js
           node --input-type=module --check < tgcloud/tasks/checkBanksterMigrationStatus.js
           node --input-type=module --check < tgcloud/tasks/activateBanksterSQLiteOnly.js
+          node --input-type=module --check < tgcloud/tasks/pinTONOfficialTrustAnchors.js
           node --input-type=module --check < tgcloud/tasks/rollbackBanksterToNeon.js
           node --input-type=module --check < tgcloud/tasks/cleanupServerlessSmokeData.js
           node --input-type=module --check < tgcloud/tasks/verifyBanksterDatabase.js
