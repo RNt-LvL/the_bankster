@@ -225,3 +225,23 @@ The ordered gates for real Telegram identity, targeted backend deployment, produ
 3. Independently authenticate and provision the initial TON testnet checkpoint; then add real testnet liteserver proof fixtures, fork/reorg/finality and replay adversarial tests, and observe a production-safe verifier run.
 4. Only after independent verifier review, design the narrow proof-writer handoff to a testnet-only ledger-credit boundary. Keep production credit absent and mainnet credit disabled until explicit approval.
 5. Exercise the live TGCloud task queue and failure recovery with a safe test job, then retain Render until operational parity and rollback acceptance are documented.
+
+
+
+## Stage 11 — JavaScript TON deposit policy gate (2026-12-23)
+
+**Status: first fail-closed policy layer committed; cryptographic verifier port is not complete.**
+
+- Added `tgcloud/lib/ton-deposit-policy.js`, a JavaScript/V8-compatible policy gate for a normalized TON testnet observation. It checks network binding, required proof-context metadata shape, account/destination/hash/LT identity, internal non-bounced inbound message semantics, ordinary/non-aborted transaction semantics, and exact integer nano-TON minimums.
+- Added `tests/ton-deposit-policy.test.mjs` for positive behavior and negative cases (wrong network, indexer-only verification method, identity mismatch, malformed anchor, external/bounced/wrong-destination message, aborted/bounced/failed action, malformed or insufficient amount, and invalid policy).
+- The helper always returns `creditAuthorized: false`. It does not parse BOCs, verify masterchain signatures or validator transitions, authenticate shard commitments, prove transaction inclusion, resolve forks/finality, persist checkpoints, or write to the ledger. Its metadata is not itself a cryptographic trust token; raw provider JSON must never be treated as verified input.
+- No production endpoint imports this helper, no Serverless deployment was triggered by this commit, and no Neon schema, secret, checkpoint or ledger state was changed.
+- The full Go liteserver verifier still has no equivalent JavaScript trust-chain implementation. TON proof cryptography must be ported or provided by a reviewed JS-compatible implementation before this gate can be connected to any credit path. Production and mainnet credit remain disabled.
+
+### Next implementation gates
+
+1. Establish whether the TGCloud module build can bundle a pinned, reviewed TON JavaScript cell/proof implementation without unsupported native/runtime dependencies.
+2. Port bounded BOC decoding, canonical cell hashing, Merkle proof checks, validator signature quorum and authenticated masterchain checkpoint progression; compare results against Go test vectors.
+3. Add shard commitment, shard block, account-block transaction inclusion and account-history chain verification with real testnet fixtures.
+4. Implement durable checkpoint CAS against the dedicated verifier SQL functions using a least-privilege verifier identity; provision the initial checkpoint only after independent operator authentication.
+5. Keep proof validation and ledger authorization separate; do not enable deposit credit until independent review and adversarial replay/reorg/finality tests pass.
