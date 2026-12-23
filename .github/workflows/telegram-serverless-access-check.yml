@@ -347,6 +347,7 @@ jobs:
           npx --yes @tgcloud/cli migrate --safe
           npx --yes @tgcloud/cli run tasks/migrateTonObservationUniqueIndex '{}'
           npx --yes @tgcloud/cli run tasks/installBanksterB2BTriggers '{}'
+          npx --yes @tgcloud/cli run tasks/installBanksterTonCreditGuard '{}'
           npx --yes @tgcloud/cli run tasks/smokeBanksterB2BSQLite '{}'
           npx --yes @tgcloud/cli run tasks/smokeBanksterNeonImport '{}'
           npx --yes @tgcloud/cli run tasks/smokeTonTestnetSQLite '{}'
