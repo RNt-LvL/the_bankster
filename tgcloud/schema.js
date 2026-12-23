@@ -210,7 +210,7 @@ export const assetChainObservations = table("asset_chain_observations", {
   observedAt: createdAt(),
   finalityStatus: text("finality_status").notNull().default("unverified")
 }, (t) => ({
-  networkTxUnique: uniqueIndex("asset_chain_observations_network_tx_uq").on(t.network, t.transactionHash),
+  networkTxUnique: uniqueIndex("asset_chain_observations_org_network_tx_uq").on(t.organizationId, t.network, t.transactionHash),
   orgAddressTimeIdx: index("asset_chain_observations_org_address_time_idx").on(t.organizationId, t.watchAddressId, t.observedAt),
   finalityCheck: check("asset_chain_observations_finality_check", sql`${t.finalityStatus} = 'unverified'`),
   networkCheck: check("asset_chain_observations_network_check", sql`${t.network} = 'ton-testnet'`)
