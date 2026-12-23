@@ -1,7 +1,17 @@
 import { normalizeTonAddress } from "./ton-address.js";
 
+export async function consumeTonAccountRateLimit(cache, telegramUserId) {
+  if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) return false;
+  try {
+    return await cache.add("bankster:rate:ton-account:" + telegramUserId, 1, { ttl: 2.5 });
+  } catch {
+    // Cache is a best-effort edge throttle; verified identity and bounded provider requests remain mandatory.
+    return true;
+  }
+}
+
 export function parseTonApiBalance(payload) {
-  return payload && typeof payload.balance === "string" && /^\d+$/.test(payload.balance)
+  return payload && typeof payload.balance === "string" && /^\\d+$/.test(payload.balance)
     ? payload.balance
     : null;
 }
@@ -17,7 +27,7 @@ export function parseTonApiTransactions(payload) {
       ? transaction.out_msgs.slice(0, 10).map((message) => {
           const destination = message?.destination;
           return {
-            nano: typeof message?.value === "string" && /^\d+$/.test(message.value) ? message.value : "0",
+            nano: typeof message?.value === "string" && /^\\d+$/.test(message.value) ? message.value : "0",
             destination: typeof destination === "string"
               ? destination
               : typeof destination?.address === "string" ? destination.address : null
@@ -29,7 +39,7 @@ export function parseTonApiTransactions(payload) {
       hash: typeof transaction?.hash === "string" ? transaction.hash : null,
       logicalTime: typeof lt === "string" || typeof lt === "number" ? String(lt) : null,
       timestamp: Number.isSafeInteger(transaction?.utime) && transaction.utime > 0 ? transaction.utime : null,
-      incomingNano: typeof transaction?.in_msg?.value === "string" && /^\d+$/.test(transaction.in_msg.value)
+      incomingNano: typeof transaction?.in_msg?.value === "string" && /^\\d+$/.test(transaction.in_msg.value)
         ? transaction.in_msg.value
         : "0",
       incomingFrom,
@@ -47,7 +57,7 @@ export function parseTonApiUsdtBalance(payload, masterAddress) {
     normalizeTonAddress(item.jetton.address) === expected
   );
   if (!wallet) return "0";
-  return typeof wallet.balance === "string" && /^\d+$/.test(wallet.balance)
+  return typeof wallet.balance === "string" && /^\\d+$/.test(wallet.balance)
     ? wallet.balance
     : null;
 }
