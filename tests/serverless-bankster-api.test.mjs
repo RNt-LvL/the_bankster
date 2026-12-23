@@ -127,10 +127,18 @@ test("does not cache signed initData for new Neon observation retries", async ()
   assert.equal(deps.calls.some((item) => item.type === "delete"), false);
 });
 
-test("fails closed instead of falling back to Neon for a completed SQLite organization", async () => {
-  const deps = createDeps();
+test("Neon fallback keeps completed legacy-import organizations on Neon", async () => {
+  const deps = createDeps({
+    payload: {
+      identity: { telegramUserId: 987654321 },
+      organizationId: "org_migrated",
+      organizationName: "Migrated organization",
+      role: "owner"
+    }
+  });
   deps.db = {
     async get(query) {
+      if (query.includes("bankster_runtime_config")) return { config_value: "neon_fallback" };
       if (query.includes("SELECT id FROM bankster_migration_runs")) return { id: "org_migrated" };
       return null;
     },
@@ -142,9 +150,9 @@ test("fails closed instead of falling back to Neon for a completed SQLite organi
     query: { organizationId: "org_migrated" }
   };
   const result = await dispatchBanksterApiCore("b2bWorkspace", request, ctx, deps);
-  assert.equal(result.status, 503);
-  assert.equal(result.payload.error, "sqlite_route_unavailable");
-  assert.equal(deps.calls.some((item) => item.type === "fetch"), false);
+  assert.equal(result.status, 200);
+  assert.equal(result.payload.organizationId, "org_migrated");
+  assert.equal(deps.calls.some((item) => item.type === "fetch"), true);
 });
 
 test("keeps the complete organization list on Neon during per-organization migration", async () => {
