@@ -5,6 +5,8 @@ import {
   consumeTonAccountRateLimit,
   parseMarketPrices,
   parseTonCenterBalance,
+  parseTonCenterJettonBalance,
+  parseTonCenterTransactions,
   parseTonApiBalance,
   parseTonApiTransactions,
   parseTonApiUsdtBalance,
@@ -111,13 +113,34 @@ export default async function (input, ctx) {
     fail("TON balance could not be verified by the available providers. Please retry later.", "TON_PROVIDER_UNAVAILABLE");
   }
 
+  let transactions = parseTonApiTransactions(transactionPayload);
+  if (!Array.isArray(transactionPayload?.transactions)) {
+    const fallback = await getJson(
+      TONCENTER + "/getTransactions?address=" + encoded + "&limit=" + MAX_TRANSACTIONS,
+      "bankster:ton-account:toncenter-transactions:" + address,
+      30
+    );
+    transactions = parseTonCenterTransactions(fallback) ?? [];
+  }
+
+  let usdtBalance = parseTonApiUsdtBalance(jettonPayload, USDT_MASTER);
+  if (usdtBalance === null) {
+    const fallback = await getJson(
+      "https://toncenter.com/api/v3/jetton/wallets?owner_address=" + encoded +
+        "&jetton_address=" + encodeURIComponent(USDT_MASTER) + "&limit=1",
+      "bankster:ton-account:toncenter-jettons:" + address,
+      300
+    );
+    usdtBalance = parseTonCenterJettonBalance(fallback, USDT_MASTER);
+  }
+
   return {
     address,
     balanceNano,
     priceUsd: prices.ton,
-    usdtBalance: parseTonApiUsdtBalance(jettonPayload, USDT_MASTER),
+    usdtBalance,
     usdtPriceUsd: prices.usdt,
-    transactions: parseTonApiTransactions(transactionPayload),
+    transactions,
     fetchedAt: new Date().toISOString()
   };
 }
