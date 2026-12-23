@@ -49,6 +49,7 @@ on:
       - "tsconfig.json"
       - "public/**"
       - "tgcloud.jsonc"
+      - "tgcloud/schema.js"
       - "tgcloud/endpoints/getTelegramProfile.js"
       - "tgcloud/endpoints/getTonAccount.js"
       - "tgcloud/lib/authorization.js"
@@ -120,6 +121,7 @@ jobs:
           node --input-type=module --check < tgcloud/lib/ton-deposit-policy.js
           node --input-type=module --check < tgcloud/lib/ton-validator-signatures.js
           node --input-type=module --check < tgcloud/lib/ton-boc.js
+          node --input-type=module --check < tgcloud/schema.js
           for file in tgcloud/endpoints/banksterApi.js tgcloud/endpoints/b2b*.js tgcloud/endpoints/tonTestnet*.js tgcloud/lib/bankster-api.js; do
             node --input-type=module --check < "$file"
           done
