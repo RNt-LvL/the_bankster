@@ -41,6 +41,7 @@ export default async function () {
       deposits: Number(deposits?.total ?? 0),
       verifiedProofs: Number(verifiedProofs?.total ?? 0),
       keyblockCheckpoints: Number(keyblockCheckpoints?.total ?? 0),
+      pinnedCheckpoints: checkpoints.map((row) => ({ network: row.network, seqno: Number(row.masterchain_seqno), trustSource: row.trust_source })),
       mainnetCreditEnabled: false
     }
   };
