@@ -24,7 +24,13 @@ export default async function () {
     const existing = await db.get("SELECT name FROM sqlite_master WHERE type='trigger' AND name=:name", { ":name": name });
     if (!existing) await db.run(statement);
   }
-  const rows = await db.all("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'bankster_%'");
-  if (rows.length !== TRIGGERS.length) throw new Error("BANKSTER_B2B_TRIGGERS_INCOMPLETE");
+  const expectedNames = TRIGGERS.map((statement) => statement.match(/CREATE TRIGGER IF NOT EXISTS ([A-Za-z0-9_]+)/)?.[1]).filter(Boolean);
+  const params = Object.fromEntries(expectedNames.map((name, index) => [":name" + index, name]));
+  const rows = await db.all(
+    "SELECT name FROM sqlite_master WHERE type='trigger' AND name IN (" +
+      expectedNames.map((_, index) => ":name" + index).join(",") + ")",
+    params
+  );
+  if (rows.length !== expectedNames.length) throw new Error("BANKSTER_B2B_TRIGGERS_INCOMPLETE");
   return { ok: true, installed: rows.length };
 }
