@@ -74,15 +74,38 @@ export async function persistTonTestnetPage({ db, organizationId, address, page 
     { ":id": watchId, ":org": organizationId, ":address": normalized }
   );
   let inserted = 0;
-  for (const transfer of page.transfers) {
-    const id = organizationId + ":" + normalized + ":" + transfer.transactionHash;
+  for (let offset = 0; offset < page.transfers.length; offset += 50) {
+    const chunk = page.transfers.slice(offset, offset + 50);
+    const values = {};
+    const tuples = chunk.map((transfer, index) => {
+      const keys = ["id", "org", "watch", "hash", "lt", "source", "destination", "amount", "utime"];
+      const row = {
+        id: organizationId + ":" + normalized + ":" + transfer.transactionHash,
+        org: organizationId,
+        watch: watchId,
+        hash: transfer.transactionHash,
+        lt: transfer.logicalTime,
+        source: transfer.source,
+        destination: normalized,
+        amount: transfer.amountNano,
+        utime: transfer.timestamp
+      };
+      const placeholders = keys.map((name) => {
+        const key = ":p" + index + "_" + name;
+        values[key] = row[name] ?? null;
+        return key;
+      });
+      return "(" + placeholders[0] + "," + placeholders[1] + "," + placeholders[2] +
+        ",'ton-testnet'," + placeholders[3] + "," + placeholders[4] + "," + placeholders[5] +
+        "," + placeholders[6] + "," + placeholders[7] + "," + placeholders[8] +
+        ",unixepoch(),'unverified')";
+    });
     const result = await db.run(
       "INSERT INTO asset_chain_observations (id,organization_id,watch_address_id,network,transaction_hash,logical_time,source_address,destination_address,amount_atomic,block_utime,observed_at,finality_status) " +
-      "VALUES (:id,:org,:watch,'ton-testnet',:hash,:lt,:source,:destination,:amount,:utime,unixepoch(),'unverified') ON CONFLICT(organization_id,network,transaction_hash) DO NOTHING",
-      { ":id": id, ":org": organizationId, ":watch": watchId, ":hash": transfer.transactionHash, ":lt": transfer.logicalTime,
-        ":source": transfer.source, ":destination": normalized, ":amount": transfer.amountNano, ":utime": transfer.timestamp }
+      "VALUES " + tuples.join(",") + " ON CONFLICT(organization_id,network,transaction_hash) DO NOTHING",
+      values
     );
-    if (Number(result?.changes ?? 0) > 0) inserted += 1;
+    inserted += Number(result?.changes ?? 0);
   }
   const complete = (existing?.history_backfill_complete === 1 || existing?.history_backfill_complete === true) || page.transactionCount < 100;
   const cursor = complete ? null : page.cursor;
