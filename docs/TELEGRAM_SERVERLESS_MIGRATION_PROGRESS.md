@@ -351,3 +351,25 @@ Read-only inspection confirmed that the Neon Data API is currently disabled on b
 3. Finish and integrate TON masterchain/key-block trust, validator transitions, Merkle/account inclusion, finality and replay protection entirely in the Telegram runtime; then run the complete testnet deposit cycle. Ledger credit remains disabled until this passes.
 4. Remove Neon Function fallback only after all production B2B/TON routes are served locally and parity is demonstrated.
 5. Keep Render and Neon available for rollback until the production cutover is verified. Render has not been disabled.
+
+
+## Stage 6 — runtime hardening and parity-gated cutover (2026-12-23)
+
+**Status: Telegram runtime revision 64 is deployed and its deterministic smoke suite passed; the real owner data import and SQLite-only switch are still pending.**
+
+- Successful Telegram deployment in GitHub Actions run #372: snapshot revision 64, 50 modules. The deployed schema is version 5 with 20 required tables. The database contains 17 B2B integrity/audit triggers and 4 TON credit guards (21 distinct triggers).
+- The tenant-scoped TON observation unique index is present; the old global (network, transaction_hash) index is absent.
+- The Telegram V8 smoke tasks passed:
+  - B2B SQLite create/update/invitation/ownership/audit and integrity checks.
+  - Synthetic Neon export/import, per-row and per-table parity checks, and idempotent retry.
+  - TON testnet provider adapter, one stored observation and background continuation preparation. No deposit or ledger transaction was created; finality stayed unverified.
+  - TON BOC/Merkle-root and ConfigParam 34 validator-set parsing primitives.
+  - Four TON credit guards: credited deposit insert/update and direct TON ledger-entry insert/update are rejected. mainnetCreditEnabled remains false.
+  - Database verification: 20 required tables, all required triggers present; production health returned HTTP 200 and invalid Telegram initData returned HTTP 401.
+- Production Neon Function is now deployment 10. The isolated test branch deployment 35 passed the live B2B/TON API smoke. The export bridge remains owner-authorized and read-only; it is retained only for the pre-cutover import/rollback phase.
+- A parity-gated activateBanksterSQLiteOnly task is now present. It requires the expected Neon organization count and an explicit ENABLE_SQLITE_ONLY confirmation; it checks per-organization row counts, source digests, owner membership, app-user parity and TON safety before setting bankster_runtime_config.backend_mode = 'sqlite_only'. It has not been run.
+- In sqlite_only mode, the Telegram API is designed to fail closed rather than fall back to Neon. New workspaces are created directly in Telegram SQLite. Tests cover no-Neon fallback and local workspace creation.
+- **Real production data is still not imported.** The last successful status check reported zero imported organizations. The production Neon audit still shows one organization, one owner membership, one customer, one audit event, one invitation and no invoices; all asset/TON tables remain empty. The owner must open the deployed Mini App once so its signed Telegram session can perform the real import. The cutover task must not be run before that import and parity check.
+- TON cryptographic verification is still incomplete: the JavaScript work so far covers cell hashes, Merkle proof root commitments and ConfigParam 34 parsing only. It does not yet authenticate the masterchain/key-block chain, validator-set transitions/catchain selection, account inclusion, finality/fork choice or replay protection. No trusted production checkpoint exists; TON credit remains blocked.
+- Render remains available as rollback and has not been disabled.
+
