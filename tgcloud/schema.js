@@ -320,6 +320,8 @@ export const tonKeyblockCheckpoints = table("ton_keyblock_checkpoints", {
   masterchainSeqno: integer("masterchain_seqno").notNull(),
   rootHash: text("root_hash").notNull(),
   fileHash: text("file_hash").notNull(),
+  trustSource: text("trust_source").notNull().default("operator_pinned"),
+  trustReference: text("trust_reference").notNull().default("init_block"),
   updatedAt: updatedAt()
 }, (t) => ({
   seqnoCheck: check("ton_keyblock_checkpoints_seqno_check", sql`${t.masterchainSeqno} > 0`),
