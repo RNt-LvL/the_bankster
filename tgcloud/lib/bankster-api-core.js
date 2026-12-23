@@ -81,19 +81,16 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
       "SELECT i.id, i.organization_id FROM organization_invitations i INNER JOIN bankster_migration_runs r ON r.id=i.organization_id AND r.status='complete' WHERE i.token_hash=:hash LIMIT 1",
       { ":hash": invitationHash }
     ) : null;
-    const migratedMembership = (route === "b2bOrganizations" || route === "b2bWorkspace") ? await db.get(
-      "SELECT 1 AS found FROM organization_memberships m INNER JOIN app_users u ON u.id=m.user_id " +
-      "INNER JOIN bankster_migration_runs r ON r.id=m.organization_id AND r.status='complete' " +
-      "WHERE m.deleted_at IS NULL AND u.auth_subject=:subject LIMIT 1",
-      { ":subject": "telegram:" + verifiedUserId }
-    ) : null;
-    if (marker || invitationMarker || migratedMembership) {
+    // Organization lists and the default workspace stay on the complete legacy
+    // source during per-organization migration. Only an explicitly selected,
+    // fully imported organization is routed to SQLite.
+    if (marker || invitationMarker) {
       if (input.method === "GET") {
         const local = await readB2BFromSQLite({ route, query, telegramUserId: verifiedUserId, db });
         if (local !== null) return local;
         // A completed organization must never fall back to Neon: doing so can
         // hide a SQLite parity defect and mix two sources of truth.
-        if (marker || migratedMembership) return response(503, { error: "sqlite_route_unavailable" });
+        if (marker) return response(503, { error: "sqlite_route_unavailable" });
       } else if (route === "b2bWorkspace" && input.method === "POST") {
         return await writeB2BToSQLite({ route, method: input.method, query, body, telegramUserId: verifiedUserId, db });
       } else {
