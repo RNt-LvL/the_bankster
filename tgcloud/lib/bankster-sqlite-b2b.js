@@ -8,9 +8,9 @@ function response(status, payload) {
 
 async function organizationsForUser(telegramUserId, db) {
   return db.all(
-    "SELECT o.id AS organization_id, o.name, m.role, m.joined_at FROM organization_memberships m " +
+    "SELECT o.id AS organization_id, o.name, m.role, m.joined_at, r.id AS migration_id FROM organization_memberships m " +
     "INNER JOIN app_users u ON u.id = m.user_id INNER JOIN organizations o ON o.id = m.organization_id " +
-    "INNER JOIN bankster_migration_runs r ON r.id = o.id " +
+    "LEFT JOIN bankster_migration_runs r ON r.id = o.id " +
     "WHERE u.auth_subject = :subject ORDER BY o.created_at, o.id",
     { ":subject": "telegram:" + telegramUserId }
   );
@@ -19,7 +19,7 @@ async function organizationsForUser(telegramUserId, db) {
 export async function readB2BFromSQLite({ route, query, telegramUserId, db }) {
   if (route === "b2bOrganizations") {
     const rows = await organizationsForUser(telegramUserId, db);
-    if (!rows.length) return null;
+    if (!rows.length || rows.some((row) => row.migration_id === null)) return null;
     return { data: rows.map((row) => ({
       organizationId: row.organization_id,
       name: row.name,
