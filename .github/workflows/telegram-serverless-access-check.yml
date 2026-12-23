@@ -178,6 +178,9 @@ jobs:
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: bankster-neon-test-branch-smoke
+      cancel-in-progress: false
     steps:
       - name: Check out migration branch
         uses: actions/checkout@v4
