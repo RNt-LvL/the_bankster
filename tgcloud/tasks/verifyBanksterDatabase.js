@@ -55,16 +55,30 @@ export default async function () {
   const installed = new Set(triggers.map((row) => row.name));
   const missingTriggers = REQUIRED_TRIGGERS.filter((name) => !installed.has(name));
   if (missingTriggers.length) throw new Error("BANKSTER_TRIGGERS_INCOMPLETE:" + missingTriggers.join(","));
-  const testnetCheckpoint = await db.get(
-    "SELECT masterchain_seqno, root_hash, file_hash, trust_source, trust_reference FROM ton_keyblock_checkpoints WHERE network='ton-testnet' LIMIT 1",
-    {}
-  );
-  if (!testnetCheckpoint || Number(testnetCheckpoint.masterchain_seqno) !== 58834988 ||
-      testnetCheckpoint.root_hash !== "8c711614c06a513e026dd1456f2f01a3b5b412f5a99ff1b050e23e9b103231d9" ||
-      testnetCheckpoint.file_hash !== "898c25a4599a33bea0b442e80ec3877461eaac824b497ebbbc670f7d077925d7" ||
-      testnetCheckpoint.trust_source !== "https://ton-blockchain.github.io/testnet-global.config.json" ||
-      testnetCheckpoint.trust_reference !== "validator.init_block") {
-    throw new Error("TON_TESTNET_TRUST_ANCHOR_MISSING_OR_CHANGED");
+  const trustedAnchors = [
+    {
+      network: "ton-mainnet", seqno: 46894135,
+      rootHash: "3048e69a12cf946ebc99b4cf9ca61c3ff4b3fcc88c4015763ac01204ecc1bf9f",
+      fileHash: "bbdac0b4543e9141449ceb37c3c63ba6e9cc4e2c904d77f56d17e44acf1d1bed",
+      source: "https://ton-blockchain.github.io/global.config.json"
+    },
+    {
+      network: "ton-testnet", seqno: 58834988,
+      rootHash: "8c711614c06a513e026dd1456f2f01a3b5b412f5a99ff1b050e23e9b103231d9",
+      fileHash: "898c25a4599a33bea0b442e80ec3877461eaac824b497ebbbc670f7d077925d7",
+      source: "https://ton-blockchain.github.io/testnet-global.config.json"
+    }
+  ];
+  for (const expected of trustedAnchors) {
+    const checkpoint = await db.get(
+      "SELECT masterchain_seqno, root_hash, file_hash, trust_source, trust_reference FROM ton_keyblock_checkpoints WHERE network=:network LIMIT 1",
+      { ":network": expected.network }
+    );
+    if (!checkpoint || Number(checkpoint.masterchain_seqno) !== expected.seqno ||
+        checkpoint.root_hash !== expected.rootHash || checkpoint.file_hash !== expected.fileHash ||
+        checkpoint.trust_source !== expected.source || checkpoint.trust_reference !== "validator.init_block") {
+      throw new Error("TON_TRUST_ANCHOR_MISSING_OR_CHANGED:" + expected.network);
+    }
   }
   return {
     ok: true,
@@ -72,7 +86,7 @@ export default async function () {
     requiredTables: REQUIRED_TABLES.length,
     requiredTriggers: REQUIRED_TRIGGERS.length,
     checkpointProvenanceColumns: 2,
-    testnetTrustAnchorSeqno: 58834988,
+    trustAnchorNetworks: ["ton-mainnet", "ton-testnet"],
     missing: [],
     missingTriggers: []
   };
