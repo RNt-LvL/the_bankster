@@ -1,4 +1,5 @@
 import { utf8Encode } from "./encoding.js";
+import { BANKSTER_BACKEND } from "./backend-config.js";
 const SOURCE_TABLES = Object.freeze({
   business_customers: ["id", "organization_id", "name", "email", "created_by_user_id", "created_at", "updated_at"],
   business_invoices: ["id", "organization_id", "customer_id", "amount", "currency", "status", "description", "due_date", "created_by_user_id", "created_at", "updated_at"],
@@ -110,7 +111,7 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
     return { status: 400, payload: { error: "invalid_migration_request" } };
   }
 
-  const response = await fetch("https://br-little-pond-bg08380j-banksterapi.compute.c-9.eu-central-1.aws.neon.tech/v1/b2b/dispatch", {
+  const response = await fetch(BANKSTER_BACKEND.baseUrl + "/v1/b2b/dispatch", {
     method: "POST",
     headers: { "content-type": "application/json", "accept": "application/json" },
     cache: "no-store",
