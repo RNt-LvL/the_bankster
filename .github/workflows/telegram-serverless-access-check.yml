@@ -327,7 +327,7 @@ jobs:
           npx --yes @tgcloud/cli run tasks/smokeBanksterNeonImport '{}'
           npx --yes @tgcloud/cli run tasks/smokeTonTestnetSQLite '{}'
           npx --yes @tgcloud/cli run tasks/smokeTonProofPrimitives '{}'
-          npx --yes @tgcloud/cli run tasks/pinTONOfficialTrustAnchors '{"networks":["ton-testnet"],"confirmation":"PIN_OFFICIAL_TON_GLOBAL_CONFIG"}'
+          npx --yes @tgcloud/cli run tasks/pinTONOfficialTrustAnchors '{"networks":["ton-mainnet","ton-testnet"],"confirmation":"PIN_OFFICIAL_TON_GLOBAL_CONFIG"}'
           npx --yes @tgcloud/cli run tasks/verifyBanksterDatabase '{}'
           npx --yes @tgcloud/cli run tasks/cleanupServerlessSmokeData '{}'
           npx --yes @tgcloud/cli run tasks/checkBanksterMigrationStatus '{}'
