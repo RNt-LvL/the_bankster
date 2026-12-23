@@ -3,6 +3,8 @@ import { sql } from "sdk/db";
 
 export default async function () {
   const id = "ton_credit_guard_smoke_" + crypto.randomUUID().replace(/-/g, "");
+  const ledgerInsertId = id + "_ledger_insert";
+  const ledgerUpdateId = id + "_ledger_update";
   const base = {
     id, organization_id: "ton_credit_guard_smoke_org", account_id: "ton_credit_guard_smoke_account",
     asset_code: "TON", network: "ton-testnet", deposit_address: "0:" + "a".repeat(64),
@@ -38,8 +40,27 @@ export default async function () {
       "UPDATE asset_deposits SET ledger_transaction_id=:ledger WHERE id=:id",
       { ":id": id, ":ledger": "forbidden-ledger-link" }
     ));
-    return { ok: true, blocked: ["credited_insert", "credited_update", "ledger_link_update"], ledgerCreditEnabled: false };
+    await mustReject("ton_ledger_insert", () => db.run(
+      "INSERT INTO asset_ledger_entries (id, organization_id, transaction_id, account_id, asset_code, network, direction, amount_atomic) " +
+      "VALUES (:id, :org, :tx, :account, 'TON', 'ton-testnet', 'credit', '1')",
+      { ":id": ledgerInsertId, ":org": base.organization_id, ":tx": id + "_tx", ":account": base.account_id }
+    ));
+    await db.run(
+      "INSERT INTO asset_ledger_entries (id, organization_id, transaction_id, account_id, asset_code, network, direction, amount_atomic) " +
+      "VALUES (:id, :org, :tx, :account, 'USDT', 'other-network', 'credit', '1')",
+      { ":id": ledgerUpdateId, ":org": base.organization_id, ":tx": id + "_tx2", ":account": base.account_id }
+    );
+    await mustReject("ton_ledger_update", () => db.run(
+      "UPDATE asset_ledger_entries SET asset_code='TON', network='ton-testnet' WHERE id=:id",
+      { ":id": ledgerUpdateId }
+    ));
+    return {
+      ok: true,
+      blocked: ["credited_insert", "credited_update", "ledger_link_update", "ton_ledger_insert", "ton_ledger_update"],
+      ledgerCreditEnabled: false
+    };
   } finally {
+    await db.run(sql`DELETE FROM asset_ledger_entries WHERE id IN (${ledgerInsertId}, ${ledgerUpdateId})`);
     await db.run(sql`DELETE FROM asset_deposits WHERE id = ${id}`);
   }
 }
