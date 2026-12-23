@@ -87,7 +87,20 @@ export async function banksterApiFetch(input: RequestInfo | URL, init: BanksterA
       return jsonResponse(payload, status);
     }
     return jsonResponse(result, 200);
-  } catch {
-    return jsonResponse({ error: "serverless_backend_unavailable" }, 503);
+  } catch (error) {
+    const details = error && typeof error === "object"
+      ? error as { type?: unknown; status?: unknown; parameters?: unknown; code?: unknown }
+      : {};
+    const parameters = details.parameters && typeof details.parameters === "object"
+      ? details.parameters as { code?: unknown }
+      : {};
+    const diagnostic = {
+      type: typeof details.type === "string" ? details.type.slice(0, 64)
+        : error instanceof Error ? error.name.slice(0, 64) : "UNKNOWN",
+      status: typeof details.status === "number" ? details.status : null,
+      code: typeof parameters.code === "string" ? parameters.code.slice(0, 96)
+        : typeof details.code === "string" ? details.code.slice(0, 96) : null
+    };
+    return jsonResponse({ error: "serverless_backend_unavailable", diagnostic }, 503);
   }
 }
