@@ -126,3 +126,15 @@ Applied only to the isolated test branch (not production):
 ## Production cutover runbook
 
 The ordered gates for real Telegram identity, targeted backend deployment, production Neon migration, TON verifier readiness and the final BotFather switch are documented in [TELEGRAM_SERVERLESS_PRODUCTION_CUTOVER.md](TELEGRAM_SERVERLESS_PRODUCTION_CUTOVER.md). BotFather remains the final manual action and has not been changed.
+
+
+## Stage 6 — production-schema shadow API (2026-12-23)
+
+**Status: deployed and database health verified; Telegram auth intentionally not enabled**
+
+- Created Neon branch `bankster-serverless-shadow` (`br-lively-math-bgrzu6ln`) as a child snapshot of production branch `br-little-pond-bg08380j`. Production remains unchanged.
+- Deployed the same `banksterapi` Node.js 24 function bundle used by the isolated Stage 2 tests. Shadow deployment 1 is active.
+- Configured only the branch-scoped `BANKSTER_DATABASE_URL` using `bankster_runtime_login`; no Telegram bot token or test-only auth fallback was added.
+- Health endpoint returned HTTP 200 with `databaseConfigured: true` and `databaseReady: true`.
+- A direct RLS probe as `bankster_runtime_login` returned zero visible organizations, customers and invoices without tenant context.
+- This shadow function is not connected to Telegram Serverless and cannot authenticate real Telegram initData until the real BotFather token is provisioned as a Neon Function secret. Do not route production traffic to this shadow branch yet.
