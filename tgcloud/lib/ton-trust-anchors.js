@@ -81,7 +81,7 @@ export function validateTONTrustAnchor(anchor, expectedNetwork) {
   if (!pinned || anchor !== pinned || anchor.network !== expectedNetwork ||
       anchor.trustModel !== "operator_pinned_official_global_config_https" ||
       anchor.sourceUrl !== (expectedNetwork === "ton-mainnet" ? MAINNET_SOURCE : TESTNET_SOURCE) ||
-      !/^\\d{4}-\\d{2}-\\d{2}$/.test(anchor.retrievedAt ?? "")) return false;
+      !/^\d{4}-\d{2}-\d{2}$/.test(anchor.retrievedAt ?? "")) return false;
 
   const validHash = (value) => /^[0-9a-f]{64}$/.test(value ?? "");
   const validBlock = (block, requirePositiveSeqno) =>
