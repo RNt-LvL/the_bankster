@@ -122,10 +122,17 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
     return { status: 502, payload: { error: "invalid_migration_export" } };
   }
   const digest = await digestExport(exported);
-  const existing = await db.get(sql`SELECT source_digest FROM bankster_migration_runs WHERE id = ${organizationId}`);
-  if (existing?.source_digest === digest) {
+  const existing = await db.get(sql`SELECT source_digest, status FROM bankster_migration_runs WHERE id = ${organizationId}`);
+  if (existing?.source_digest === digest && existing.status === "complete") {
     return { status: 200, payload: { imported: false, alreadyCurrent: true, organizationId, counts: exported.counts } };
   }
+
+  await db.run(sql`INSERT INTO bankster_migration_runs
+    (id, source_version, source_digest, status, row_counts, imported_at)
+    VALUES (${organizationId}, 1, ${digest}, 'importing', '{}', NULL)
+    ON CONFLICT(id) DO UPDATE SET source_version = excluded.source_version,
+      source_digest = excluded.source_digest, status = 'importing',
+      row_counts = '{}', imported_at = NULL`);
 
   const users = exported.tables.app_users;
   for (const row of users) {
@@ -183,9 +190,9 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
     return { status: 409, payload: { error: "migration_count_mismatch", mismatches: mismatches.map(([table]) => table) } };
   }
 
-  await db.run(sql`INSERT INTO bankster_migration_runs (id, source_version, source_digest, row_counts, imported_at)
-    VALUES (${organizationId}, 1, ${digest}, ${JSON.stringify(actual)}, unixepoch())
-    ON CONFLICT(id) DO UPDATE SET source_version = excluded.source_version,
-      source_digest = excluded.source_digest, row_counts = excluded.row_counts, imported_at = excluded.imported_at`);
+  await db.run(sql`UPDATE bankster_migration_runs
+    SET source_version = 1, source_digest = ${digest}, status = 'complete',
+        row_counts = ${JSON.stringify(actual)}, imported_at = unixepoch()
+    WHERE id = ${organizationId}`);
   return { status: 200, payload: { imported: true, organizationId, digest, counts: actual } };
 }
