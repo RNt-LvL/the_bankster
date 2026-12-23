@@ -43,6 +43,7 @@ on:
       - "miniapp-vite/**"
       - "tests/serverless-api.test.ts"
       - "docs/TELEGRAM_SERVERLESS_MIGRATION_PROGRESS.md"
+      - "services/ton-proof-verifier/**"
       - "docs/TELEGRAM_SERVERLESS_STAGE2_ROUTE_STATUS.md"
       - "docs/TELEGRAM_SERVERLESS_STAGE2_SECURITY_DESIGN.md"
       - "tsconfig.json"
@@ -73,6 +74,16 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: migration/telegram-serverless
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: services/ton-proof-verifier/go.mod
+          cache-dependency-path: services/ton-proof-verifier/go.sum
+
+      - name: Run TON verifier unit tests
+        working-directory: services/ton-proof-verifier
+        run: go test ./...
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
