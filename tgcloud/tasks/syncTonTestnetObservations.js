@@ -1,6 +1,6 @@
-import { cache, fetch, tasks } from "sdk";
-import { runTonTestnetSync } from "../lib/ton-testnet-sync-task.js";
+import { cache, db, fetch, tasks } from "sdk";
+import { runTonTestnetSQLiteSync } from "../lib/ton-testnet-sqlite.js";
 
 export default async function (input) {
-  return runTonTestnetSync(input, { cache, fetch, tasks });
+  return runTonTestnetSQLiteSync(input, { cache, db, fetch, tasks });
 }
