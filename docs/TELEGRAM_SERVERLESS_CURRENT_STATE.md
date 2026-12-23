@@ -10,7 +10,7 @@ This file is the current source of truth. Earlier stage documents contain histor
 ## Live application
 
 - The user's current BotFather Mini App link `https://t.me/bankster_cardbot/bankster` is still configured to `https://bankster-cdn.onrender.com`; the BotFather switch to Telegram Serverless has **not** happened.
-- The user opened that current link inside Telegram on iPhone and confirmed the Accounts, Assets and Transactions interface is visible. This validates the current Render-hosted app, not the Telegram Serverless production entrypoint or its signed-initData path.
+- The user opened that current link inside Telegram on iPhone and confirmed the Accounts, Assets and Transactions interface is visible. A fresh public fetch of both Render and Telegram Serverless origins shows the same interface in `DEMO MODE`, with no verified assets or transactions; this does not prove live account data, B2B route behavior, or signed-initData authorization.
 - The Vite static Mini App is separately published by the existing Telegram Serverless project at `https://app8830868593.tgcloud.ai/`. It is the intended cutover target; Render/Next.js remains available for rollback.
 - The static TON Connect manifest is configured for the Telegram Serverless origin and `/bankster-icon.svg`; hosted manifest and icon have passed CI smoke checks.
 
