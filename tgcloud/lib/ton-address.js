@@ -20,6 +20,7 @@ export function normalizeTonAddress(value) {
     if (bitCount >= 8) {
       bitCount -= 8;
       decoded.push((accumulator >> bitCount) & 0xff);
+      accumulator &= (1 << bitCount) - 1;
     }
   }
   if (decoded.length !== 36 || bitCount !== 0) return null;
