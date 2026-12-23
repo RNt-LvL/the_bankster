@@ -25,7 +25,7 @@ This file is the current source of truth. Earlier stage documents contain histor
 
 ## Telegram Serverless modules and tasks
 
-The deployed Telegram Serverless snapshot contains 56 modules (revision 83 at the latest CLI fetch), including:
+The deployed Telegram Serverless snapshot contains 58 modules (revision 86 after GitHub Actions run #452), including:
 
 - Static Mini App assets.
 - Telegram profile and TON account endpoints.
@@ -40,7 +40,7 @@ The TON account endpoint now applies a per-verified-Telegram-user cache throttle
 
 GitHub Actions run #217 passed all validation, test, type-check, build, Telegram Serverless access, bundle and deployment jobs. Its test suite reported 235 passed, 0 failed and 5 skipped. It deployed the provider-spacing and TonCenter fallback changes to snapshot revision 13; the static app and production Neon health/auth smoke tests passed (HTTP 200 / invalid initData 401).
 
-GitHub Actions run #452 (`51245003997`) passed every job: validation, unit/integration tests, type-check, rollback build, Vite build, Telegram CLI access, Neon Function bundle, isolated Neon B2B/TON smoke, Telegram Serverless deploy, hosted static asset smoke and production Neon health/auth-negative smoke. The TON primitive smoke now passes its Merkle, Ed25519, validator-set parsing and block-signature checks; it explicitly reports `validatorSetAuthenticated: false`, `finalityVerified: false`, and `creditAuthorized: false`. Production health returned HTTP 200 with `databaseReady: true`; invalid initData returned HTTP 401. The deployment installed the B2B and TON credit-guard triggers; the credit guard confirms TON ledger writes remain blocked and mainnet credit is disabled.
+GitHub Actions run #452 (`51245003997`) passed every job: validation, unit/integration tests, type-check, rollback build, Vite build, Telegram CLI access, Neon Function bundle, isolated Neon B2B/TON smoke, Telegram Serverless deploy, hosted static asset smoke and production Neon health/auth-negative smoke. The TON primitive smoke now passes its Merkle, Ed25519, validator-set parsing and block-signature checks; it explicitly reports `validatorSetAuthenticated: false`, `finalityVerified: false`, and `creditAuthorized: false`. Production health returned HTTP 200 with `databaseReady: true`; invalid initData returned HTTP 401. The deployment advanced the Telegram Serverless snapshot to revision 86 and installed the B2B and TON credit-guard triggers; the credit guard confirms TON ledger writes remain blocked and mainnet credit is disabled.
 
 The post-deploy migration status task reports `backend_mode: neon_fallback`, zero organizations imported into Telegram Serverless SQLite, and two pinned trust-anchor checkpoint records (mainnet seqno 46894135; testnet seqno 58834988). Production organization/customer data therefore remains in Neon and is accessed through the Neon fallback; no customer data was copied into the Telegram Serverless SQLite database.
 
