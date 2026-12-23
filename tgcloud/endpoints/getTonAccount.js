@@ -1,6 +1,12 @@
 import { cache, EndpointError, fetch, tasks } from "sdk";
 import { normalizeTonAddress } from "../lib/ton-address.js";
-import { parseMarketPrices, parseTonApiBalance, parseTonApiTransactions, parseTonApiUsdtBalance } from "../lib/ton-account.js";
+import {
+  consumeTonAccountRateLimit,
+  parseMarketPrices,
+  parseTonApiBalance,
+  parseTonApiTransactions,
+  parseTonApiUsdtBalance
+} from "../lib/ton-account.js";
 
 const TONAPI = "https://tonapi.io/v2";
 const USDT_MASTER = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
@@ -48,6 +54,9 @@ async function getMarketPrices() {
 export default async function (input, ctx) {
   if (!ctx?.initData?.user || !Number.isSafeInteger(ctx.initData.user.id) || ctx.initData.user.id <= 0) {
     fail("A verified Telegram Mini App user is required.", "TELEGRAM_USER_REQUIRED");
+  }
+  if (!await consumeTonAccountRateLimit(cache, ctx.initData.user.id)) {
+    fail("Too many TON account requests. Please retry shortly.", "TOO_MANY_REQUESTS");
   }
   const address = normalizeTonAddress(input?.address);
   if (!address) fail("A valid TON wallet address is required.", "INVALID_TON_ADDRESS");
