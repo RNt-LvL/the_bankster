@@ -98,6 +98,10 @@ export async function runTonTestnetSQLiteSync(input, dependencies) {
     return { status: "requeued", reason: "lock_busy" };
   }
   try {
+    if (!await cache.add("bankster:ton:provider:toncenter-testnet", 1, { ttl: 1 })) {
+      await tasks.enqueue("syncTonTestnetObservations", input, { delay: 2 });
+      return { status: "requeued", reason: "provider_rate_slot_busy" };
+    }
     const watch = await db.get(
       "SELECT history_cursor_lt,history_cursor_hash,history_backfill_complete FROM asset_chain_watch_addresses WHERE organization_id=:org AND network='ton-testnet' AND address=:address LIMIT 1",
       { ":org": input.organizationId, ":address": normalizeTonAddress(input.address) }
