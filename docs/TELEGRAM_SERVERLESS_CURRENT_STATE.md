@@ -36,7 +36,9 @@ The deployed snapshot contains 25 modules, including:
 
 The TON background sync now takes its backend URL from `BANKSTER_BACKEND.baseUrl`, which is pinned to the production Neon branch. GitHub Actions run #191 deployed that correction; run #192 verified the follow-up test. Run #198 passed all validation/build/access/deploy jobs and deployed the TON account throttle and static manifest. Its deploy log confirms the two TON account modules and manifest changed, and the hosted app, manifest, icon, production Neon health and invalid-auth probes passed. Run #199 additionally validates the workflow path filter for the TON tests.
 
-The TON account endpoint now applies a per-verified-Telegram-user cache throttle (3-second window). The helper and tests are in `tgcloud/lib/ton-account.js` and `tests/telegram-serverless-ton.test.ts`.
+The TON account endpoint now applies a per-verified-Telegram-user cache throttle (3-second window) and a shared provider limiter (TonAPI: 5-second start spacing; TonCenter: 2-second spacing). It caches balances and transaction history for 30 seconds and jetton balances for 5 minutes, applies 10-second upstream timeouts, and rejects JSON bodies above 1 MiB. TonCenter is used as a fallback for balance, transaction history and USDT jetton data when TonAPI cannot provide valid data. Market-price refreshes run as a background task with a 5-second timeout and a 64 KiB response limit. Helpers and tests are in `tgcloud/lib/ton-account.js` and `tests/telegram-serverless-ton.test.ts`.
+
+GitHub Actions run #217 passed all validation, test, type-check, build, Telegram Serverless access, bundle and deployment jobs. It deployed the provider-spacing and TonCenter fallback changes to snapshot revision 13; the static app and production Neon health/auth smoke tests passed (HTTP 200 / invalid initData 401).
 
 ## Legacy route disposition
 
