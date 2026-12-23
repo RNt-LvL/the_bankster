@@ -108,7 +108,11 @@ async function readB2B(route, query, identity) {
       const exported = {};
       let totalRows = 1;
       for (const [name, statement] of tables) {
-        const result = await client.query(statement + " LIMIT 5001", [organizationId]);
+        let result;
+        try { result = await client.query(statement + " LIMIT 5001", [organizationId]); }
+        catch {
+          return { status: 500, payload: { error: "migration_export_query_failed", table: name } };
+        }
         if (result.rows.length > 5000) return { status: 413, payload: { error: "migration_export_too_large", table: name } };
         exported[name] = result.rows;
         totalRows += result.rows.length;
