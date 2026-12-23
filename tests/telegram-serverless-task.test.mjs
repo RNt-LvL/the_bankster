@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runTonTestnetSync } from "../tgcloud/lib/ton-testnet-sync-task.js";
+import { BANKSTER_BACKEND } from "../tgcloud/lib/backend-config.js";
 
 const input = {
   jobId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -66,6 +67,9 @@ test("continues an incomplete history page and retains the short-lived initData"
 test("deletes cached initData after a completed backfill", async () => {
   const deps = dependencies();
   assert.deepEqual(await runTonTestnetSync(input, deps), { status: "completed" });
+  const request = deps.calls.find((item) => item.type === "fetch");
+  assert.equal(request.url, BANKSTER_BACKEND.baseUrl + "/v1/b2b/dispatch");
+  assert.equal(request.url.includes("br-gentle-salad-bgd000mg"), false);
   assert.equal(deps.cache.values.has("bankster:sync:initData:" + input.jobId), false);
   assert.equal([...deps.cache.values.keys()].some((key) => key.startsWith("bankster:sync:lock:")), false);
 });
