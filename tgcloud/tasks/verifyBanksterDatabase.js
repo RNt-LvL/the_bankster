@@ -25,18 +25,37 @@ const REQUIRED_TABLES = Object.freeze([
   "bankster_migration_runs"
 ]);
 
+const REQUIRED_COLUMNS = Object.freeze({
+  asset_chain_watch_addresses: ["first_seen_at", "last_seen_at", "history_cursor_lt", "history_cursor_hash", "history_backfill_complete"],
+  asset_chain_observations: ["observed_at", "finality_status"],
+  asset_chain_observation_checks: ["checked_at", "provider", "check_result"],
+  asset_chain_verified_proofs: ["verified_at", "proof_digest", "masterchain_root_hash"],
+  asset_deposits: ["observed_at", "updated_at", "verified_proof_id"],
+  organization_memberships: ["deleted_at", "deleted_by_user_id", "updated_by_user_id"],
+  business_customers: ["deleted_at", "deleted_by_user_id", "updated_by_user_id"],
+  business_invoices: ["voided_by_user_id"],
+  organization_invitations: ["revoked_by_user_id"],
+  organizations: ["updated_by_user_id"]
+});
+
 export default async function () {
   const rows = await db.all(sql`SELECT name FROM sqlite_master WHERE type = 'table'`);
   const present = new Set(rows.map((row) => row.name));
   const missing = REQUIRED_TABLES.filter((name) => !present.has(name));
   if (missing.length) throw new Error("BANKSTER_SCHEMA_INCOMPLETE:" + missing.join(","));
+  for (const [tableName, required] of Object.entries(REQUIRED_COLUMNS)) {
+    const columns = await db.all("PRAGMA table_info(" + tableName + ")");
+    const columnNames = new Set(columns.map((column) => column.name));
+    const absent = required.filter((name) => !columnNames.has(name));
+    if (absent.length) throw new Error("BANKSTER_COLUMNS_INCOMPLETE:" + tableName + ":" + absent.join(","));
+  }
   const triggers = await db.all(sql`SELECT name FROM sqlite_master WHERE type = 'trigger'`);
   const installed = new Set(triggers.map((row) => row.name));
   const missingTriggers = REQUIRED_TRIGGERS.filter((name) => !installed.has(name));
   if (missingTriggers.length) throw new Error("BANKSTER_TRIGGERS_INCOMPLETE:" + missingTriggers.join(","));
   return {
     ok: true,
-    schemaVersion: 4,
+    schemaVersion: 5,
     requiredTables: REQUIRED_TABLES.length,
     requiredTriggers: REQUIRED_TRIGGERS.length,
     missing: [],
