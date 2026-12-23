@@ -16,7 +16,7 @@ async function membership(db, organizationId, telegramUserId) {
   return db.get(
     "SELECT m.user_id, m.role FROM organization_memberships m " +
     "INNER JOIN app_users u ON u.id = m.user_id " +
-    "INNER JOIN bankster_migration_runs r ON r.id = m.organization_id " +
+    "INNER JOIN bankster_migration_runs r ON r.id = m.organization_id AND r.status='complete' " +
     "WHERE m.organization_id = :org AND u.auth_subject = :subject LIMIT 1",
     { ":org": organizationId, ":subject": "telegram:" + telegramUserId }
   );
@@ -36,7 +36,7 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
   if (route === "b2bWorkspace" && method === "POST") {
     const rows = await db.all(
       "SELECT o.id, o.name, m.role FROM organizations o INNER JOIN organization_memberships m ON m.organization_id = o.id " +
-      "INNER JOIN app_users u ON u.id = m.user_id INNER JOIN bankster_migration_runs r ON r.id = o.id " +
+      "INNER JOIN app_users u ON u.id = m.user_id INNER JOIN bankster_migration_runs r ON r.id = o.id AND r.status='complete' " +
       "WHERE u.auth_subject = :subject ORDER BY o.created_at, o.id LIMIT 1",
       { ":subject": "telegram:" + telegramUserId }
     );
@@ -97,8 +97,8 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
     if (!validId(id) || !name || email.length < 3 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return result(400, { error: "invalid_customer" });
     const row = await db.get("SELECT id FROM business_customers WHERE id = :id AND organization_id = :org", { ":id": id, ":org": organizationId });
     if (!row) return result(404, { error: "customer_not_found" });
-    try { await db.run("UPDATE business_customers SET name=:name,email=:email,updated_at=:now WHERE id=:id AND organization_id=:org",
-      { ":name": name, ":email": email, ":now": nowSeconds(), ":id": id, ":org": organizationId }); }
+    try { await db.run("UPDATE business_customers SET name=:name,email=:email,updated_by_user_id=:actor,updated_at=:now WHERE id=:id AND organization_id=:org AND deleted_at IS NULL",
+      { ":name": name, ":email": email, ":actor": actor, ":now": nowSeconds(), ":id": id, ":org": organizationId }); }
     catch { return result(400, { error: "customer_email_conflict" }); }
     await audit(db, organizationId, actor, "customer.updated", "customer", id);
     return { data: { id, name, email } };
@@ -111,7 +111,7 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
     if (linked) return result(409, { error: "customer_has_invoices" });
     const row = await db.get("SELECT id FROM business_customers WHERE organization_id=:org AND id=:id", { ":org": organizationId, ":id": id });
     if (!row) return result(404, { error: "customer_not_found" });
-    await db.run("DELETE FROM business_customers WHERE organization_id=:org AND id=:id", { ":org": organizationId, ":id": id });
+    await db.run("UPDATE business_customers SET deleted_at=:now,deleted_by_user_id=:actor,updated_by_user_id=:actor,updated_at=:now WHERE organization_id=:org AND id=:id AND deleted_at IS NULL", { ":now": nowSeconds(), ":actor": actor, ":org": organizationId, ":id": id });
     await audit(db, organizationId, actor, "customer.deleted", "customer", id);
     return { data: { deleted: true } };
   }
@@ -136,8 +136,8 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
     if (!validId(id)) return result(400, { error: "invalid_invoice_id" });
     const invoice = await db.get("SELECT id FROM business_invoices WHERE organization_id=:org AND id=:id AND status='draft'", { ":org": organizationId, ":id": id });
     if (!invoice) return result(404, { error: "invoice_not_found_or_not_draft" });
-    await db.run("UPDATE business_invoices SET status='void',updated_at=:now WHERE organization_id=:org AND id=:id AND status='draft'",
-      { ":now": nowSeconds(), ":org": organizationId, ":id": id });
+    await db.run("UPDATE business_invoices SET status='void',voided_by_user_id=:actor,updated_at=:now WHERE organization_id=:org AND id=:id AND status='draft'",
+      { ":now": nowSeconds(), ":actor": actor, ":org": organizationId, ":id": id });
     await audit(db, organizationId, actor, "invoice.voided", "invoice", id);
     return { data: { id, status: "void" } };
   }
@@ -148,8 +148,8 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
     if (userId === actor) return result(400, { error: "cannot_change_own_role" });
     const target = await db.get("SELECT role FROM organization_memberships WHERE organization_id=:org AND user_id=:user", { ":org": organizationId, ":user": userId });
     if (!target || target.role === "owner" || (role === "admin" && (target.role === "admin" || newRole === "admin"))) return result(403, { error: "member_not_found_or_not_editable" });
-    await db.run("UPDATE organization_memberships SET role=:role WHERE organization_id=:org AND user_id=:user",
-      { ":role": newRole, ":org": organizationId, ":user": userId });
+    await db.run("UPDATE organization_memberships SET role=:role,updated_by_user_id=:actor WHERE organization_id=:org AND user_id=:user AND deleted_at IS NULL",
+      { ":role": newRole, ":actor": actor, ":org": organizationId, ":user": userId });
     await audit(db, organizationId, actor, "member.role_changed", "membership", userId, { role: newRole });
     return { data: { userId, role: newRole } };
   }
@@ -159,7 +159,7 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
     if (!validId(userId) || userId === actor) return result(400, { error: "invalid_member" });
     const target = await db.get("SELECT role FROM organization_memberships WHERE organization_id=:org AND user_id=:user", { ":org": organizationId, ":user": userId });
     if (!target || target.role === "owner" || (role === "admin" && target.role === "admin")) return result(404, { error: "member_not_found_or_not_removable" });
-    await db.run("DELETE FROM organization_memberships WHERE organization_id=:org AND user_id=:user AND role <> 'owner'", { ":org": organizationId, ":user": userId });
+    await db.run("UPDATE organization_memberships SET deleted_at=:now,deleted_by_user_id=:actor,updated_by_user_id=:actor WHERE organization_id=:org AND user_id=:user AND role <> 'owner' AND deleted_at IS NULL", { ":now": nowSeconds(), ":actor": actor, ":org": organizationId, ":user": userId });
     await audit(db, organizationId, actor, "member.removed", "membership", userId);
     return { data: { removed: true } };
   }
