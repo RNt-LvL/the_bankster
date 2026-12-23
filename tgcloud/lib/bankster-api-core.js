@@ -78,7 +78,7 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
           (byte) => byte.toString(16).padStart(2, "0")).join("")
       : null;
     const invitationMarker = invitationHash ? await db.get(
-      "SELECT i.id FROM organization_invitations i INNER JOIN bankster_migration_runs r ON r.id=i.organization_id AND r.status='complete' WHERE i.token_hash=:hash LIMIT 1",
+      "SELECT i.id, i.organization_id FROM organization_invitations i INNER JOIN bankster_migration_runs r ON r.id=i.organization_id AND r.status='complete' WHERE i.token_hash=:hash LIMIT 1",
       { ":hash": invitationHash }
     ) : null;
     const migratedMembership = (route === "b2bOrganizations" || route === "b2bWorkspace") ? await db.get(
@@ -94,8 +94,19 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
         // A completed organization must never fall back to Neon: doing so can
         // hide a SQLite parity defect and mix two sources of truth.
         if (marker || migratedMembership) return response(503, { error: "sqlite_route_unavailable" });
-      } else {
+      } else if (route === "b2bWorkspace" && input.method === "POST") {
         return await writeB2BToSQLite({ route, method: input.method, query, body, telegramUserId: verifiedUserId, db });
+      } else {
+        const writeOrganizationId = organizationId || invitationMarker?.organization_id || "";
+        const writeLock = "bankster:b2b:write:" + writeOrganizationId;
+        if (!writeOrganizationId || !await cache.add(writeLock, verifiedUserId, { ttl: 60 })) {
+          return response(409, { error: "organization_write_in_progress" });
+        }
+        try {
+          return await writeB2BToSQLite({ route, method: input.method, query, body, telegramUserId: verifiedUserId, db });
+        } finally {
+          try { await cache.delete(writeLock); } catch {}
+        }
       }
     }
   }
