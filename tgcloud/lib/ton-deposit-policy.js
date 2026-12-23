@@ -89,6 +89,7 @@ export function validateTONTestnetDepositObservation(observation, policy) {
   if (typeof minimum !== "string" || !DECIMAL_NANO.test(minimum)) {
     reject("invalid_minimum_amount");
   }
+  if (BigInt(minimum) <= 0n) reject("invalid_minimum_amount");
   if (amount <= 0n || amount < BigInt(minimum)) reject("amount_below_minimum");
 
   if (description.type !== "ordinary" ||
