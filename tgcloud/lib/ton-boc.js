@@ -20,6 +20,10 @@ function decodeBase64Strict(value) {
   }
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   const padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
+  if ((padding === 2 && (alphabet.indexOf(value[value.length - 3]) & 15) !== 0) ||
+      (padding === 1 && (alphabet.indexOf(value[value.length - 2]) & 3) !== 0)) {
+    fail("invalid_boc_base64");
+  }
   const outputLength = (value.length / 4) * 3 - padding;
   if (outputLength > MAX_PROOF_BOC_BYTES) fail("boc_too_large");
   const output = new Uint8Array(outputLength);
