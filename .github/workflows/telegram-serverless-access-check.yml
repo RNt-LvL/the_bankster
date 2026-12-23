@@ -58,6 +58,7 @@ on:
       - "tgcloud/lib/telegram-profile.js"
       - "tgcloud/lib/ton-address.js"
       - "tgcloud/lib/ton-account.js"
+      - "tests/telegram-serverless-ton.test.ts"
       - ".github/workflows/telegram-serverless-access-check.yml"
 
 permissions:
