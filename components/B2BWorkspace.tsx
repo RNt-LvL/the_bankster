@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type Customer = { id: string; name: string; email: string; createdAt: string };
 type Invoice = { id: string; customerId: string; amount: string; currency: "USDT" | "TON"; status: "draft" | "void"; description: string | null; createdAt: string };
@@ -54,11 +54,24 @@ export function B2BWorkspace({ organizationId, role }: { organizationId: string;
   const [invoiceDescription, setInvoiceDescription] = useState("");
   const [inviteRole, setInviteRole] = useState<"admin" | "accountant" | "viewer">("viewer");
   const [inviteToken, setInviteToken] = useState("");
+  const migrationAttempted = useRef(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
+      if (role === "owner" && !migrationAttempted.current) {
+        migrationAttempted.current = true;
+        try {
+          const migration = await api<{ imported: boolean; alreadyCurrent?: boolean }>(
+            "/api/b2b/migrate",
+            { method: "POST", body: JSON.stringify({ organizationId }) }
+          );
+          if (migration.imported) setNotice("Legacy workspace data imported and verified in Telegram SQLite.");
+        } catch {
+          setNotice("Legacy data import is pending; existing workspace remains available.");
+        }
+      }
       const org = encodeURIComponent(organizationId);
       const [c, i, m, a, inv] = await Promise.all([
         api<{ data: Customer[] }>(`/api/b2b/customers?organizationId=${org}`),
