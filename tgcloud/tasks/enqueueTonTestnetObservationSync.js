@@ -10,14 +10,14 @@ export default async function () {
   }
   try {
     const rows = await db.all(
-      "SELECT DISTINCT w.organization_id,w.address,u.auth_subject " +
+      "SELECT w.organization_id,w.address,MIN(u.auth_subject) AS auth_subject " +
       "FROM asset_chain_watch_addresses w " +
       "INNER JOIN bankster_migration_runs r ON r.id=w.organization_id AND r.status='complete' " +
-      "INNER JOIN organization_memberships m ON m.organization_id=w.organization_id AND m.role='owner' AND m.deleted_at IS NULL " +
+      "INNER JOIN organization_memberships m ON m.organization_id=w.organization_id AND m.role IN ('owner','admin','accountant') AND m.deleted_at IS NULL " +
       "INNER JOIN app_users u ON u.id=m.user_id " +
       "WHERE w.network='ton-testnet' AND w.history_backfill_complete=1 " +
       "AND w.last_seen_at <= unixepoch()-:age AND u.auth_subject GLOB 'telegram:[0-9]*' " +
-      "ORDER BY w.last_seen_at ASC,w.organization_id,w.address LIMIT :limit",
+      "GROUP BY w.organization_id,w.address ORDER BY MIN(w.last_seen_at) ASC,w.organization_id,w.address LIMIT :limit",
       { ":age": MIN_AGE_SECONDS, ":limit": MAX_PER_SWEEP }
     );
     let enqueued = 0;
