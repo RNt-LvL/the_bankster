@@ -64,7 +64,11 @@ export function findTONConfigParamCell(boc, rootIndex, paramId) {
   if (!boc || !Array.isArray(boc.cells) || !Number.isInteger(rootIndex) ||
       !Number.isInteger(paramId) || paramId < 0 || paramId > 0xffffffff) fail("INVALID_LOOKUP");
   const target = BigInt(paramId);
-  let cellIndex = rootIndex;
+  const wrapper = new CellReader(boc, rootIndex);
+  const present = wrapper.readBit() === 1;
+  if (!present) return null;
+  let cellIndex = wrapper.readRef();
+  if (wrapper.remainingBits !== 0 || wrapper.remainingRefs !== 0) fail("INVALID_HASHMAP_E_ROOT");
   let remaining = 32;
   let key = target;
   for (let depth = 0; depth <= 32; depth += 1) {
