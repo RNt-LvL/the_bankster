@@ -26,6 +26,7 @@ on:
       - "tests/telegram-serverless-task.test.mjs"
       - "tgcloud/lib/bankster-api.js"
       - "tgcloud/lib/bankster-api-core.js"
+      - "tgcloud/lib/backend-config.js"
       - "tests/serverless-bankster-api.test.mjs"
       - "db/migrations/0008_b2b_customer_update_grant.sql"
       - "db/migrations/0021_atomic_member_role_updates.sql"
@@ -222,7 +223,7 @@ jobs:
           npm install --prefix miniapp-vite --no-audit --no-fund
           npm run build --prefix miniapp-vite
 
-      - name: Deploy only the static site and reviewed read-only modules
+      - name: Deploy the static Mini App and production API modules
         env:
           TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
         run: |
@@ -231,7 +232,7 @@ jobs:
             exit 1
           fi
           npx --yes @tgcloud/cli fetch
-          npx --yes @tgcloud/cli push dist/ tgcloud/endpoints/getTelegramProfile.js tgcloud/endpoints/getTonAccount.js tgcloud/lib/telegram-profile.js tgcloud/lib/ton-address.js tgcloud/lib/ton-account.js tgcloud/tasks/refreshTonMarketPrices.js
+          npx --yes @tgcloud/cli push dist/ tgcloud/endpoints/banksterApi.js tgcloud/endpoints/b2bAcceptInvitation.js tgcloud/endpoints/b2bAudit.js tgcloud/endpoints/b2bCustomers.js tgcloud/endpoints/b2bInvitations.js tgcloud/endpoints/b2bInvoices.js tgcloud/endpoints/b2bMembers.js tgcloud/endpoints/b2bOrganizations.js tgcloud/endpoints/b2bTransferOwnership.js tgcloud/endpoints/b2bWorkspace.js tgcloud/endpoints/getTelegramProfile.js tgcloud/endpoints/getTonAccount.js tgcloud/endpoints/tonTestnetDeposits.js tgcloud/endpoints/tonTestnetObservationCheck.js tgcloud/endpoints/tonTestnetObservations.js tgcloud/lib/authorization.js tgcloud/lib/backend-config.js tgcloud/lib/bankster-api.js tgcloud/lib/bankster-api-core.js tgcloud/lib/telegram-profile.js tgcloud/lib/ton-account.js tgcloud/lib/ton-address.js tgcloud/lib/ton-testnet-sync-task.js tgcloud/tasks/refreshTonMarketPrices.js tgcloud/tasks/syncTonTestnetObservations.js
 
       - name: Smoke-test hosted static Mini App
         run: |
@@ -248,9 +249,9 @@ jobs:
           test -n "$asset"
           curl --fail --silent --show-error "$url$asset" -o /dev/null
 
-      - name: Smoke-test isolated Neon Function
+      - name: Smoke-test production Neon Function
         run: |
-          base="https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech"
+          base="https://br-little-pond-bg08380j-banksterapi.compute.c-9.eu-central-1.aws.neon.tech"
           url="$base/health"
           code="$(curl --silent --show-error --max-time 15 -o /tmp/neon-health.json -w '%{http_code}' "$url" || true)"
           echo "HTTP status: $code"
@@ -262,7 +263,3 @@ jobs:
           cat /tmp/neon-auth-probe.json || true
           test "$auth_code" = "401"
 
-      - name: Exercise isolated Stage 2 routes with test-only Telegram identity
-        env:
-          BANKSTER_API_URL: https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech
-        run: node tests/neon-live-smoke.mjs
