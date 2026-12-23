@@ -79,15 +79,31 @@ export default async function ({ expectedOrganizationCount, confirmation } = {})
   }
 
   const userCounts = await db.get(
+    "WITH referenced_users(user_id) AS (" +
+    "SELECT owner_user_id FROM organizations UNION " +
+    "SELECT user_id FROM organization_memberships UNION " +
+    "SELECT invited_by_user_id FROM organization_memberships UNION " +
+    "SELECT updated_by_user_id FROM organization_memberships UNION " +
+    "SELECT deleted_by_user_id FROM organization_memberships UNION " +
+    "SELECT created_by_user_id FROM business_customers UNION " +
+    "SELECT updated_by_user_id FROM business_customers UNION " +
+    "SELECT deleted_by_user_id FROM business_customers UNION " +
+    "SELECT created_by_user_id FROM business_invoices UNION " +
+    "SELECT voided_by_user_id FROM business_invoices UNION " +
+    "SELECT actor_user_id FROM organization_audit_events UNION " +
+    "SELECT created_by_user_id FROM organization_invitations UNION " +
+    "SELECT accepted_by_user_id FROM organization_invitations UNION " +
+    "SELECT revoked_by_user_id FROM organization_invitations UNION " +
+    "SELECT owner_user_id FROM asset_accounts) " +
     "SELECT (SELECT count(*) FROM app_users) AS users, " +
-    "(SELECT count(DISTINCT user_id) FROM organization_memberships WHERE deleted_at IS NULL) AS members",
+    "(SELECT count(DISTINCT user_id) FROM referenced_users WHERE user_id IS NOT NULL) AS referenced",
     {}
   );
-  if (Number(userCounts?.users ?? 0) !== Number(userCounts?.members ?? 0)) {
-    throw new Error("CUTOVER_APP_USER_MEMBERSHIP_PARITY_FAILED");
+  if (Number(userCounts?.users ?? 0) !== Number(userCounts?.referenced ?? 0)) {
+    throw new Error("CUTOVER_APP_USER_REFERENCE_PARITY_FAILED");
   }
   const orphanMemberships = await db.get(
-    "SELECT count(*) AS total FROM organization_memberships m LEFT JOIN app_users u ON u.id=m.user_id WHERE m.deleted_at IS NULL AND u.id IS NULL",
+    "SELECT count(*) AS total FROM organization_memberships m LEFT JOIN app_users u ON u.id=m.user_id WHERE u.id IS NULL",
     {}
   );
   if (Number(orphanMemberships?.total ?? 0) !== 0) throw new Error("CUTOVER_ORPHAN_MEMBERSHIPS");
