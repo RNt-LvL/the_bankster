@@ -38,3 +38,11 @@ test("rejects truncated BOC and truncated cell records", () => {
   assert.throws(() => decodeSingleRootProofBOC("te6ccgEBAQEABgAACAAA"),
     (error) => error.code === "truncated_boc" || error.code === "invalid_boc_size");
 });
+
+test("verifies CRC32C when the BOC declares a checksum", () => {
+  const withCRC = "te6cckEBAQEABgAACAAAACoFpvBE";
+  const decoded = decodeSingleRootProofBOC(withCRC);
+  assert.equal(decoded.root.bitLength, 32);
+  assert.throws(() => decodeSingleRootProofBOC("te6cckEBAQEABgAACAAAACoFpvBF"),
+    (error) => error.code === "invalid_boc_crc32c");
+});
