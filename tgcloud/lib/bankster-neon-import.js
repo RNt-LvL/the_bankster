@@ -130,6 +130,7 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
 
   const expected = { ...(exported.counts ?? {}), organizations: 1 };
   const actual = {};
+  actual.app_users = users.length;
   for (const tableName of Object.keys(SOURCE_TABLES)) {
     actual[tableName] = await countFor(tableName, organizationId);
   }
