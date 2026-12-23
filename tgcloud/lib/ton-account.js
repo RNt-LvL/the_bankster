@@ -10,6 +10,24 @@ export async function consumeTonAccountRateLimit(cache, telegramUserId) {
   }
 }
 
+
+export async function acquireProviderSlot(cache, host, intervalSeconds, maxWaitMs = 15_000) {
+  if (!host || !Number.isSafeInteger(intervalSeconds) || intervalSeconds < 1 ||
+      !Number.isSafeInteger(maxWaitMs) || maxWaitMs < 0) return false;
+  const key = "bankster:provider-rate:" + host;
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() <= deadline) {
+    try {
+      if (await cache.add(key, 1, { ttl: intervalSeconds })) return true;
+    } catch {
+      // Preserve read availability if the optional distributed limiter is down.
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return false;
+}
+
 export async function readBoundedJson(response, maxBytes = 1_048_576) {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
     throw new TypeError("A positive safe JSON byte limit is required.");
