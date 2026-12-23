@@ -127,7 +127,6 @@ jobs:
           node --input-type=module --check < tgcloud/tasks/installBanksterB2BTriggers.js
           node --input-type=module --check < tgcloud/tasks/migrateTonObservationUniqueIndex.js
           node --input-type=module --check < tgcloud/tasks/smokeBanksterB2BSQLite.js
-          node --input-type=module --check < tgcloud/tasks/smokeTonTestnetSQLite.js
           node --input-type=module --check < tgcloud/tasks/checkBanksterMigrationStatus.js
           node --input-type=module --check < tgcloud/tasks/verifyBanksterDatabase.js
           for file in tgcloud/endpoints/banksterApi.js tgcloud/endpoints/b2b*.js tgcloud/endpoints/tonTestnet*.js tgcloud/lib/bankster-api.js; do
