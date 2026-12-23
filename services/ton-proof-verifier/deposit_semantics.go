@@ -32,11 +32,14 @@ func VerifyIncomingTONDeposit(tx *tlb.Transaction, accountWorkchain int32, expec
 		!bytes.Equal(tx.AccountAddr, expectedDestination.Data()) {
 		return ErrDepositNotCreditable
 	}
-	if tx.IO.In == nil {
+	if tx.IO.In == nil || tx.IO.In.MsgType != tlb.MsgTypeInternal {
 		return ErrDepositNotCreditable
 	}
-	inbound := tx.IO.In.AsInternal()
-	if inbound == nil || inbound.DstAddr == nil || inbound.Bounced ||
+	// Do not use Message.AsInternal here: it is an unchecked type assertion
+	// and would panic if a malformed or external inbound message reaches this
+	// semantic boundary.
+	inbound, ok := tx.IO.In.Msg.(*tlb.InternalMessage)
+	if !ok || inbound == nil || inbound.DstAddr == nil || inbound.Bounced ||
 		!inbound.DstAddr.Equals(expectedDestination) ||
 		inbound.Amount.Nano().Cmp(minimumAmountNano) < 0 {
 		return ErrDepositNotCreditable

@@ -1,0 +1,140 @@
+{
+  "schema": "bankster-ton-official-mainline-comparison-v1",
+  "base_commit": "2e2565db2b57756ac56a0e0dd058e1fc4b6a1204",
+  "head_commit": "67209fce99015c2b070661d674c2f0109672663f",
+  "ahead_by": 15,
+  "total_commits": 15,
+  "commits": [
+    {
+      "sha": "825816e021aa7011a3bdde45b1f5a977ae5ebadf",
+      "message": "DHT Housekeeping",
+      "signature_verified": false,
+      "signature_reason": "unsigned"
+    },
+    {
+      "sha": "5143d98fa223a5de7245cedde9779bd8c5706eae",
+      "message": "Merge pull request #25 from sonofmom/feature/global-dht-update\n\nDHT Housekeeping",
+      "signature_verified": true,
+      "signature_reason": "valid"
+    },
+    {
+      "sha": "585ce2ed37d1a470ce233ba119fbfb0766373610",
+      "message": "Add default mainnet and testnet collators",
+      "signature_verified": false,
+      "signature_reason": "unsigned"
+    },
+    {
+      "sha": "3e66e1bcdb6686606ec244886ed4f2e6a208d85c",
+      "message": "Remove redundant entries from collator configs",
+      "signature_verified": false,
+      "signature_reason": "unsigned"
+    },
+    {
+      "sha": "76e8e80ff3aa131265d6fbc016d4d124afbed3d7",
+      "message": "Merge pull request #26 from sonofmom/feature/collators-config\n\nAdd default mainnet and testnet collators",
+      "signature_verified": true,
+      "signature_reason": "valid"
+    },
+    {
+      "sha": "dbd202096e9d6dc4e8dbdc9bd4ac027c8f552be1",
+      "message": "Adjust testnet LS",
+      "signature_verified": false,
+      "signature_reason": "unsigned"
+    },
+    {
+      "sha": "da6d1f2b5b7be963a7dd887c12f1559648ee4e71",
+      "message": "Merge pull request #27 from sonofmom/feature/update-testnet-config\n\nAdjust testnet LS",
+      "signature_verified": true,
+      "signature_reason": "valid"
+    },
+    {
+      "sha": "48b136dfe22fcf4f55b5cb568792c575386c8f3c",
+      "message": "Create testnet registry voting config",
+      "signature_verified": false,
+      "signature_reason": "unsigned"
+    },
+    {
+      "sha": "ae8a4947695690cbd8e4f2c5c87ad2a6706967d4",
+      "message": "Merge pull request #28 from sonofmom/feature/testnet_registry_voting_config_22_11_2026\n\nCreate testnet registry voting config",
+      "signature_verified": true,
+      "signature_reason": "valid"
+    },
+    {
+      "sha": "d61b549e10ca5dd10c83e722589a9385a807272d",
+      "message": "Update testnet registry voting config",
+      "signature_verified": false,
+      "signature_reason": "unsigned"
+    },
+    {
+      "sha": "8a6e30496e2d417e66e85a2295414dd47cc72d09",
+      "message": "Merge pull request #29 from sonofmom/feature/testnet_registry_voting_config_22_11_2026\n\nUpdate testnet registry voting config",
+      "signature_verified": true,
+      "signature_reason": "valid"
+    },
+    {
+      "sha": "77107c31e219fafbc24123bc745b758df26257d1",
+      "message": "Push mainnet registry voting config",
+      "signature_verified": false,
+      "signature_reason": "unsigned"
+    },
+    {
+      "sha": "7415ce746a2045ea4216b02db6593acbbe39aafc",
+      "message": "Merge pull request #30 from sonofmom/feature/mainnet_registry_voting_config_02_12_2026\n\nPush mainnet registry voting config",
+      "signature_verified": true,
+      "signature_reason": "valid"
+    },
+    {
+      "sha": "5cd704d7e3a41e4d98bcfffefa8f68ac6da0af73",
+      "message": "Push mainnet registry voting config",
+      "signature_verified": false,
+      "signature_reason": "unsigned"
+    },
+    {
+      "sha": "67209fce99015c2b070661d674c2f0109672663f",
+      "message": "Merge pull request #31 from sonofmom/feature/mainnet_registry_voting_config_14_12_2026\n\nPush mainnet registry voting config",
+      "signature_verified": true,
+      "signature_reason": "valid"
+    }
+  ],
+  "changed_files": [
+    {
+      "filename": "collators-list.json",
+      "status": "added",
+      "additions": 16,
+      "deletions": 0
+    },
+    {
+      "filename": "global.config.json",
+      "status": "modified",
+      "additions": 232,
+      "deletions": 140
+    },
+    {
+      "filename": "registry-voting-config.json",
+      "status": "added",
+      "additions": 679,
+      "deletions": 0
+    },
+    {
+      "filename": "testnet-collators-list.json",
+      "status": "added",
+      "additions": 10,
+      "deletions": 0
+    },
+    {
+      "filename": "testnet-global.config.json",
+      "status": "modified",
+      "additions": 17,
+      "deletions": 17,
+      "patch": "@@ -19,31 +19,31 @@\n \t\t\t}\n \t\t},\n \t\t{\n-\t\t\t\"ip\": -1468575011,\n-\t\t\t\"port\": 51088,\n-\t\t\t\"provided\":\"Swiss\",\n+\t\t\t\"ip\": -1184568700,\n+\t\t\t\"port\": 34724,\n+\t\t\t\"provided\":\"Neo\",\n \t\t\t\"id\": {\n \t\t\t\t\"@type\": \"pub.ed25519\",\n-\t\t\t\t\"key\": \"Sy5ghr3EahQd/1rDayzZXt5+inlfF+7kLfkZDJcU/ek=\"\n+\t\t\t\t\"key\": \"7ywfGd/K8DE43eBZuNfceAF0FZDqMLWuAn2e8T1sjMc=\"\n \t\t\t}\n \t\t},\n \t\t{\n-\t\t    \"ip\": 1844203589,\n-\t\t    \"port\": 49913,\n+\t\t\t\"ip\": -737609461,\n+\t\t\t\"port\": 58742,\n \t\t\t\"provided\":\"Neo\",\n-\t\t    \"id\": {\n-\t\t        \"@type\": \"pub.ed25519\",\n-\t\t        \"key\": \"AxFZRHVD1qIO9Fyva52P4vC3tRvk8ac1KKOG0c6IVio=\"\n-\t\t    }\n+\t\t\t\"id\": {\n+\t\t\t\t\"@type\": \"pub.ed25519\",\n+\t\t\t\t\"key\": \"yoTE89L4QUQbm82Z6TJtc2y76dhTaOhrAnr0sWV8haI=\"\n+\t\t\t}\n \t\t},\n \t\t{\n-\t\t    \"ip\": 1844203537,\n-\t\t    \"port\": 4330,\n+\t\t\t\"ip\": 1495755372,\n+\t\t\t\"port\": 36414,\n \t\t\t\"provided\":\"Neo\",\n-\t\t    \"id\": {\n-\t\t        \"@type\": \"pub.ed25519\",\n-\t\t        \"key\": \"IraRAKcsECFUwFRKXF23YeXAxrDMVWobbw8Hpb2m7Aw=\"\n-\t\t    }\n+\t\t\t\"id\": {\n+\t\t\t\t\"@type\": \"pub.ed25519\",\n+\t\t\t\t\"key\": \"pknFID61xW6bLJu/oh3LfD9waCN3boHhlLAgLm2oAD8=\"\n+\t\t\t}\n \t\t},\n \t\t{\n \t\t    \"ip\": 1047529523,\n@@ -55,7 +55,7 @@\n \t\t    }\n \t\t},\n \t\t{\n-\t\t\t\"ip\": 1097633201,\n+\t\t\t\"ip\": 1608092977,\n \t\t\t\"port\": 17439,\n \t\t\t\"id\": {\n \t\t\t\t\"@type\": \"pub.ed25519\","
+    },
+    {
+      "filename": "testnet-registry-voting-config.json",
+      "status": "added",
+      "additions": 19,
+      "deletions": 0
+    }
+  ],
+  "finding": "Across the complete comparison from the signed init_block commit to current official main, testnet-global.config.json changes only liteserver endpoint records; the validator.init_block block is unchanged. Other repository files changed separately, including DHT/global config, collator lists, and registry voting configuration.",
+  "caveat": "The current main file is not itself covered by the original signed commit. This comparison shows the relevant init_block section was not changed in the observed mainline diff; reviewers must independently verify repository history and trust context."
+}

@@ -116,3 +116,32 @@ The transaction inclusion wrapper also rejects nil augmented-dictionary backing 
 
 
 The same adapter exposes `ValidateToncenterShardBlockProofEnvelope` for the parsed TON Center v2 `getShardBlockProof` response. It bounds shard and masterchain proof-link counts, requires all proof cells and complete 32-byte root/file hashes, and binds the response's shard `from` identity to the exact requested shard block. This is only a transport-envelope gate: TON Center's `mc_id` remains untrusted, parsed cells still need bounded BOC decoding at the transport boundary, and every proof must still be passed through the authenticated masterchain/key-block and shard-commitment verifiers. Passing this check does not establish finality or authorize deposits.
+
+
+## Standalone checkpoint monitor worker (observation-only)
+
+The cmd/checkpoint-monitor command is the first standalone process for the verifier. It is intentionally limited to proving that the operator-provisioned testnet trust anchor can authenticate the current masterchain head:
+
+1. Requires TON_VERIFIER_DATABASE_URL and a dedicated database login that is a member of bankster_ton_verifier. The application runtime login is not suitable.
+2. Loads (but never inserts or changes) the ton-testnet checkpoint through the restricted SECURITY DEFINER function.
+3. Fetches the official TON testnet global config and requires an exact match with validator.init_block (workchain, shard, seqno, root hash, and file hash).
+4. Connects to the liteservers listed in that config and constructs ProofCheckedLiteClient with the stored checkpoint.
+5. Polls the current masterchain head every 30 seconds through tonutils-go's secure proof-check policy. It independently re-verifies every advancing head from the immutable operator-pinned checkpoint (including a guard against lower sequence numbers or conflicting hashes), then verifies the returned block header against that head's root hash and rejects timestamps older than five minutes or more than 30 seconds in the future.
+
+Required environment:
+- TON_VERIFIER_DATABASE_URL: PostgreSQL URL with TLS (sslmode=require or sslmode=verify-full), supplied through the worker's secret manager.
+- TON_VERIFIER_NETWORK: optional; if set, must be ton-testnet.
+
+Run locally from this module with go run ./cmd/checkpoint-monitor. The worker exits non-zero on missing credentials, unavailable/unseeded checkpoint, config mismatch, database-role failure, liteserver connection failure, or initial proof failure. It never seeds a checkpoint, writes deposit observations, writes verified proofs, or credits a ledger.
+
+This is a real proof-checked checkpoint monitor, not yet a deposit watcher. It does not discover deposit candidates or process account histories. Those remain separate work; do not deploy it as a customer deposit service or enable crediting.
+
+### One-shot testnet deposit verification harness
+
+Set TON_VERIFY_ONCE=true and provide TON_VERIFY_DESTINATION (standard TON address), TON_VERIFY_TX_HASH (64 hex characters), TON_VERIFY_TX_LT (positive logical time), and TON_VERIFY_MIN_NANO (positive nanotons integer). The worker first performs the same TLS database connection, checkpoint-to-global-config match, and secure liteserver bootstrap; it then checks that exact candidate using VerifyIncomingTONDeposit and exits. A successful result is logged as an observation with ledger_credited=false. No database rows are written. Missing, malformed, absent, or semantically invalid candidates fail closed. Use only a testnet transaction and never treat this output as a customer balance or credit authorization.
+
+### Zero-compute-service scheduled execution
+
+Render does not offer free background workers; its free compute instances are limited to web services, Postgres, and Key Value. The repository therefore includes .github/workflows/ton-checkpoint-monitor.yml as a no-extra-hosting alternative for this public repository. It runs one proof-checked checkpoint/head poll every five minutes via GitHub Actions and exits; it is not an always-on daemon and scheduled runs can be delayed. GitHub scheduled workflows run only from the default branch, so this schedule becomes active only after this PR is merged. GitHub also requires the workflow file to exist on the default branch before workflow_dispatch events are accepted; after this PR is merged, an administrator can use the Actions UI and select the default `main` branch to run. The job explicitly refuses to receive the database secret on any other branch, because manual dispatch must not execute arbitrary branch code with production credentials.
+
+To enable it, an administrator must add repository variable TON_VERIFIER_ENABLED=true and repository secret TON_VERIFIER_DATABASE_URL. The secret must be a dedicated PostgreSQL login with membership in bankster_ton_verifier and TLS enabled; never use the web app runtime DATABASE_URL. The worker still exits until an operator has independently provisioned the initial testnet checkpoint matching validator.init_block. For a manual exact-candidate test, run the workflow with verify_deposit=true and supply the destination, transaction hash, logical time, and minimum nanotons. This path remains observation-only and never credits balances.

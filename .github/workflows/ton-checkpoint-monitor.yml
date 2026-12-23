@@ -1,0 +1,78 @@
+name: TON checkpoint monitor
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      verify_deposit:
+        description: "Verify one exact testnet deposit candidate instead of only checking the masterchain head"
+        required: false
+        type: boolean
+        default: false
+      destination:
+        description: "Standard TON testnet destination address"
+        required: false
+        type: string
+      tx_hash:
+        description: "Transaction hash (64 hexadecimal characters)"
+        required: false
+        type: string
+      tx_lt:
+        description: "Transaction logical time"
+        required: false
+        type: string
+      min_nano:
+        description: "Minimum inbound amount in nanotons"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ton-checkpoint-monitor-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    # The job receives a production database credential. Never execute a
+    # workflow-dispatch-selected branch with that secret.
+    if: ${{ vars.TON_VERIFIER_ENABLED == 'true' && vars.TON_CHECKPOINT_APPROVAL_BUNDLE_READY == 'true' && vars.TON_CHECKPOINT_REVIEWER_ONE_ID != '' && vars.TON_CHECKPOINT_REVIEWER_ONE_PUBKEY_HEX != '' && vars.TON_CHECKPOINT_REVIEWER_TWO_ID != '' && vars.TON_CHECKPOINT_REVIEWER_TWO_PUBKEY_HEX != '' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      TON_VERIFIER_DATABASE_URL: ${{ secrets.TON_VERIFIER_DATABASE_URL }}
+      TON_VERIFIER_NETWORK: ton-testnet
+      TON_CHECKPOINT_APPROVAL_BUNDLE_PATH: config/ton-testnet-checkpoint-approvals.json
+      TON_CHECKPOINT_REVIEWER_ONE_ID: ${{ vars.TON_CHECKPOINT_REVIEWER_ONE_ID }}
+      TON_CHECKPOINT_REVIEWER_ONE_PUBKEY_HEX: ${{ vars.TON_CHECKPOINT_REVIEWER_ONE_PUBKEY_HEX }}
+      TON_CHECKPOINT_REVIEWER_TWO_ID: ${{ vars.TON_CHECKPOINT_REVIEWER_TWO_ID }}
+      TON_CHECKPOINT_REVIEWER_TWO_PUBKEY_HEX: ${{ vars.TON_CHECKPOINT_REVIEWER_TWO_PUBKEY_HEX }}
+      TON_MONITOR_ONCE: "true"
+      TON_VERIFY_ONCE: ${{ inputs.verify_deposit && 'true' || 'false' }}
+      TON_VERIFY_DESTINATION: ${{ inputs.destination }}
+      TON_VERIFY_TX_HASH: ${{ inputs.tx_hash }}
+      TON_VERIFY_TX_LT: ${{ inputs.tx_lt }}
+      TON_VERIFY_MIN_NANO: ${{ inputs.min_nano }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/ton-proof-verifier/go.mod
+          cache-dependency-path: services/ton-proof-verifier/go.mod
+      - name: Require dedicated verifier database secret
+        run: |
+          if [ -z "$TON_VERIFIER_DATABASE_URL" ]; then
+            echo "Missing repository secret TON_VERIFIER_DATABASE_URL"
+            exit 1
+          fi
+      - name: Require committed dual-approval bundle
+        run: |
+          if [ ! -s "$TON_CHECKPOINT_APPROVAL_BUNDLE_PATH" ]; then
+            echo "Missing signed checkpoint approval bundle at $TON_CHECKPOINT_APPROVAL_BUNDLE_PATH"
+            exit 1
+          fi
+      - name: Verify pinned testnet checkpoint and masterchain head
+        working-directory: services/ton-proof-verifier
+        run: go run ./cmd/checkpoint-monitor
