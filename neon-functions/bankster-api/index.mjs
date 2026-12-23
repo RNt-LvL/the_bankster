@@ -127,6 +127,9 @@ async function readB2B(route, query, identity) {
         organizationResult.rows[0].owner_user_id,
         ...exported.organization_memberships.map((row) => row.user_id),
         ...exported.organization_memberships.map((row) => row.invited_by_user_id).filter(Boolean),
+        ...exported.business_customers.map((row) => row.created_by_user_id).filter(Boolean),
+        ...exported.business_invoices.map((row) => row.created_by_user_id).filter(Boolean),
+        ...exported.asset_accounts.map((row) => row.owner_user_id).filter(Boolean),
         ...exported.organization_audit_events.map((row) => row.actor_user_id).filter(Boolean),
         ...exported.organization_invitations.flatMap((row) => [row.created_by_user_id, row.accepted_by_user_id].filter(Boolean))
       ])];
