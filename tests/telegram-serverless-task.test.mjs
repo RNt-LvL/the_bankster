@@ -38,7 +38,7 @@ function dependencies({ provider = page(100), fetchError, lock = true, providerS
     },
     async run(query, values) {
       calls.push({ type: "db.run", query, values });
-      return { changes: query.includes("INSERT INTO asset_chain_observations") ? 100 : 1 };
+      return { changes: query.includes("INSERT INTO asset_chain_observations") ? 50 : 1 };
     }
   };
   let addCount = 0;
