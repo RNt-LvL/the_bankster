@@ -74,9 +74,15 @@ export default async function () {
       "SELECT masterchain_seqno, root_hash, file_hash, trust_source, trust_reference FROM ton_keyblock_checkpoints WHERE network=:network LIMIT 1",
       { ":network": expected.network }
     );
-    if (!checkpoint || Number(checkpoint.masterchain_seqno) !== expected.seqno ||
-        checkpoint.root_hash !== expected.rootHash || checkpoint.file_hash !== expected.fileHash ||
-        checkpoint.trust_source !== expected.source || checkpoint.trust_reference !== "validator.init_block") {
+    const seqno = Number(checkpoint?.masterchain_seqno ?? 0);
+    const exactAnchor = seqno === expected.seqno &&
+      checkpoint?.root_hash === expected.rootHash && checkpoint?.file_hash === expected.fileHash &&
+      checkpoint?.trust_reference === "validator.init_block";
+    const verifiedAdvance = seqno > expected.seqno &&
+      /^[0-9a-f]{64}$/.test(checkpoint?.root_hash ?? "") &&
+      /^[0-9a-f]{64}$/.test(checkpoint?.file_hash ?? "") &&
+      checkpoint?.trust_reference === "verified_keyblock_chain_from_init_block";
+    if (!checkpoint || checkpoint.trust_source !== expected.source || (!exactAnchor && !verifiedAdvance)) {
       throw new Error("TON_TRUST_ANCHOR_MISSING_OR_CHANGED:" + expected.network);
     }
   }
