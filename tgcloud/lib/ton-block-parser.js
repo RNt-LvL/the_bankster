@@ -192,7 +192,7 @@ export function findTONBlockConfigParam(decodedBOC, block, paramId) {
   if (!block || block.configDictIndex === null || block.configDictIndex === undefined) {
     fail("BLOCK_HAS_NO_CONFIG_PARAMS");
   }
-  const cellIndex = findTONConfigParamCell(decodedBOC, block.configDictIndex, paramId);
+  const cellIndex = findTONConfigParamCell(decodedBOC, block.configDictIndex, paramId, false);
   if (cellIndex === null) fail("CONFIG_PARAM_ABSENT:" + paramId);
   return cellIndex;
 }
