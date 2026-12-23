@@ -41,6 +41,35 @@ function convert(column, value) {
   return value;
 }
 
+function comparable(column, value) {
+  if (value === null || value === undefined) return null;
+  if (JSON_COLUMNS.has(column)) {
+    try { return JSON.stringify(JSON.parse(value)); } catch { return String(value); }
+  }
+  if (column === "amount" || column === "amount_atomic" || column === "principal_atomic" || column === "reward_atomic") return String(value);
+  if (TIMESTAMP_COLUMNS.has(column)) return Number(value);
+  if (BOOL_COLUMNS.has(column)) return value === true || value === 1 ? 1 : 0;
+  if (typeof value === "number" || typeof value === "bigint") return String(value);
+  return value;
+}
+
+async function verifyRow(tableName, columns, row, keyColumns) {
+  const values = {};
+  const predicates = keyColumns.map((column, index) => {
+    const key = ":k" + index;
+    values[key] = convert(column, row[column]);
+    return column + " = " + key;
+  });
+  const selected = await db.get(
+    "SELECT " + columns.join(", ") + " FROM " + tableName + " WHERE " + predicates.join(" AND ") + " LIMIT 1",
+    values
+  );
+  if (!selected) return false;
+  return columns.every((column) =>
+    comparable(column, selected[column]) === comparable(column, convert(column, row[column]))
+  );
+}
+
 async function insertIgnore(tableName, columns, row) {
   const values = {};
   const placeholders = [];
@@ -105,7 +134,8 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
   for (const row of users) {
     await insertIgnore("app_users", ["id", "auth_subject", "email", "display_name", "created_at", "updated_at"], row);
     const local = await db.get(sql`SELECT id FROM app_users WHERE auth_subject = ${row.auth_subject}`);
-    if (!local || local.id !== row.id) {
+    const userColumns = ["id", "auth_subject", "email", "display_name", "created_at", "updated_at"];
+    if (!local || local.id !== row.id || !await verifyRow("app_users", userColumns, row, ["id"])) {
       return { status: 409, payload: { error: "migration_user_identity_conflict" } };
     }
   }
@@ -113,18 +143,26 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
   const organization = exported.organization;
   await insertIgnore("organizations", ["id", "name", "owner_user_id", "created_at", "updated_at"], organization);
   const localOrg = await db.get(sql`SELECT owner_user_id FROM organizations WHERE id = ${organizationId}`);
-  if (!localOrg || localOrg.owner_user_id !== organization.owner_user_id) {
+  if (!localOrg || localOrg.owner_user_id !== organization.owner_user_id ||
+      !await verifyRow("organizations", ["id", "name", "owner_user_id", "created_at", "updated_at"], organization, ["id"])) {
     return { status: 409, payload: { error: "migration_organization_conflict" } };
   }
 
   for (const row of exported.tables.organization_memberships) {
-    await insertIgnore("organization_memberships",
-      ["id", "organization_id", "user_id", "role", "invited_by_user_id", "joined_at", "created_at"],
-      { ...row, id: row.organization_id + ":" + row.user_id });
+    const membership = { ...row, id: row.organization_id + ":" + row.user_id };
+    const columns = ["id", "organization_id", "user_id", "role", "invited_by_user_id", "joined_at", "created_at"];
+    await insertIgnore("organization_memberships", columns, membership);
+    if (!await verifyRow("organization_memberships", columns, membership, ["organization_id", "user_id"])) {
+      return { status: 409, payload: { error: "migration_membership_parity_failed" } };
+    }
   }
   for (const [tableName, columns] of Object.entries(SOURCE_TABLES)) {
     for (const row of exported.tables[tableName] ?? []) {
       await insertIgnore(tableName, columns, row);
+      const keyColumns = ["id"];
+      if (!await verifyRow(tableName, columns, row, keyColumns)) {
+        return { status: 409, payload: { error: "migration_row_parity_failed", table: tableName } };
+      }
     }
   }
 
