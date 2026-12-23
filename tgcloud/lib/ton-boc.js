@@ -64,6 +64,10 @@ function trailingZeroBits(byte) {
 }
 
 /** Decode a base64 TON BOC with exactly one root and bounded cell count/size. */
+export function decodeTONBase64Strict(encoded) {
+  return decodeBase64Strict(encoded);
+}
+
 export function decodeSingleRootProofBOC(encodedBOC) {
   const bytes = decodeBase64Strict(encodedBOC);
   if (bytes.length > MAX_PROOF_BOC_BYTES) fail("boc_too_large");
