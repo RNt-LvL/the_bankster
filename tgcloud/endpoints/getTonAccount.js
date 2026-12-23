@@ -30,7 +30,7 @@ async function getJson(url, cacheKey, ttlSeconds) {
     // A cache miss must not make public read-only account data unavailable.
   }
   const host = new URL(url).hostname;
-  const intervalSeconds = host === "tonapi.io" ? 5 : host === "toncenter.com" ? 1 : 0;
+  const intervalSeconds = host === "tonapi.io" ? 5 : host === "toncenter.com" ? 2 : 0;
   if (intervalSeconds > 0 && !await acquireProviderSlot(cache, host, intervalSeconds, 15_000)) {
     return null;
   }
