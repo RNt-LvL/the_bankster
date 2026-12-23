@@ -1,6 +1,5 @@
 import { getVerifiedTelegramUserId, matchesVerifiedTelegramIdentity } from "./authorization.js";
 import { BANKSTER_BACKEND } from "./backend-config.js";
-import { importBanksterOrganizationFromNeon } from "./bankster-neon-import.js";
 import { utf8Encode } from "./encoding.js";
 import { readB2BFromSQLite } from "./bankster-sqlite-b2b.js";
 import { writeB2BToSQLite } from "./bankster-sqlite-b2b-write.js";
@@ -29,7 +28,7 @@ function response(status, payload) {
 }
 
 export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
-  const { cache, db, EndpointError, fetch, sql, tasks } = dependencies;
+  const { cache, db, EndpointError, fetch, tasks } = dependencies;
   const verifiedUserId = getVerifiedTelegramUserId(ctx);
   if (verifiedUserId === null) {
     throw new EndpointError("A verified Telegram user is required.", { code: "TELEGRAM_USER_REQUIRED" });
@@ -76,30 +75,13 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
     }
   }
 
+  // Neon is the canonical B2B store in neon_fallback mode. Keep the legacy
+  // import endpoint as a safe no-op so stale clients cannot copy records into
+  // Telegram SQLite and create a second, divergent source of truth.
   if (route === "b2bMigrationImport") {
-    const organizationId = typeof body.organizationId === "string" ? body.organizationId : "";
-    const importLock = "bankster:migration:import:" + organizationId;
-    if (!await cache.add(importLock, verifiedUserId, { ttl: 600 })) {
-      return response(409, { error: "migration_already_in_progress" });
-    }
-    try {
-      return await importBanksterOrganizationFromNeon({
-        organizationId,
-        initData: input.initData,
-        telegramUserId: verifiedUserId,
-        fetch,
-        db,
-        sql
-      });
-    } finally {
-      try { await cache.delete(importLock); } catch {}
-    }
+    return response(200, { imported: false, alreadyCurrent: true, source: "neon_primary" });
   }
 
-
-
-  // In neon_fallback mode Neon remains the source of truth for all B2B
-  // reads and writes, including organizations with legacy import markers.
   // SQLite is used only by the explicit sqlite_only mode above.
 
   if (route.startsWith("tonTestnet")) {
