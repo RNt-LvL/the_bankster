@@ -30,7 +30,7 @@ export async function readB2BFromSQLite({ route, query, telegramUserId, db }) {
 
   if (route === "b2bWorkspace") {
     const rows = await organizationsForUser(telegramUserId, db);
-    if (!rows.length) return null;
+    if (!rows.length || rows.some((row) => row.migration_id === null)) return null;
     const requested = typeof query.organizationId === "string" ? query.organizationId : "";
     const selected = requested ? rows.find((row) => row.organization_id === requested) : rows[0];
     if (!selected) return response(404, { error: "organization_not_found" });
