@@ -18,6 +18,7 @@ const ENDPOINT_BY_PATH: Readonly<Record<string, string>> = Object.freeze({
   "/api/b2b/invitations": "b2bInvitations",
   "/api/b2b/invitations/accept": "b2bAcceptInvitation",
   "/api/b2b/ownership/transfer": "b2bTransferOwnership",
+  "/api/b2b/migrate": "b2bMigrationImport",
   "/api/ton/testnet-observations": "tonTestnetObservations",
   "/api/ton/testnet-observations/check": "tonTestnetObservationCheck",
   "/api/ton/testnet-deposits": "tonTestnetDeposits"
