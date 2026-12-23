@@ -68,7 +68,8 @@ export function decodeTONBase64Strict(encoded) {
   return decodeBase64Strict(encoded);
 }
 
-export function decodeSingleRootProofBOC(encodedBOC) {
+export function decodeSingleRootProofBOC(encodedBOC, options = {}) {
+  const maxCells = options.maxCells ?? MAX_PROOF_CELLS;
   const bytes = decodeBase64Strict(encodedBOC);
   if (bytes.length > MAX_PROOF_BOC_BYTES) fail("boc_too_large");
   if (bytes.length < 11) fail("truncated_boc");
@@ -92,7 +93,7 @@ export function decodeSingleRootProofBOC(encodedBOC) {
   const rootsCount = readUint(bytes, state, sizeBytes, dataEnd);
   const absentCount = readUint(bytes, state, sizeBytes, dataEnd);
   const totalCellsSize = readUint(bytes, state, offsetBytes, dataEnd);
-  if (cellsCount < 1 || cellsCount > MAX_PROOF_CELLS || rootsCount !== 1 ||
+  if (cellsCount < 1 || cellsCount > maxCells || rootsCount !== 1 ||
       absentCount !== 0 || totalCellsSize < 1 || totalCellsSize > MAX_PROOF_BOC_BYTES) {
     fail("invalid_boc_counts");
   }
