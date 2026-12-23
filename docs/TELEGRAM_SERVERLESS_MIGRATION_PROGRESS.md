@@ -138,3 +138,14 @@ The ordered gates for real Telegram identity, targeted backend deployment, produ
 - Health endpoint returned HTTP 200 with `databaseConfigured: true` and `databaseReady: true`.
 - A direct RLS probe as `bankster_runtime_login` returned zero visible organizations, customers and invoices without tenant context.
 - This shadow function is not connected to Telegram Serverless and cannot authenticate real Telegram initData until the real BotFather token is provisioned as a Neon Function secret. Do not route production traffic to this shadow branch yet.
+
+
+### Stage 6 follow-up — Telegram secret provisioned (2026-12-23)
+
+- The shadow Neon Function deployment was updated to include the write-only secret key `TELEGRAM_BOT_TOKEN`, alongside `BANKSTER_DATABASE_URL`.
+- Neon confirms the secret key is present in the active deployment. Secret values are not readable through the deployment API, so this confirms configuration presence, not that the value is correct or belongs to the active Bankster bot.
+- The shadow health endpoint still reports the database ready. This does not test Telegram initData authentication.
+- A live request signed by the active bot has not yet been submitted directly to the shadow function, so real Telegram authentication remains unverified.
+- The active Telegram Serverless app's `tgcloud/lib/backend-config.js` still points at the isolated test branch `br-gentle-salad-bgd000mg`. No app endpoint routing change has been deployed.
+- Attempted to disable Neon autosuspend for the shadow compute using `suspend_timeout_seconds: -1`; Neon rejected the change because this account does not permit modifying the suspend interval. Current compute autoscaling remains 0.25–1 CU with the account's existing suspend policy.
+- No production BotFather URL, production Neon branch, or legacy Render service was changed.
