@@ -33,6 +33,10 @@ class CellReader {
     const sign = 1n << BigInt(width - 1);
     return Number((value & sign) === 0n ? value : value - (1n << BigInt(width)));
   }
+  skipBits(width) {
+    if (!Number.isInteger(width) || width < 0 || this.bitOffset + width > this.cell.bitLength) fail("INVALID_SKIP_WIDTH");
+    this.bitOffset += width;
+  }
   readRef() {
     if (this.refOffset >= this.cell.refs.length) fail("CELL_REFS_EXHAUSTED");
     return this.cell.refs[this.refOffset++];
@@ -97,7 +101,7 @@ function parseBlockInfo(boc, index) {
   if (vertSeqnoIncr) reader.readRef(); // prev_vert_ref
   reader.assertFinished("BLOCK_INFO");
 
-  if (seqno <= 0 || genUtime <= 0 || endLt < startLt) fail("BLOCK_INFO_RANGE");
+  if (seqno <= 0 || genUtime <= 0 || BigInt(endLt) < BigInt(startLt)) fail("BLOCK_INFO_RANGE");
   return Object.freeze({
     version, notMaster, afterMerge, beforeSplit, afterSplit, wantSplit, wantMerge,
     keyBlock, vertSeqnoIncr, flags, seqno, vertSeqno, ...shard, genUtime,
@@ -133,8 +137,8 @@ function parseBlockExtra(boc, index) {
   reader.readRef(); // in_msg_descr
   reader.readRef(); // out_msg_descr
   reader.readRef(); // account_blocks
-  reader.readUint(256); // rand_seed
-  reader.readUint(256); // created_by
+  reader.skipBits(256); // rand_seed
+  reader.skipBits(256); // created_by
   const customIndex = reader.readMaybeRef();
   reader.assertFinished("BLOCK_EXTRA");
   if (customIndex === null) return Object.freeze({ mcBlockExtra: null });
@@ -155,7 +159,7 @@ export async function parseTONBlockBOC(encodedBOC) {
   const info = parseBlockInfo(decoded, infoIndex);
   const extra = parseBlockExtra(decoded, extraIndex);
   if (info.workchain === -1) {
-    if (!extra.mcBlockExtra || extra.mcBlockExtra.keyBlock !== info.keyBlock) {
+    if (info.notMaster || !extra.mcBlockExtra || extra.mcBlockExtra.keyBlock !== info.keyBlock) {
       fail("MASTERCHAIN_KEYBLOCK_FLAG_MISMATCH");
     }
   } else if (info.keyBlock) {
@@ -168,6 +172,7 @@ export async function parseTONBlockBOC(encodedBOC) {
   const fileHashHex = toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", bocBytes)));
   return Object.freeze({
     globalId,
+    decodedBOC: decoded,
     info,
     blockId: Object.freeze({
       workchain: info.workchain,
