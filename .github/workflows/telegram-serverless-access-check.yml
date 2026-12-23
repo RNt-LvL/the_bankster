@@ -117,6 +117,8 @@ jobs:
           node --check neon-functions/bankster-api/ton-address.mjs
           node --check neon-functions/bankster-api/ton-testnet.mjs
           node --input-type=module --check < tgcloud/tasks/syncTonTestnetObservations.js
+          node --input-type=module --check < tgcloud/tasks/enqueueTonTestnetObservationSync.js
+          node --input-type=module --check < tgcloud/tasks/smokeTonTestnetSQLite.js
           node --input-type=module --check < tgcloud/lib/ton-testnet-sync-task.js
           node --input-type=module --check < tgcloud/lib/ton-deposit-policy.js
           node --input-type=module --check < tgcloud/lib/ton-validator-signatures.js
