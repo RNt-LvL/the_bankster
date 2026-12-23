@@ -257,7 +257,7 @@ The ordered gates for real Telegram identity, targeted backend deployment, produ
 - Ported the canonical 68-byte TON block-signature message, `node_id_short = SHA256(pub.ed25519 constructor || public key)`, Ed25519 signature verification, duplicate/unknown signer rejection, key-to-ID binding, bounded validator count, uint64 per-validator weights, and strict supermajority arithmetic using BigInt.
 - Added deterministic-shape unit tests for message construction, node ID derivation, valid weighted quorum, exactly-two-thirds rejection, below-threshold rejection, duplicate IDs/signatures, unknown signers, malformed keys/weights and tampering. The test suite is included in CI.
 - This module only verifies signatures against a supplied validator set. It does not authenticate that set, parse ConfigParam 28/34, select the correct Catchain validator subset, parse/verify key-block BOCs, verify forward/backward masterchain transitions, or persist a checkpoint. Do not feed it provider-supplied validators and do not treat its result as proof of canonical/finalized TON state.
-- The module is scheduled for inclusion in the TGCloud deployment by the workflow update. No production endpoint imports it, no checkpoint is seeded, and no deposit credit path is connected.
+- The module is included in the deployed TGCloud module set. GitHub Actions run #230 (`51224352525`) passed all workflow jobs, including the new Ed25519 tests, Go verifier checks, isolated Neon smoke, Serverless module push, hosted Mini App smoke and production Neon health/auth-negative smoke. No production endpoint imports it, no checkpoint is seeded, and no deposit credit path is connected.
 
 ### Runtime constraint confirmed
 
