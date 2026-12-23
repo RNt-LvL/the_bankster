@@ -73,6 +73,25 @@ export default async function () {
       "SELECT count(*) AS total FROM asset_chain_observations WHERE organization_id=:org AND network='ton-testnet'",
       { ":org": organizationId }
     );
+    const firstObservation = await db.get(
+      "SELECT transaction_hash FROM asset_chain_observations WHERE organization_id=:org AND network='ton-testnet' ORDER BY block_utime DESC LIMIT 1",
+      { ":org": organizationId }
+    );
+    if (!firstObservation?.transaction_hash) throw new Error("TON_SQLITE_TESTNET_TRANSACTION_NOT_FOUND");
+    const recheck = await handleTonTestnetSQLite({
+      route: "tonTestnetObservationCheck",
+      method: "POST",
+      query: {},
+      body: { organizationId, transactionHash: firstObservation.transaction_hash },
+      telegramUserId,
+      db,
+      fetch,
+      tasks: { enqueue: async () => {} }
+    });
+    if (recheck?.status && recheck.status !== 200) throw new Error("TON_SQLITE_OBSERVATION_RECHECK_FAILED:" + recheck.payload?.error);
+    if (recheck?.data?.finalityStatus !== "unverified" || recheck?.data?.ledgerCredited !== false) {
+      throw new Error("TON_SQLITE_RECHECK_POLICY_FAILED");
+    }
     const credited = await db.get(
       "SELECT (SELECT count(*) FROM asset_ledger_transactions WHERE organization_id=:org) + " +
       "(SELECT count(*) FROM asset_deposits WHERE organization_id=:org) AS total",
