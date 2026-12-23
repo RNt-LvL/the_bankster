@@ -98,6 +98,8 @@ export default function Home() {
   const [selectedOrganizationId, setSelectedOrganizationId] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState("");
   const [backupMessage, setBackupMessage] = useState("");
+  const [migrationPending, setMigrationPending] = useState(false);
+  const [migrationRetrying, setMigrationRetrying] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
@@ -270,9 +272,13 @@ export default function Home() {
           });
           const migrationPayload = await migrationResponse.json().catch(() => ({}));
           if (!migrationResponse.ok && migrationPayload.error !== "migration_already_in_progress") {
-            setBackupMessage("Workspace import is pending; the existing workspace remains available.");
-          } else if (migrationResponse.ok && migrationPayload.imported === true) {
-            setBackupMessage("Workspace data was imported and verified in Telegram SQLite.");
+            setMigrationPending(true);
+            setBackupMessage("Workspace import is pending; retry it when the Telegram connection is available.");
+          } else {
+            setMigrationPending(false);
+            if (migrationResponse.ok && migrationPayload.imported === true) {
+              setBackupMessage("Workspace data was imported and verified in Telegram SQLite.");
+            }
           }
         }
 
@@ -674,6 +680,37 @@ export default function Home() {
     setBackupMessage("Backup exported. Keep this file somewhere safe.");
   }
 
+  async function retryWorkspaceImport() {
+    if (!organizationId || migrationRetrying ||
+        !organizations.some((organization) => organization.organizationId === organizationId && organization.role === "owner")) return;
+    setMigrationRetrying(true);
+    try {
+      const response = await banksterApiFetch("/api/b2b/migrate", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationId })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok && payload.error !== "migration_already_in_progress") {
+        throw new Error(typeof payload.error === "string" ? payload.error : "migration_failed");
+      }
+      setMigrationPending(payload.error === "migration_already_in_progress");
+      if (response.ok && payload.imported === true) {
+        setBackupMessage("Workspace data was imported and verified in Telegram SQLite.");
+      } else if (response.ok && payload.alreadyCurrent === true) {
+        setBackupMessage("Workspace data is already up to date in Telegram SQLite.");
+      } else {
+        setBackupMessage("Workspace import is already running. Check again shortly.");
+      }
+    } catch {
+      setMigrationPending(true);
+      setBackupMessage("Workspace import is still pending. Check the Telegram connection and retry.");
+    } finally {
+      setMigrationRetrying(false);
+    }
+  }
+
   async function addDemoCustomer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = customerName.trim(), email = customerEmail.trim();
@@ -1001,7 +1038,7 @@ export default function Home() {
           <p className="demo-disclaimer">{t("Always verify the network and address in the sending wallet. This app never needs your recovery phrase.")}</p>
         </section>}
         {mode === "business" && active === "Overview" && <section className="business-overview">
-          <div className="business-overview-heading"><div><p className="overline">{t("BUSINESS WORKSPACE")}</p><h2>{t("Company operations")}</h2>{organizations.length > 1 && <label className="organization-switcher">{t("Organization")}<select value={selectedOrganizationId ?? organizationId ?? ""} disabled={!storageReady} onChange={(event) => setSelectedOrganizationId(event.target.value)}>{organizations.map((organization) => <option key={organization.organizationId} value={organization.organizationId}>{organization.name} · {t(organization.role === "owner" ? "Owner" : organization.role === "admin" ? "Administrator" : organization.role === "accountant" ? "Accountant" : "Viewer")}</option>)}</select></label>}</div><div className="demo-heading-actions"><span className="setup-status">{storageWarning ? t("NOT CONNECTED") : storageReady ? t("SERVER DATABASE") : t("Loading…")}</span><button type="button" className="export-button" onClick={exportWorkspaceBackup} disabled={!storageReady}>{t("Backup ↓")}</button></div></div>
+          <div className="business-overview-heading"><div><p className="overline">{t("BUSINESS WORKSPACE")}</p><h2>{t("Company operations")}</h2>{organizations.length > 1 && <label className="organization-switcher">{t("Organization")}<select value={selectedOrganizationId ?? organizationId ?? ""} disabled={!storageReady} onChange={(event) => setSelectedOrganizationId(event.target.value)}>{organizations.map((organization) => <option key={organization.organizationId} value={organization.organizationId}>{organization.name} · {t(organization.role === "owner" ? "Owner" : organization.role === "admin" ? "Administrator" : organization.role === "accountant" ? "Accountant" : "Viewer")}</option>)}</select></label>}</div><div className="demo-heading-actions"><span className="setup-status">{storageWarning ? t("NOT CONNECTED") : storageReady ? t("SERVER DATABASE") : t("Loading…")}</span>{migrationPending && organizations.some((organization) => organization.organizationId === organizationId && organization.role === "owner") && <button type="button" className="export-button" onClick={() => void retryWorkspaceImport()} disabled={migrationRetrying}>{migrationRetrying ? t("Importing…") : t("Retry import")}</button>}<button type="button" className="export-button" onClick={exportWorkspaceBackup} disabled={!storageReady}>{t("Backup ↓")}</button></div></div>
           <div className="business-metrics">
             <div><small>{t("DRAFT INVOICES")}</small><b>{demoInvoices.filter((invoice) => invoice.status === "Draft").length}</b><span>{t("Saved in organization database")}</span></div>
             <div><small>{t("CUSTOMERS")}</small><b>{demoCustomers.length}</b><span>{t("Server records")}</span></div>
