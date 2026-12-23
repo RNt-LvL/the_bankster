@@ -28,47 +28,6 @@ function crc32c(bytes) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-class ValidatorSetPRNG {
-  constructor(workchain, shard, catchainSeqno) {
-    this.workchain = workchain;
-    this.shard = BigInt.asUintN(64, BigInt(shard));
-    this.catchainSeqno = catchainSeqno;
-    this.seed = new Uint8Array(32);
-    this.hash = new Uint8Array(64);
-    this.position = 8;
-  }
-  nextUint64() {
-    if (this.position >= 8) {
-      const input = new Uint8Array(32 + 8 + 4 + 4);
-      input.set(this.seed, 0);
-      writeUintLE(input, 32, this.shard, 8);
-      // tonutils-go's PRNG hashes shard, workchain and catchain seqno in big-endian order.
-      for (let i = 0; i < 8; i += 1) input[32 + i] = Number((this.shard >> BigInt((7 - i) * 8)) & 255n);
-      input[40] = (this.workchain >>> 24) & 255;
-      input[41] = (this.workchain >>> 16) & 255;
-      input[42] = (this.workchain >>> 8) & 255;
-      input[43] = this.workchain & 255;
-      input[44] = (this.catchainSeqno >>> 24) & 255;
-      input[45] = (this.catchainSeqno >>> 16) & 255;
-      input[46] = (this.catchainSeqno >>> 8) & 255;
-      input[47] = this.catchainSeqno & 255;
-      this.hash = new Uint8Array(awaitDigestSyncPlaceholder(input));
-      this.incrementSeed();
-      this.position = 0;
-    }
-    let value = 0n;
-    for (let i = 0; i < 8; i += 1) value = (value << 8n) | BigInt(this.hash[this.position * 8 + i]);
-    this.position += 1;
-    return value;
-  }
-  incrementSeed() {
-    for (let i = this.seed.length - 1; i >= 0; i -= 1) {
-      this.seed[i] = (this.seed[i] + 1) & 255;
-      if (this.seed[i] !== 0) break;
-    }
-  }
-}
-
 // SHA-512 is asynchronous in WebCrypto. The selector below uses the async PRNG
 // path so no non-standard synchronous hash implementation is required.
 class AsyncValidatorSetPRNG {
@@ -149,12 +108,13 @@ export async function selectTONMainchainValidators(validatorSet, catchainConfig,
   let selected = validatorSet.validators.slice(0, validatorSet.main);
   if (catchainConfig.shuffleMcValidators) {
     const prng = new AsyncValidatorSetPRNG(block.workchain, block.shard, catchainSeqno);
-    selected = new Array(validatorSet.main);
+    const shuffled = new Array(validatorSet.validators.length);
     for (let i = 0; i < validatorSet.validators.length; i += 1) {
       const j = await prng.nextRanged(i + 1);
-      selected[i] = selected[j];
-      selected[j] = validatorSet.validators[i];
+      shuffled[i] = shuffled[j];
+      shuffled[j] = validatorSet.validators[i];
     }
+    selected = shuffled.slice(0, validatorSet.main);
   }
 
   if (selected.some((validator) => !validator.adnlAddressHex)) fail("VALIDATOR_ADNL_ADDRESS_REQUIRED");
