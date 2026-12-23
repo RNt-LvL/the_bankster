@@ -125,6 +125,7 @@ jobs:
           node --input-type=module --check < tgcloud/tasks/installBanksterB2BTriggers.js
           node --input-type=module --check < tgcloud/tasks/migrateTonObservationUniqueIndex.js
           node --input-type=module --check < tgcloud/tasks/smokeBanksterB2BSQLite.js
+          node --input-type=module --check < tgcloud/tasks/checkBanksterMigrationStatus.js
           node --input-type=module --check < tgcloud/tasks/verifyBanksterDatabase.js
           for file in tgcloud/endpoints/banksterApi.js tgcloud/endpoints/b2b*.js tgcloud/endpoints/tonTestnet*.js tgcloud/lib/bankster-api.js; do
             node --input-type=module --check < "$file"
@@ -289,12 +290,13 @@ jobs:
             exit 1
           fi
           npx --yes @tgcloud/cli fetch
-          npx --yes @tgcloud/cli push dist/ tgcloud/endpoints/banksterApi.js tgcloud/endpoints/b2bAcceptInvitation.js tgcloud/endpoints/b2bAudit.js tgcloud/endpoints/b2bCustomers.js tgcloud/endpoints/b2bInvitations.js tgcloud/endpoints/b2bInvoices.js tgcloud/endpoints/b2bMembers.js tgcloud/endpoints/b2bOrganizations.js tgcloud/endpoints/b2bTransferOwnership.js tgcloud/endpoints/b2bMigrationImport.js tgcloud/endpoints/b2bWorkspace.js tgcloud/endpoints/getTelegramProfile.js tgcloud/endpoints/getTonAccount.js tgcloud/endpoints/tonTestnetDeposits.js tgcloud/endpoints/tonTestnetObservationCheck.js tgcloud/endpoints/tonTestnetObservations.js tgcloud/lib/authorization.js tgcloud/lib/backend-config.js tgcloud/lib/bankster-api.js tgcloud/lib/bankster-api-core.js tgcloud/lib/bankster-neon-import.js tgcloud/lib/bankster-sqlite-b2b.js tgcloud/lib/bankster-sqlite-b2b-write.js tgcloud/lib/b2b-validation.js tgcloud/lib/telegram-profile.js tgcloud/lib/ton-account.js tgcloud/lib/ton-address.js tgcloud/lib/ton-testnet-sync-task.js tgcloud/lib/ton-testnet-sqlite.js tgcloud/lib/ton-deposit-policy.js tgcloud/lib/ton-validator-signatures.js tgcloud/lib/ton-boc.js tgcloud/tasks/refreshTonMarketPrices.js tgcloud/tasks/syncTonTestnetObservations.js tgcloud/tasks/installBanksterB2BTriggers.js tgcloud/tasks/migrateTonObservationUniqueIndex.js tgcloud/tasks/smokeBanksterB2BSQLite.js tgcloud/tasks/verifyBanksterDatabase.js tgcloud/schema.js
+          npx --yes @tgcloud/cli push dist/ tgcloud/endpoints/banksterApi.js tgcloud/endpoints/b2bAcceptInvitation.js tgcloud/endpoints/b2bAudit.js tgcloud/endpoints/b2bCustomers.js tgcloud/endpoints/b2bInvitations.js tgcloud/endpoints/b2bInvoices.js tgcloud/endpoints/b2bMembers.js tgcloud/endpoints/b2bOrganizations.js tgcloud/endpoints/b2bTransferOwnership.js tgcloud/endpoints/b2bMigrationImport.js tgcloud/endpoints/b2bWorkspace.js tgcloud/endpoints/getTelegramProfile.js tgcloud/endpoints/getTonAccount.js tgcloud/endpoints/tonTestnetDeposits.js tgcloud/endpoints/tonTestnetObservationCheck.js tgcloud/endpoints/tonTestnetObservations.js tgcloud/lib/authorization.js tgcloud/lib/backend-config.js tgcloud/lib/bankster-api.js tgcloud/lib/bankster-api-core.js tgcloud/lib/bankster-neon-import.js tgcloud/lib/bankster-sqlite-b2b.js tgcloud/lib/bankster-sqlite-b2b-write.js tgcloud/lib/b2b-validation.js tgcloud/lib/telegram-profile.js tgcloud/lib/ton-account.js tgcloud/lib/ton-address.js tgcloud/lib/ton-testnet-sync-task.js tgcloud/lib/ton-testnet-sqlite.js tgcloud/lib/ton-deposit-policy.js tgcloud/lib/ton-validator-signatures.js tgcloud/lib/ton-boc.js tgcloud/tasks/refreshTonMarketPrices.js tgcloud/tasks/syncTonTestnetObservations.js tgcloud/tasks/installBanksterB2BTriggers.js tgcloud/tasks/migrateTonObservationUniqueIndex.js tgcloud/tasks/smokeBanksterB2BSQLite.js tgcloud/tasks/checkBanksterMigrationStatus.js tgcloud/tasks/verifyBanksterDatabase.js tgcloud/schema.js
           npx --yes @tgcloud/cli migrate --safe
           npx --yes @tgcloud/cli run tasks/migrateTonObservationUniqueIndex '{}'
           npx --yes @tgcloud/cli run tasks/installBanksterB2BTriggers '{}'
           npx --yes @tgcloud/cli run tasks/smokeBanksterB2BSQLite '{}'
           npx --yes @tgcloud/cli run tasks/verifyBanksterDatabase '{}'
+          npx --yes @tgcloud/cli run tasks/checkBanksterMigrationStatus '{}'
 
       - name: Smoke-test hosted static Mini App
         run: |
