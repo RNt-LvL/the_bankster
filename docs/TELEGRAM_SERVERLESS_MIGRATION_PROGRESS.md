@@ -161,3 +161,20 @@ The ordered gates for real Telegram identity, targeted backend deployment, produ
 - No production schema migration or data mutation was performed. Existing legacy Render service and BotFather URL remain unchanged.
 - The production function is not yet referenced by the deployed Mini App; no user traffic has been routed to it.
 - A first attempt to set concurrency was rejected because concurrency is not available as a configurable parameter on this Neon project; deployment completed with the platform-reported concurrency setting.
+
+
+## Stage 8 — production database and existing Telegram Serverless cutover (2026-12-23)
+
+**Status: production API routes deployed; real-user authentication and Mini App verification pending**
+
+- The existing production Neon Function `banksterapi` is active on branch `br-little-pond-bg08380j`, deployment 2, Node.js 24. Neon confirms both `BANKSTER_DATABASE_URL` and `TELEGRAM_BOT_TOKEN` secret keys are configured. Secret values remain write-only.
+- Production `/health` returned HTTP 200 with `databaseReady: true`. A malformed initData probe returned HTTP 401 (not 503), confirming the verifier is configured; this does not prove that the configured token is the correct BotFather token.
+- Applied production migration logic `0021_atomic_member_role_updates`, `0022_customer_update_rls_policy`, and `0023_preserve_invitation_attribution`; catalog checks confirmed the procedure, policy and new invitation constraints.
+- Applied the narrow prerequisite grant from `0008_b2b_customer_update_grant.sql` for UPDATE on `business_customers(name,email,updated_at)`. Verified those exact column grants and re-ran the RLS probe as `bankster_runtime_login`; without tenant context it still sees zero organizations, customers, invoices and deposits.
+- Updated `tgcloud/lib/backend-config.js` to point the existing Telegram Serverless project to production Neon; no second bot or new Telegram project was created.
+- GitHub Actions run #189 (`51212589324`) passed validation, all 229 automated tests (223 pass, 5 skipped), Neon function bundle build, Telegram CLI access, static deployment and production health/auth-negative smoke checks.
+- Deployed the static Mini App and B2B/TON-testnet endpoint modules, shared authorization/backend libraries and the TON testnet observation sync task to the existing Telegram Serverless project. The hosted Mini App and its asset smoke checks passed.
+- TON testnet routes remain observation-only; no mainnet or ledger credit path was enabled.
+- Real signed initData from the user's Telegram session has not yet been verified end-to-end against the production function. The user must open the existing Mini App inside Telegram and confirm the Business workspace loads; then verify safe read routes and controlled writes.
+- BotFather Mini App URL and legacy Render service have not been changed. Keep Render available for rollback until the live Telegram check and feature parity checks pass.
+- Neon did not permit disabling compute autosuspend for this account; zero cold starts cannot be guaranteed.
