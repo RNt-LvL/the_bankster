@@ -1,0 +1,67 @@
+name: Deploy Telegram Serverless
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [migration/telegram-serverless]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bankster-telegram-serverless-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: migration/telegram-serverless
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Mini App dependencies
+        run: npm install --prefix miniapp-vite --no-audit --no-fund
+
+      - name: Build static Mini App
+        run: npm run build --prefix miniapp-vite
+
+      - name: Verify static build output and asset references
+        run: |
+          test -s dist/index.html
+          test -d dist/assets
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          import path from "node:path";
+          const html = fs.readFileSync("dist/index.html", "utf8");
+          const refs = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((match) => match[1]);
+          if (refs.length === 0) throw new Error("BANKSTER_BUILD_HAS_NO_ASSET_REFERENCES");
+          for (const ref of refs) {
+            const file = path.join("dist", ref.replace(/^\//, ""));
+            if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
+              throw new Error(`BANKSTER_BUILD_ASSET_MISSING: ${ref}`);
+            }
+          }
+          if (!refs.some((ref) => /\.js(?:$|\?)/.test(ref))) {
+            throw new Error("BANKSTER_BUILD_HAS_NO_JAVASCRIPT_ENTRYPOINT");
+          }
+          console.log("Verified Mini App assets:", refs.join(", "));
+          NODE
+      - name: Install Telegram Serverless CLI
+        run: npm install --global @tgcloud/cli@0.3.0
+
+      - name: Sync with current Telegram deployment
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+        run: tgcloud fetch
+
+      - name: Deploy endpoints, tasks, schedules and Mini App
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+        run: tgcloud push

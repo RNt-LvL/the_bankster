@@ -13,7 +13,8 @@ export function normalizeTonAddress(value: unknown): string | null {
   if (!/^[A-Za-z0-9_-]{48}$/.test(value)) return null;
 
   const bytes = Buffer.from(value.replace(/-/g, "+").replace(/_/g, "/"), "base64");
-  if (bytes.length !== 36 || (bytes[0] !== 0x11 && bytes[0] !== 0x51)) return null;
+  const addressTag = bytes[0] & 0x7f;
+  if (bytes.length !== 36 || (addressTag !== 0x11 && addressTag !== 0x51)) return null;
   let crc = 0;
   for (const byte of bytes.subarray(0, 34)) {
     crc ^= byte << 8;

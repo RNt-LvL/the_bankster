@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { banksterApiFetch } from "../lib/serverless-api.ts";
 
 type Language = "en" | "ru" | "tt" | "zh" | "hi" | "es" | "ar";
 type Observation = {
@@ -108,7 +109,7 @@ export default function TonTestnetDeposits({
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`/api/ton/testnet-observations?organizationId=${encodeURIComponent(organizationId)}&limit=100`, {
+      const response = await banksterApiFetch(`/api/ton/testnet-observations?organizationId=${encodeURIComponent(organizationId)}&limit=100`, {
         credentials: "same-origin", cache: "no-store", signal
       });
       const payload = await response.json();
@@ -139,7 +140,7 @@ export default function TonTestnetDeposits({
     setError("");
     setMessage("");
     try {
-      const response = await fetch("/api/ton/testnet-deposits", {
+      const response = await banksterApiFetch("/api/ton/testnet-deposits", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
@@ -164,7 +165,7 @@ async function recheck(transactionHash: string) {
   setError("");
   setMessage("");
   try {
-    const response = await fetch("/api/ton/testnet-observations/check", {
+    const response = await banksterApiFetch("/api/ton/testnet-observations/check", {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
