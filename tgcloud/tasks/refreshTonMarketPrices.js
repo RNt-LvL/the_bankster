@@ -1,5 +1,5 @@
 import { cache, fetch } from "sdk";
-import { parseMarketPrices } from "../lib/ton-account.js";
+import { parseMarketPrices, readBoundedJson } from "../lib/ton-account.js";
 
 const PRICE_CACHE_KEY = "bankster:ton-market-prices";
 const PRICE_TTL_SECONDS = 300;
@@ -11,10 +11,13 @@ const PRICE_TTL_SECONDS = 300;
 export default async function () {
   const response = await fetch(
     "https://api.coingecko.com/api/v3/simple/price?ids=the-open-network,tether&vs_currencies=usd",
-    { headers: { accept: "application/json" } }
+    {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(5_000)
+    }
   );
   if (!response.ok) throw new Error("MARKET_PRICE_PROVIDER_UNAVAILABLE");
-  const prices = parseMarketPrices(await response.json());
+  const prices = parseMarketPrices(await readBoundedJson(response, 64 * 1024));
   if (prices.ton === null && prices.usdt === null) {
     throw new Error("MARKET_PRICE_RESPONSE_INVALID");
   }
