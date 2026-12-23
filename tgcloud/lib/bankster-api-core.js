@@ -1,5 +1,6 @@
 import { getVerifiedTelegramUserId, matchesVerifiedTelegramIdentity } from "./authorization.js";
 import { BANKSTER_BACKEND } from "./backend-config.js";
+import { importBanksterOrganizationFromNeon } from "./bankster-neon-import.js";
 
 const NEON_API = BANKSTER_BACKEND.baseUrl;
 const ALLOWED_METHODS = Object.freeze({
@@ -12,6 +13,7 @@ const ALLOWED_METHODS = Object.freeze({
   b2bInvitations: ["GET", "POST", "DELETE"],
   b2bAcceptInvitation: ["POST"],
   b2bTransferOwnership: ["POST"],
+  b2bMigrationImport: ["POST"],
   tonTestnetDeposits: ["GET", "POST"],
   tonTestnetObservations: ["GET"],
   tonTestnetObservationCheck: ["POST"]
@@ -37,6 +39,15 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
   }
   const query = input.query && typeof input.query === "object" && !Array.isArray(input.query) ? input.query : {};
   const body = input.body && typeof input.body === "object" && !Array.isArray(input.body) ? input.body : {};
+
+  if (route === "b2bMigrationImport") {
+    return await importBanksterOrganizationFromNeon({
+      organizationId: body.organizationId,
+      initData: input.initData,
+      telegramUserId: verifiedUserId,
+      fetch
+    });
+  }
 
   if (route.startsWith("tonTestnet")) {
     const rateScope = String(query.organizationId ?? body.organizationId ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
