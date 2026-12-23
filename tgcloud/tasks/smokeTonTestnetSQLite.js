@@ -8,8 +8,8 @@ export default async function () {
   const userId = "tg_" + telegramUserId;
   const address = "0QD-SuoCHsCL2pIZfE8IAKsjc0aDpDUQAoo-ALHl2mje04A-";
   const normalizedAddress = "0:fe4aea021ec08bda92197c4f0800ab23734683a43510028a3e00b1e5da68ded3";
-  const transactionHash = "ab".repeat(32);
-  const logicalTime = "1234567890123";
+  const transactionHash = "00".repeat(32);
+  const logicalTime = "10000";
   const providerPayload = { ok: true, result: [{
     utime: 1700000000,
     transaction_id: { hash: transactionHash, lt: logicalTime },
@@ -65,8 +65,9 @@ export default async function () {
     );
     let taskQueued = null;
     const fakePage = { ok: true, result: Array.from({ length: 100 }, (_, index) => ({
-      transaction_id: { hash: index.toString(16).padStart(32, "0"), lt: String(10000 - index) },
-      in_msg: { value: "1000000000", destination: address, source: "0:" + "b".repeat(64) },
+      transaction_id: { hash: index.toString(16).padStart(64, "0"), lt: String(10000 - index) },
+      in_msg: { value: "1000000000", destination: index === 0 ? normalizedAddress : "0:" + "c".repeat(64),
+        source: "0:" + "b".repeat(64) },
       utime: 1760000000
     })) };
     const taskResult = await runTonTestnetSQLiteSync(
