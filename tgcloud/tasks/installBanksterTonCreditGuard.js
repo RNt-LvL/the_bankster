@@ -5,6 +5,7 @@ const TRIGGERS = [
    BEFORE INSERT ON asset_deposits
    WHEN NEW.status = 'credited' OR NEW.ledger_transaction_id IS NOT NULL
    BEGIN
+     UPDATE asset_deposits SET updated_at=updated_at WHERE 0;
      SELECT RAISE(ABORT, 'TON_CREDIT_DISABLED_UNTIL_VERIFIER_INTEGRATION');
    END`,
   `CREATE TRIGGER IF NOT EXISTS bankster_ton_credit_disabled_update
