@@ -28,6 +28,7 @@ on:
       - "tgcloud/lib/bankster-api-core.js"
       - "tgcloud/lib/backend-config.js"
       - "tests/serverless-bankster-api.test.mjs"
+      - "tests/serverless-backend-config.test.mjs"
       - "db/migrations/0008_b2b_customer_update_grant.sql"
       - "db/migrations/0021_atomic_member_role_updates.sql"
       - "db/migrations/0022_customer_update_rls_policy.sql"
