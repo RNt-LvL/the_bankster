@@ -74,6 +74,69 @@ function allowed(role, action) {
 }
 
 async function readB2B(route, query, identity) {
+  if (route === "b2bMigrationExport") {
+    const organizationId = typeof query.organizationId === "string" ? query.organizationId : "";
+    if (!ORG_ID.test(organizationId)) return { status: 400, payload: { error: "invalid_organization" } };
+    return withTransaction(async (client) => {
+      const access = await setTenantContext(client, identity.id, organizationId);
+      if (access.error) return { status: access.status, payload: { error: access.error } };
+      if (access.membership.role !== "owner") return { status: 403, payload: { error: "owner_required" } };
+
+      const organizationResult = await client.query(
+        "SELECT id, name, owner_user_id, created_at, updated_at FROM public.organizations WHERE id = $1 LIMIT 2",
+        [organizationId]
+      );
+      if (organizationResult.rows.length !== 1) return { status: 404, payload: { error: "organization_not_found" } };
+
+      const tables = [
+        ["organization_memberships", "SELECT organization_id, user_id, role, invited_by_user_id, joined_at, created_at FROM public.organization_memberships WHERE organization_id = $1 ORDER BY user_id"],
+        ["business_customers", "SELECT id, organization_id, name, email, created_by_user_id, created_at, updated_at FROM public.business_customers WHERE organization_id = $1 ORDER BY id"],
+        ["business_invoices", "SELECT id, organization_id, customer_id, amount::text AS amount, currency, status, description, created_by_user_id, created_at, updated_at, due_date FROM public.business_invoices WHERE organization_id = $1 ORDER BY id"],
+        ["organization_audit_events", "SELECT id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata, created_at FROM public.organization_audit_events WHERE organization_id = $1 ORDER BY id"],
+        ["organization_invitations", "SELECT id, organization_id, token_hash, role, created_by_user_id, created_at, expires_at, accepted_at, accepted_by_user_id, revoked_at FROM public.organization_invitations WHERE organization_id = $1 ORDER BY id"],
+        ["asset_accounts", "SELECT * FROM public.asset_accounts WHERE organization_id = $1 ORDER BY id"],
+        ["asset_ledger_transactions", "SELECT * FROM public.asset_ledger_transactions WHERE organization_id = $1 ORDER BY id"],
+        ["asset_ledger_entries", "SELECT * FROM public.asset_ledger_entries WHERE organization_id = $1 ORDER BY id"],
+        ["asset_chain_watch_addresses", "SELECT * FROM public.asset_chain_watch_addresses WHERE organization_id = $1 ORDER BY id"],
+        ["asset_chain_observations", "SELECT * FROM public.asset_chain_observations WHERE organization_id = $1 ORDER BY id"],
+        ["asset_chain_observation_checks", "SELECT * FROM public.asset_chain_observation_checks WHERE organization_id = $1 ORDER BY id"],
+        ["asset_chain_verified_proofs", "SELECT * FROM public.asset_chain_verified_proofs WHERE organization_id = $1 ORDER BY id"],
+        ["asset_deposits", "SELECT * FROM public.asset_deposits WHERE organization_id = $1 ORDER BY id"],
+        ["asset_receive_addresses", "SELECT * FROM public.asset_receive_addresses WHERE organization_id = $1 ORDER BY id"],
+        ["asset_staking_positions", "SELECT * FROM public.asset_staking_positions WHERE organization_id = $1 ORDER BY id"]
+      ];
+      const exported = {};
+      let totalRows = 1;
+      for (const [name, statement] of tables) {
+        const result = await client.query(statement + " LIMIT 5001", [organizationId]);
+        if (result.rows.length > 5000) return { status: 413, payload: { error: "migration_export_too_large", table: name } };
+        exported[name] = result.rows;
+        totalRows += result.rows.length;
+      }
+      const userIds = [...new Set([
+        organizationResult.rows[0].owner_user_id,
+        ...exported.organization_memberships.map((row) => row.user_id),
+        ...exported.organization_memberships.map((row) => row.invited_by_user_id).filter(Boolean),
+        ...exported.organization_audit_events.map((row) => row.actor_user_id).filter(Boolean),
+        ...exported.organization_invitations.flatMap((row) => [row.created_by_user_id, row.accepted_by_user_id].filter(Boolean))
+      ])];
+      const usersResult = await client.query(
+        "SELECT id, auth_subject, email, display_name, created_at, updated_at FROM public.app_users WHERE id = ANY($1::text[]) ORDER BY id",
+        [userIds]
+      );
+      exported.app_users = usersResult.rows;
+      totalRows += usersResult.rows.length;
+      return { data: {
+        schemaVersion: 1,
+        organization: organizationResult.rows[0],
+        tables: exported,
+        counts: Object.fromEntries(Object.entries(exported).map(([name, rows]) => [name, rows.length])),
+        totalRows,
+        exportedAt: new Date().toISOString()
+      }};
+    });
+  }
+
   if (route === "b2bOrganizations") {
     return withTransaction(async (client) => ({
       data: await listUserOrganizations(client, identity.id)
@@ -748,7 +811,7 @@ async function handleRead(request, body, environment) {
   const method = body?.method ?? "GET";
   const allowedMethods = ["GET", "POST", "PATCH", "DELETE"];
   if (!allowedMethods.includes(method)) return json({ error: "method_not_allowed" }, 405);
-  if (!["b2bOrganizations", "b2bWorkspace", "b2bCustomers", "b2bInvoices", "b2bMembers", "b2bAudit", "b2bInvitations", "b2bAcceptInvitation", "b2bTransferOwnership", "tonTestnetDeposits", "tonTestnetObservations", "tonTestnetObservationCheck"].includes(route)) {
+  if (!["b2bOrganizations", "b2bWorkspace", "b2bCustomers", "b2bInvoices", "b2bMembers", "b2bAudit", "b2bInvitations", "b2bAcceptInvitation", "b2bTransferOwnership", "b2bMigrationExport", "tonTestnetDeposits", "tonTestnetObservations", "tonTestnetObservationCheck"].includes(route)) {
     return json({ error: "route_not_supported" }, 404);
   }
   try {
