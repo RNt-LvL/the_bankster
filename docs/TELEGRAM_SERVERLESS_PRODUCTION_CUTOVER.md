@@ -1,64 +1,59 @@
 # Telegram Serverless production cutover runbook
 
-This is the final gated sequence for moving the live Bankster Mini App. The order is intentional: do not change BotFather until every earlier gate has passed.
+This is the gated sequence for moving the live Bankster Mini App. The existing Bankster bot is retained; do not create a second bot. Do not change BotFather until every earlier gate has passed.
 
-## Current state
+## Current state (2026-12-23)
 
 - Static Vite Mini App is published at https://app8830868593.tgcloud.ai/.
+- The existing Telegram Serverless project is now configured to call production Neon branch `br-little-pond-bg08380j` through `tgcloud/lib/backend-config.js`.
+- B2B endpoint wrappers, TON testnet observation endpoints, shared authorization/backend libraries and `syncTonTestnetObservations` task were deployed to that same Telegram Serverless project.
+- Production Neon Function `banksterapi` deployment 2 is active on Node.js 24. Neon confirms `BANKSTER_DATABASE_URL` and `TELEGRAM_BOT_TOKEN` secret keys exist. Secret values are write-only.
+- Production health smoke passed (HTTP 200, database ready). Invalid initData returned HTTP 401, proving the verifier is configured but not proving the real bot token is correct.
+- Production DB received the narrow prerequisite grant from migration 0008 and migrations 0021–0023. Catalog checks confirmed the member-role procedure, customer UPDATE policy and invitation attribution constraints.
+- The scoped runtime login has only the required customer UPDATE column grants and no direct INSERT privilege on asset deposits, ledger transactions, ledger entries or verified proofs. A zero-context RLS probe returned no organizations, customers, invoices or deposits.
+- GitHub Actions run 189 (`51212589324`) passed validation, all automated tests, bundle creation, Telegram CLI access, static deployment and production health/auth-negative smoke.
+- TON testnet endpoints remain observation-only. The proof verifier is not connected to a production credit path; mainnet credit, withdrawals and wallet signing remain disabled.
+- The real user's Telegram-signed initData has not yet been verified end-to-end. The user must open the existing Mini App inside Telegram and confirm the Business workspace loads from production.
+- BotFather URL and legacy Render/Next.js service are unchanged. Keep Render available for rollback.
+- Neon account policy prevented disabling compute autosuspend; no zero-cold-start guarantee is made.
 
-- `tgcloud/lib/backend-config.js` explicitly pins this source branch to the isolated Neon test branch (`br-gentle-salad-bgd000mg`). The URL is configuration, not a credential.
-- Telegram Serverless projects are tied to one bot; the runtime does not provide Node.js `process.env` or runtime secret injection. Test and production therefore require separately linked Telegram Serverless projects/bots, each with its own reviewed `backend-config.js` and CLI deployment credentials. Do not repoint the current test project at production by changing a URL in-place.
-- Neon Function `banksterapi` deployment 27 is on the isolated test branch only.
-- Stage 2 endpoint wrappers and observation-sync task exist in source but are not deployed to Telegram Serverless.
-- The isolated Neon Function still uses a synthetic test token. Real Telegram-signed requests have not passed.
-- Production Neon has existing forced RLS and a NOBYPASSRLS application login. Migrations 0021–0024 have not been applied to production.
-- The testnet-only atomic credit function has only been applied to the isolated branch; it is not connected to the Go verifier. Mainnet credit is disabled.
-- BotFather still points to the existing Mini App URL.
+## Gate A — real Telegram identity and live app check (pending)
 
-## Gate A — real Telegram identity
+1. Open the existing Bankster Mini App from the existing bot inside Telegram (not in a normal browser).
+2. Confirm the Telegram profile is shown and the Business workspace loads the expected real organizations and data.
+3. Exercise safe read routes: organizations, workspace, customers, invoices, members and audit.
+4. Verify invalid, stale, duplicate and modified initData is rejected. Verify cross-organization reads and writes remain denied.
+5. If any authenticated call returns 401/503, stop rollout and check the production `TELEGRAM_BOT_TOKEN` secret in Neon. Never send the token in chat.
 
-1. In Neon Console, select project `rough-smoke-39343281`, isolated branch `br-gentle-salad-bgd000mg`, Functions → `banksterapi` → Environment / Secrets.
-2. Replace the synthetic `TELEGRAM_BOT_TOKEN` value with the real token for the exact Bankster bot. Never send it in chat, commit it, or put it in a workflow artifact.
-3. Keep the test-only variables scoped to this isolated branch. Never copy `BANKSTER_ALLOW_TEST_INITDATA` or `BANKSTER_TEST_BRANCH_ID` into production.
-4. Open the published Mini App through Telegram (not a normal browser) and verify that the Serverless platform user ID exactly matches the Neon-verified initData user ID.
-5. Verify invalid, stale, duplicate and modified initData is rejected. Verify cross-organization reads and writes remain denied.
+## Gate B — production route verification (pending)
 
-## Gate B — deploy and test Stage 2 modules
+All endpoint modules are deployed, but real-session checks are still required:
+- B2B organizations/workspace, customers CRUD, invoices, members/roles, audit, invitations, invitation acceptance and ownership transfer.
+- Tenant isolation, role boundaries, invitation replay rejection and audit trail.
+- TON testnet observation/read/check routes and background sync task lock/retry behavior.
+- Do not use real financial transactions as smoke tests. Keep TON observations unverified and do not credit the ledger.
 
-After Gate A passes, use a targeted Telegram Serverless push of only:
-- `dist/`
-- `tgcloud/endpoints/banksterApi.js`
-- `tgcloud/endpoints/b2b*.js`
-- `tgcloud/endpoints/tonTestnet*.js`
-- `tgcloud/lib/bankster-api.js`
-- `tgcloud/lib/bankster-api-core.js`
-- `tgcloud/lib/ton-testnet-sync-task.js`
-- `tgcloud/tasks/syncTonTestnetObservations.js`
+## Gate C — production schema and access (completed)
 
-Do not use a full-project mirror push. Verify all 13 app route dispositions, role boundaries, invitation replay, tenant isolation, task lock/retry behavior and positive TON provider reconciliation with real Telegram-signed initData.
+- Migration 0008 prerequisite grants only UPDATE on `business_customers(name,email,updated_at)` to `bankster_runtime`.
+- Migrations 0021–0023 are applied and catalog-verified.
+- Runtime login remains LOGIN + NOBYPASSRLS; no direct INSERT on deposits, ledger transactions, ledger entries or verified proofs.
+- Zero-context RLS probe returns zero tenant rows.
 
-## Gate C — production Neon rollout
+## Gate D — TON proof and payment readiness (not complete; outside this cutover)
 
-1. Compare production schema against the tested isolated branch and run migration preflights.
-2. Review legacy app compatibility for migrations 0021–0023 before applying them. The old Render/Next.js app remains the rollback target until the Mini App cutover is complete.
-3. Do not apply migration 0024 to production until the proof worker and testnet end-to-end gates pass. It is testnet-only and is not a mainnet credit implementation.
-4. Deploy a production Neon Function with a separate least-privilege runtime login and the real BotFather token stored only as a write-only Neon Function secret.
-5. Run production read-only smoke tests, RLS zero-context tests, cross-tenant denial tests and route parity tests before allowing any production write path.
-
-## Gate D — TON proof and payment readiness
-
-- The Go verifier must have an independently authenticated operator checkpoint, a dedicated verifier login, and real testnet liteserver proof fixtures.
-- Connect proof verification to the fixed-purpose credit function only after the verifier has checked the exact transaction, destination, amount, account history, masterchain/shard inclusion and replay identity.
+- The Go verifier must have an independently authenticated operator checkpoint, dedicated verifier login and real testnet liteserver proof fixtures.
+- Connect proof verification to a fixed-purpose credit function only after exact transaction, destination, amount, account history, inclusion and replay identity are independently verified.
 - Exercise duplicate delivery, conflicting proof, wrong network, wrong destination, amount mismatch, finality/reorg and cross-organization attacks.
-- Keep mainnet credit, withdrawals, wallet signing and all real-money operations disabled until a separate reviewed mainnet verifier and rollout approval exist.
+- Keep mainnet credit, withdrawals, wallet signing and all real-money operations disabled until a separately reviewed verifier and rollout approval exist.
 
-## Gate E — BotFather switch (last)
+## Gate E — BotFather URL switch (last; pending)
 
-Only after Gates A–D pass:
-1. Confirm the production static URL and production Neon backend are healthy.
-2. Confirm rollback URL and existing Render/Next.js app are still available.
-3. In BotFather, change the Mini App URL to the published production Serverless URL.
-4. Open the Mini App from the bot and run the post-switch smoke checklist.
+Only after Gates A and B pass and the production static URL is confirmed:
+1. Confirm production Neon and static Mini App are healthy.
+2. Confirm rollback URL and existing Render/Next.js app remain available.
+3. In BotFather, change the existing bot's Mini App URL to the published Serverless URL only if the current URL is not already that URL.
+4. Open the Mini App from the existing bot and run the post-switch smoke checklist.
 5. Keep the old URL and backend ready for rollback until the observation window is complete.
 
-The BotFather setting itself is a Telegram account action and cannot be changed through the repository or Neon tools. It must be completed in the bot owner's Telegram/BotFather session. No BotFather setting has been changed by this migration work.
+The BotFather setting is an action in the bot owner's Telegram/BotFather session. It has not been changed by this migration work.
