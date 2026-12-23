@@ -99,7 +99,7 @@ export function findTONConfigParamCell(boc, rootIndex, paramId, isHashmapE = fal
 
 export function decodeTONConfigParam(encodedBOC, paramId) {
   const boc = decodeSingleRootProofBOC(encodedBOC);
-  const rootIndex = findTONConfigParamCell(boc, boc.rootIndex, paramId, true);
+  const rootIndex = findTONConfigParamCell(boc, boc.rootIndex, paramId, false);
   if (rootIndex === null) fail("PARAMETER_ABSENT:" + paramId);
   return Object.freeze({ boc, rootIndex, paramId });
 }
