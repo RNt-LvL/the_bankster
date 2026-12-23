@@ -183,6 +183,8 @@ export const assetChainWatchAddresses = table("asset_chain_watch_addresses", {
   organizationId: text("organization_id").notNull(),
   network: text("network").notNull(),
   address: text("address").notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
   firstSeenAt: integer("first_seen_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
   lastSeenAt: integer("last_seen_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
   historyCursorLt: text("history_cursor_lt"),
@@ -207,11 +209,13 @@ export const assetChainObservations = table("asset_chain_observations", {
   destinationAddress: text("destination_address").notNull(),
   amountAtomic: text("amount_atomic").notNull(),
   blockUtime: integer("block_utime"),
+  createdAt: createdAt(),
   observedAt: integer("observed_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
   finalityStatus: text("finality_status").notNull().default("unverified")
 }, (t) => ({
   networkTxUnique: uniqueIndex("asset_chain_observations_org_network_tx_uq").on(t.organizationId, t.network, t.transactionHash),
-  orgAddressTimeIdx: index("asset_chain_observations_org_address_time_idx").on(t.organizationId, t.watchAddressId, t.observedAt),
+  orgAddressTimeIdx: index("asset_chain_observations_org_address_time_idx").on(t.organizationId, t.watchAddressId, t.createdAt),
+  observedTimeIdx: index("asset_chain_observations_org_address_observed_idx").on(t.organizationId, t.watchAddressId, t.observedAt),
   finalityCheck: check("asset_chain_observations_finality_check", sql`${t.finalityStatus} = 'unverified'`),
   networkCheck: check("asset_chain_observations_network_check", sql`${t.network} = 'ton-testnet'`)
 }));
@@ -222,9 +226,11 @@ export const assetChainObservationChecks = table("asset_chain_observation_checks
   observationId: text("observation_id").notNull(),
   provider: text("provider").notNull(),
   checkResult: text("check_result").notNull(),
+  createdAt: createdAt(),
   checkedAt: integer("checked_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`)
 }, (t) => ({
-  observationTimeIdx: index("asset_chain_observation_checks_org_observation_time_idx").on(t.organizationId, t.observationId, t.checkedAt),
+  observationTimeIdx: index("asset_chain_observation_checks_org_observation_time_idx").on(t.organizationId, t.observationId, t.createdAt),
+  checkedTimeIdx: index("asset_chain_observation_checks_org_observation_checked_idx").on(t.organizationId, t.observationId, t.checkedAt),
   providerCheck: check("asset_chain_observation_checks_provider_check", sql`${t.provider} = 'toncenter-v2-testnet'`),
   resultCheck: check("asset_chain_observation_checks_result_check", sql`${t.checkResult} in ('provider_seen', 'provider_not_found', 'provider_unavailable')`)
 }));
@@ -243,6 +249,7 @@ export const assetChainVerifiedProofs = table("asset_chain_verified_proofs", {
   masterchainSeqno: integer("masterchain_seqno").notNull(),
   proofDigest: text("proof_digest").notNull(),
   verifierVersion: text("verifier_version").notNull(),
+  createdAt: createdAt(),
   verifiedAt: integer("verified_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`)
 }, (t) => ({
   idOrgUnique: uniqueIndex("asset_chain_verified_proofs_id_org_uq").on(t.id, t.organizationId),
@@ -264,12 +271,14 @@ export const assetDeposits = table("asset_deposits", {
   confirmations: integer("confirmations").notNull().default(0),
   status: text("status").notNull().default("detected"),
   ledgerTransactionId: text("ledger_transaction_id"),
+  createdAt: createdAt(),
   observedAt: integer("observed_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
   updatedAt: updatedAt(),
   verifiedProofId: text("verified_proof_id")
 }, (t) => ({
   networkTxUnique: uniqueIndex("asset_deposits_network_tx_message_uq").on(t.network, t.transactionHash, t.messageIndex),
-  accountIdx: index("asset_deposits_account_idx").on(t.organizationId, t.accountId, t.observedAt),
+  accountIdx: index("asset_deposits_account_idx").on(t.organizationId, t.accountId, t.createdAt),
+  observedAccountIdx: index("asset_deposits_observed_account_idx").on(t.organizationId, t.accountId, t.observedAt),
   statusCheck: check("asset_deposits_status_check", sql`${t.status} in ('detected', 'confirming', 'confirmed', 'credited', 'rejected')`),
   creditGuard: check("asset_deposits_credit_guard", sql`(${t.status} = 'credited' and ${t.ledgerTransactionId} is not null and ${t.verifiedProofId} is not null) or (${t.status} <> 'credited' and ${t.ledgerTransactionId} is null and ${t.verifiedProofId} is null)`)
 }));
