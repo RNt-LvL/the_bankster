@@ -38,7 +38,7 @@ The TON background sync now takes its backend URL from `BANKSTER_BACKEND.baseUrl
 
 The TON account endpoint now applies a per-verified-Telegram-user cache throttle (3-second window) and a shared provider limiter (TonAPI: 5-second start spacing; TonCenter: 2-second spacing). It caches balances and transaction history for 30 seconds and jetton balances for 5 minutes, applies 10-second upstream timeouts, and rejects JSON bodies above 1 MiB. TonCenter is used as a fallback for balance, transaction history and USDT jetton data when TonAPI cannot provide valid data. Market-price refreshes run as a background task with a 5-second timeout and a 64 KiB response limit. Helpers and tests are in `tgcloud/lib/ton-account.js` and `tests/telegram-serverless-ton.test.ts`.
 
-GitHub Actions run #217 passed all validation, test, type-check, build, Telegram Serverless access, bundle and deployment jobs. It deployed the provider-spacing and TonCenter fallback changes to snapshot revision 13; the static app and production Neon health/auth smoke tests passed (HTTP 200 / invalid initData 401).
+GitHub Actions run #217 passed all validation, test, type-check, build, Telegram Serverless access, bundle and deployment jobs. Its test suite reported 235 passed, 0 failed and 5 skipped. It deployed the provider-spacing and TonCenter fallback changes to snapshot revision 13; the static app and production Neon health/auth smoke tests passed (HTTP 200 / invalid initData 401).
 
 ## Legacy route disposition
 
