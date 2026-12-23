@@ -1,0 +1,155 @@
+import { db } from "sdk";
+import { sql } from "sdk/db";
+
+const SOURCE_TABLES = Object.freeze({
+  organization_memberships: ["organization_id", "user_id", "role", "invited_by_user_id", "joined_at", "created_at"],
+  business_customers: ["id", "organization_id", "name", "email", "created_by_user_id", "created_at", "updated_at"],
+  business_invoices: ["id", "organization_id", "customer_id", "amount", "currency", "status", "description", "due_date", "created_by_user_id", "created_at", "updated_at"],
+  organization_audit_events: ["id", "organization_id", "actor_user_id", "event_type", "subject_type", "subject_id", "metadata", "created_at"],
+  organization_invitations: ["id", "organization_id", "token_hash", "role", "created_by_user_id", "created_at", "expires_at", "accepted_at", "accepted_by_user_id", "revoked_at"],
+  asset_accounts: ["id", "organization_id", "owner_user_id", "asset_code", "network", "account_kind", "created_at"],
+  asset_ledger_transactions: ["id", "organization_id", "idempotency_key", "operation_type", "reference", "metadata", "created_at"],
+  asset_ledger_entries: ["id", "organization_id", "transaction_id", "account_id", "asset_code", "network", "direction", "amount_atomic", "created_at"],
+  asset_chain_watch_addresses: ["id", "organization_id", "network", "address", "first_seen_at", "last_seen_at", "history_cursor_lt", "history_cursor_hash", "history_cursor_updated_at", "history_backfill_complete"],
+  asset_chain_observations: ["id", "organization_id", "watch_address_id", "network", "transaction_hash", "logical_time", "source_address", "destination_address", "amount_atomic", "block_utime", "observed_at", "finality_status"],
+  asset_chain_observation_checks: ["id", "organization_id", "observation_id", "provider", "check_result", "checked_at"],
+  asset_chain_verified_proofs: ["id", "organization_id", "asset_code", "network", "transaction_hash", "logical_time", "destination_address", "amount_atomic", "shard_block_root_hash", "masterchain_root_hash", "masterchain_seqno", "proof_digest", "verifier_version", "verified_at"],
+  asset_deposits: ["id", "organization_id", "account_id", "asset_code", "network", "deposit_address", "transaction_hash", "message_index", "amount_atomic", "confirmations", "status", "ledger_transaction_id", "observed_at", "updated_at", "verified_proof_id"],
+  asset_receive_addresses: ["id", "organization_id", "account_id", "network", "address", "derivation_reference", "created_at"],
+  asset_staking_positions: ["id", "organization_id", "account_id", "asset_code", "network", "principal_atomic", "reward_atomic", "status", "starts_at", "unbonding_ends_at", "created_at", "updated_at"]
+});
+
+const TIMESTAMP_COLUMNS = new Set([
+  "created_at", "updated_at", "joined_at", "expires_at", "accepted_at", "revoked_at",
+  "first_seen_at", "last_seen_at", "history_cursor_updated_at", "observed_at",
+  "checked_at", "verified_at", "starts_at", "unbonding_ends_at"
+]);
+const JSON_COLUMNS = new Set(["metadata"]);
+const BOOL_COLUMNS = new Set(["history_backfill_complete"]);
+
+function convert(column, value) {
+  if (value === undefined || value === null) return null;
+  if (TIMESTAMP_COLUMNS.has(column)) {
+    const millis = typeof value === "number" ? value : Date.parse(value);
+    if (!Number.isFinite(millis)) throw new Error("INVALID_SOURCE_TIMESTAMP:" + column);
+    return Math.floor(millis / 1000);
+  }
+  if (JSON_COLUMNS.has(column)) return typeof value === "string" ? value : JSON.stringify(value ?? {});
+  if (BOOL_COLUMNS.has(column)) return value === true || value === 1 ? 1 : 0;
+  if (column === "amount" || column === "amount_atomic" || column === "principal_atomic" || column === "reward_atomic") {
+    return String(value);
+  }
+  return value;
+}
+
+async function insertIgnore(tableName, columns, row) {
+  const values = {};
+  const placeholders = [];
+  for (let i = 0; i < columns.length; i += 1) {
+    const column = columns[i];
+    const key = ":p" + i;
+    placeholders.push(key);
+    values[key] = convert(column, row[column]);
+  }
+  const query = "INSERT INTO " + tableName + " (" + columns.join(", ") + ") VALUES (" +
+    placeholders.join(", ") + ") ON CONFLICT DO NOTHING";
+  await db.run(query, values);
+}
+
+async function countFor(tableName, organizationId) {
+  const row = await db.get(sql.raw(
+    "SELECT count(*) AS total FROM " + tableName + " WHERE organization_id = " + "'" + organizationId.replace(/'/g, "''") + "'"
+  ));
+  return Number(row?.total ?? 0);
+}
+
+async function digestExport(data) {
+  const bytes = new TextEncoder().encode(JSON.stringify(data));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export async function importBanksterOrganizationFromNeon({ organizationId, initData, fetch }) {
+  if (typeof organizationId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(organizationId) ||
+      typeof initData !== "string" || initData.length < 1 || initData.length > 8192) {
+    return { status: 400, payload: { error: "invalid_migration_request" } };
+  }
+
+  const response = await fetch("https://br-little-pond-bg08380j-banksterapi.compute.c-9.eu-central-1.aws.neon.tech/v1/b2b/dispatch", {
+    method: "POST",
+    headers: { "content-type": "application/json", "accept": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify({
+      initData, route: "b2bMigrationExport", method: "GET",
+      query: { organizationId }, body: {}
+    })
+  });
+  let payload;
+  try { payload = await response.json(); } catch { return { status: 503, payload: { error: "migration_export_unavailable" } }; }
+  if (!response.ok || !payload?.data?.organization || !payload?.data?.tables) {
+    return { status: response.status || 503, payload: { error: payload?.error ?? "migration_export_unavailable" } };
+  }
+
+  const exported = payload.data;
+  if (exported.schemaVersion !== 1 || exported.organization.id !== organizationId ||
+      !Array.isArray(exported.tables.app_users) || !Array.isArray(exported.tables.organization_memberships)) {
+    return { status: 502, payload: { error: "invalid_migration_export" } };
+  }
+  const digest = await digestExport(exported);
+  const existing = await db.get(sql`SELECT source_digest FROM bankster_migration_runs WHERE id = ${organizationId}`);
+  if (existing?.source_digest === digest) {
+    return { status: 200, payload: { imported: false, alreadyCurrent: true, organizationId, counts: exported.counts } };
+  }
+
+  const users = exported.tables.app_users;
+  for (const row of users) {
+    await insertIgnore("app_users", ["id", "auth_subject", "email", "display_name", "created_at", "updated_at"], row);
+    const local = await db.get(sql`SELECT id FROM app_users WHERE auth_subject = ${row.auth_subject}`);
+    if (!local || local.id !== row.id) {
+      return { status: 409, payload: { error: "migration_user_identity_conflict" } };
+    }
+  }
+
+  const organization = exported.organization;
+  await insertIgnore("organizations", ["id", "name", "owner_user_id", "created_at", "updated_at"], organization);
+  const localOrg = await db.get(sql`SELECT owner_user_id FROM organizations WHERE id = ${organizationId}`);
+  if (!localOrg || localOrg.owner_user_id !== organization.owner_user_id) {
+    return { status: 409, payload: { error: "migration_organization_conflict" } };
+  }
+
+  for (const row of exported.tables.organization_memberships) {
+    await insertIgnore("organization_memberships",
+      ["id", "organization_id", "user_id", "role", "invited_by_user_id", "joined_at", "created_at"],
+      { ...row, id: row.organization_id + ":" + row.user_id });
+  }
+  for (const [tableName, columns] of Object.entries(SOURCE_TABLES)) {
+    for (const row of exported.tables[tableName] ?? []) {
+      await insertIgnore(tableName, columns, row);
+    }
+  }
+
+  const expected = { ...(exported.counts ?? {}), app_users: users.length, organizations: 1 };
+  const actual = {};
+  for (const tableName of Object.keys(SOURCE_TABLES)) {
+    actual[tableName] = await countFor(tableName, organizationId);
+  }
+  actual.organization_memberships = await countFor("organization_memberships", organizationId);
+  actual.business_customers = await countFor("business_customers", organizationId);
+  actual.business_invoices = await countFor("business_invoices", organizationId);
+  actual.organization_audit_events = await countFor("organization_audit_events", organizationId);
+  actual.organization_invitations = await countFor("organization_invitations", organizationId);
+  actual.organizations = Number((await db.get(sql`SELECT count(*) AS total FROM organizations WHERE id = ${organizationId}`))?.total ?? 0);
+  const mismatches = Object.entries(expected).filter(([name, count]) => {
+    if (name === "app_users") return false;
+    return actual[name] !== Number(count);
+  });
+  if (mismatches.length) {
+    return { status: 409, payload: { error: "migration_count_mismatch", mismatches: mismatches.map(([table]) => table) } };
+  }
+
+  await db.run(sql`INSERT INTO bankster_migration_runs (id, source_version, source_digest, row_counts, imported_at)
+    VALUES (${organizationId}, 1, ${digest}, ${JSON.stringify(actual)}, unixepoch())
+    ON CONFLICT(id) DO UPDATE SET source_version = excluded.source_version,
+      source_digest = excluded.source_digest, row_counts = excluded.row_counts, imported_at = excluded.imported_at`);
+  return { status: 200, payload: { imported: true, organizationId, digest, counts: actual } };
+}
