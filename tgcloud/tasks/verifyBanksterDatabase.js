@@ -59,6 +59,7 @@ export default async function () {
     schemaVersion: 6,
     requiredTables: REQUIRED_TABLES.length,
     requiredTriggers: REQUIRED_TRIGGERS.length,
+    checkpointProvenanceColumns: 2,
     missing: [],
     missingTriggers: []
   };
