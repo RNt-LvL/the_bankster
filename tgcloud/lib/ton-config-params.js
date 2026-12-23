@@ -60,15 +60,18 @@ function readLabel(reader, maxBits) {
   return { length, value: bit === 1 && length > 0 ? (1n << BigInt(length)) - 1n : 0n };
 }
 
-export function findTONConfigParamCell(boc, rootIndex, paramId) {
+export function findTONConfigParamCell(boc, rootIndex, paramId, isHashmapE = false) {
   if (!boc || !Array.isArray(boc.cells) || !Number.isInteger(rootIndex) ||
       !Number.isInteger(paramId) || paramId < 0 || paramId > 0xffffffff) fail("INVALID_LOOKUP");
   const target = BigInt(paramId);
-  const wrapper = new CellReader(boc, rootIndex);
-  const present = wrapper.readBit() === 1;
-  if (!present) return null;
-  let cellIndex = wrapper.readRef();
-  if (wrapper.remainingBits !== 0 || wrapper.remainingRefs !== 0) fail("INVALID_HASHMAP_E_ROOT");
+  let cellIndex = rootIndex;
+  if (isHashmapE) {
+    const wrapper = new CellReader(boc, rootIndex);
+    const present = wrapper.readBit() === 1;
+    if (!present) return null;
+    cellIndex = wrapper.readRef();
+    if (wrapper.remainingBits !== 0 || wrapper.remainingRefs !== 0) fail("INVALID_HASHMAP_E_ROOT");
+  }
   let remaining = 32;
   let key = target;
   for (let depth = 0; depth <= 32; depth += 1) {
@@ -96,7 +99,7 @@ export function findTONConfigParamCell(boc, rootIndex, paramId) {
 
 export function decodeTONConfigParam(encodedBOC, paramId) {
   const boc = decodeSingleRootProofBOC(encodedBOC);
-  const rootIndex = findTONConfigParamCell(boc, boc.rootIndex, paramId);
+  const rootIndex = findTONConfigParamCell(boc, boc.rootIndex, paramId, true);
   if (rootIndex === null) fail("PARAMETER_ABSENT:" + paramId);
   return Object.freeze({ boc, rootIndex, paramId });
 }
