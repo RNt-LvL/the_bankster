@@ -178,3 +178,30 @@ The ordered gates for real Telegram identity, targeted backend deployment, produ
 - Real signed initData from the user's Telegram session has not yet been verified end-to-end against the production function. The user must open the existing Mini App inside Telegram and confirm the Business workspace loads; then verify safe read routes and controlled writes.
 - BotFather Mini App URL and legacy Render service have not been changed. Keep Render available for rollback until the live Telegram check and feature parity checks pass.
 - Neon did not permit disabling compute autosuspend for this account; zero cold starts cannot be guaranteed.
+
+
+## Stage 9 — live Telegram confirmation and production task correction (2026-12-23)
+
+**Status: Mini App and core API are live on Serverless; TON proof verification and full payment settlement remain incomplete.**
+
+### Confirmed in production
+- The user opened the configured Mini App inside Telegram and confirmed that the app loads and the Business/organization pages work. This is the first user-confirmed real Telegram session check; it is stronger than an anonymous browser smoke test, but it does not prove every route or mutation.
+- Production Neon Function `banksterapi` is active on `br-little-pond-bg08380j`, deployment 3, Node.js 24. Neon reports `BANKSTER_DATABASE_URL` and `TELEGRAM_BOT_TOKEN` secret keys present. Secret values remain write-only.
+- The production health endpoint returned HTTP 200 with `databaseReady: true`; malformed Telegram initData returned HTTP 401.
+- The existing Telegram Serverless project is serving the static Mini App and the B2B/TON endpoint modules. GitHub Actions run #192 (`51218142591`, commit `7db921301becd1829b9ef5937af61301153323e2`) passed all four jobs. Its deployment log fetched the TGCloud snapshot as revision 8 (25 modules), reported no remaining file changes to deploy, and passed hosted Mini App plus production Neon health/auth-negative smoke checks.
+- Fixed `tgcloud/lib/ton-testnet-sync-task.js` to take its API base URL from `BANKSTER_BACKEND.baseUrl`, rather than a hard-coded test-branch URL. Added a regression test asserting the configured production URL and excluding the test branch ID. Run #192 passed the full test/build/deploy workflow.
+- Render remains available as rollback; it has not been deleted or disabled.
+
+### Still not complete — do not describe the whole project as fully migrated
+- The Go TON proof verifier is not deployed as a production Serverless verifier. Its README explicitly states that it is not a complete light client: trust-chain/fork-choice and canonical-finality handling, real proof fixtures, an operator-pinned checkpoint and production verifier credentials remain missing.
+- The Go verifier is not wired to the fixed-purpose SQL deposit-credit function. No real testnet deposit has been credited from a cryptographically verified chain proof. Mainnet credit, withdrawals and wallet signing remain disabled.
+- Migration `0024_atomic_testnet_deposit_credit.sql` remains isolated to the test branch and must not be applied to production as part of this cutover.
+- Run #192 proves build/test/deployment and endpoint health, not production end-to-end coverage of every B2B write, invitation, ownership transfer or TON proof route. Those need controlled feature-by-feature verification with real Telegram identity and safe test records.
+- The TON observation sync task is deployed as a TGCloud task module and uses the production backend URL. This is an event-driven queued task; no Neon Function trigger is configured on the production branch.
+- PR #57 remains open/draft and must not be merged blindly while its branch history diverges from `main`.
+
+### Safe next gates
+1. Complete a production-safe route matrix for B2B reads and writes using real Telegram identity and reversible test records; never test financial credit against a real balance.
+2. Finish and independently validate the TON light-client/proof pipeline, provision its separate least-privilege verifier identity and trusted checkpoint, and run real testnet proof fixtures end to end.
+3. Only after those gates, review the production testnet credit path separately. Keep mainnet credit disabled.
+4. Keep Render as rollback until feature parity, operational monitoring and recovery have been accepted.
