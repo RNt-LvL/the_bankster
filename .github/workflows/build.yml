@@ -97,7 +97,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_keyblock_checkpoint_store.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE bankster_runtime_login NOLOGIN;
-          GRANT bankster_runtime TO bankster_runtime_login;
+          GRANT bankster_runtime TO bankster_runtime_login WITH INHERIT TRUE, SET TRUE;
           GRANT ALL PRIVILEGES ON TABLE
             public.asset_accounts, public.asset_ledger_transactions, public.asset_ledger_entries,
             public.asset_deposits, public.asset_receive_addresses, public.asset_staking_positions,
@@ -162,12 +162,15 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0017_ton_testnet_observation_checks.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_testnet_observation_checks.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0018_require_verified_proof_for_deposit_credit.sql
+          # Disposable CI database only: prepare the dedicated testnet verifier principal and atomic credit routine.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE bankster_ton_verifier NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0024_atomic_testnet_deposit_credit.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/verified_deposit_credit_guard.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0019_ton_keyblock_checkpoint_store.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/tests/ton_keyblock_checkpoint_store.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE bankster_runtime_login NOLOGIN;
-          GRANT bankster_runtime TO bankster_runtime_login;
+          GRANT bankster_runtime TO bankster_runtime_login WITH INHERIT TRUE, SET TRUE;
           GRANT ALL PRIVILEGES ON TABLE
             public.asset_accounts, public.asset_ledger_transactions, public.asset_ledger_entries,
             public.asset_deposits, public.asset_receive_addresses, public.asset_staking_positions,
