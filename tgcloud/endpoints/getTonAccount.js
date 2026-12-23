@@ -3,6 +3,7 @@ import { normalizeTonAddress } from "../lib/ton-address.js";
 import {
   consumeTonAccountRateLimit,
   parseMarketPrices,
+  parseTonCenterBalance,
   parseTonApiBalance,
   parseTonApiTransactions,
   parseTonApiUsdtBalance,
@@ -10,6 +11,7 @@ import {
 } from "../lib/ton-account.js";
 
 const TONAPI = "https://tonapi.io/v2";
+const TONCENTER = "https://toncenter.com/api/v2";
 const USDT_MASTER = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs";
 const MAX_TRANSACTIONS = 10;
 const PRICE_CACHE_KEY = "bankster:ton-market-prices";
@@ -90,9 +92,25 @@ export default async function (input, ctx) {
     getMarketPrices()
   ]);
 
-  const balanceNano = parseTonApiBalance(account);
+  let balanceNano = parseTonApiBalance(account);
   if (balanceNano === null) {
-    fail("TON balance could not be verified. Please retry later.", "TON_PROVIDER_UNAVAILABLE");
+    let allowFallback = true;
+    try {
+      allowFallback = await cache.add("bankster:rate:toncenter:balance", 1, { ttl: 1 });
+    } catch {
+      // The public fallback remains available if the optional global throttle cache is unavailable.
+    }
+    if (allowFallback) {
+      const fallback = await getJson(
+        TONCENTER + "/getAddressBalance?address=" + encoded,
+        "bankster:ton-account:toncenter-balance:" + address,
+        30
+      );
+      balanceNano = parseTonCenterBalance(fallback);
+    }
+  }
+  if (balanceNano === null) {
+    fail("TON balance could not be verified by the available providers. Please retry later.", "TON_PROVIDER_UNAVAILABLE");
   }
 
   return {
