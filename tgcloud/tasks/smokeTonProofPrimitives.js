@@ -29,7 +29,8 @@ function validatorFixture() {
   pushUInt(configBits, 1, 16);
   pushUInt(configBits, 100, 64);
   pushUInt(configBits, 1, 1);
-  const dictionaryBits = [0, ...new Array(16).fill(0), 1, ...new Array(16).fill(0)];
+  const dictionaryBits = [0, ...new Array(16).fill(1), 0];
+  pushUInt(dictionaryBits, 0, 16);
   pushUInt(dictionaryBits, 0x53, 8);
   pushUInt(dictionaryBits, 0x8e81278a, 32);
   for (let i = 0; i < 32; i += 1) pushUInt(dictionaryBits, 0x11, 8);
