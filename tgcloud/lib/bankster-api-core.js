@@ -3,6 +3,7 @@ import { BANKSTER_BACKEND } from "./backend-config.js";
 import { importBanksterOrganizationFromNeon } from "./bankster-neon-import.js";
 import { readB2BFromSQLite } from "./bankster-sqlite-b2b.js";
 import { writeB2BToSQLite } from "./bankster-sqlite-b2b-write.js";
+import { handleTonTestnetSQLite } from "./ton-testnet-sqlite.js";
 import { readB2BFromSQLite } from "./bankster-sqlite-b2b.js";
 import { writeB2BToSQLite } from "./bankster-sqlite-b2b-write.js";
 
@@ -99,6 +100,21 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
     }
   }
 
+
+  if (db && (route === "tonTestnetDeposits" || route === "tonTestnetObservations")) {
+    const source = input.method === "GET" ? query : body;
+    const organizationId = typeof source.organizationId === "string" ? source.organizationId : "";
+    const localOrg = organizationId ? await db.get(
+      "SELECT id FROM bankster_migration_runs WHERE id=:id AND status='complete'",
+      { ":id": organizationId }
+    ) : null;
+    if (localOrg) {
+      return await handleTonTestnetSQLite({
+        route, method: input.method, query, body, telegramUserId: verifiedUserId,
+        db, fetch, tasks
+      });
+    }
+  }
 
   if (route.startsWith("tonTestnet")) {
     const rateScope = String(query.organizationId ?? body.organizationId ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
