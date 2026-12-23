@@ -1,6 +1,3 @@
-import { db } from "sdk";
-import { sql } from "sdk/db";
-
 const SOURCE_TABLES = Object.freeze({
   business_customers: ["id", "organization_id", "name", "email", "created_by_user_id", "created_at", "updated_at"],
   business_invoices: ["id", "organization_id", "customer_id", "amount", "currency", "status", "description", "due_date", "created_by_user_id", "created_at", "updated_at"],
@@ -53,7 +50,7 @@ function comparable(column, value) {
   return value;
 }
 
-async function verifyRow(tableName, columns, row, keyColumns) {
+async function verifyRow(db, tableName, columns, row, keyColumns) {
   const values = {};
   const predicates = keyColumns.map((column, index) => {
     const key = ":k" + index;
@@ -70,7 +67,7 @@ async function verifyRow(tableName, columns, row, keyColumns) {
   );
 }
 
-async function insertIgnore(tableName, columns, row) {
+async function insertIgnore(db, tableName, columns, row) {
   const values = {};
   const placeholders = [];
   for (let i = 0; i < columns.length; i += 1) {
@@ -84,7 +81,7 @@ async function insertIgnore(tableName, columns, row) {
   await db.run(query, values);
 }
 
-async function countFor(tableName, organizationId) {
+async function countFor(db, tableName, organizationId) {
   const row = await db.get(
     "SELECT count(*) AS total FROM " + tableName + " WHERE organization_id = :org",
     { ":org": organizationId }
@@ -98,7 +95,7 @@ async function digestExport(data) {
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export async function importBanksterOrganizationFromNeon({ organizationId, initData, telegramUserId, fetch }) {
+export async function importBanksterOrganizationFromNeon({ organizationId, initData, telegramUserId, fetch, db, sql }) {
   if (typeof organizationId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(organizationId) ||
       typeof initData !== "string" || initData.length < 1 || initData.length > 8192) {
     return { status: 400, payload: { error: "invalid_migration_request" } };
@@ -132,35 +129,35 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
 
   const users = exported.tables.app_users;
   for (const row of users) {
-    await insertIgnore("app_users", ["id", "auth_subject", "email", "display_name", "created_at", "updated_at"], row);
+    await insertIgnore(db, "app_users", ["id", "auth_subject", "email", "display_name", "created_at", "updated_at"], row);
     const local = await db.get(sql`SELECT id FROM app_users WHERE auth_subject = ${row.auth_subject}`);
     const userColumns = ["id", "auth_subject", "email", "display_name", "created_at", "updated_at"];
-    if (!local || local.id !== row.id || !await verifyRow("app_users", userColumns, row, ["id"])) {
+    if (!local || local.id !== row.id || !await verifyRow(db, "app_users", userColumns, row, ["id"])) {
       return { status: 409, payload: { error: "migration_user_identity_conflict" } };
     }
   }
 
   const organization = exported.organization;
-  await insertIgnore("organizations", ["id", "name", "owner_user_id", "created_at", "updated_at"], organization);
+  await insertIgnore(db, "organizations", ["id", "name", "owner_user_id", "created_at", "updated_at"], organization);
   const localOrg = await db.get(sql`SELECT owner_user_id FROM organizations WHERE id = ${organizationId}`);
   if (!localOrg || localOrg.owner_user_id !== organization.owner_user_id ||
-      !await verifyRow("organizations", ["id", "name", "owner_user_id", "created_at", "updated_at"], organization, ["id"])) {
+      !await verifyRow(db, "organizations", ["id", "name", "owner_user_id", "created_at", "updated_at"], organization, ["id"])) {
     return { status: 409, payload: { error: "migration_organization_conflict" } };
   }
 
   for (const row of exported.tables.organization_memberships) {
     const membership = { ...row, id: row.organization_id + ":" + row.user_id };
     const columns = ["id", "organization_id", "user_id", "role", "invited_by_user_id", "joined_at", "created_at"];
-    await insertIgnore("organization_memberships", columns, membership);
-    if (!await verifyRow("organization_memberships", columns, membership, ["organization_id", "user_id"])) {
+    await insertIgnore(db, "organization_memberships", columns, membership);
+    if (!await verifyRow(db, "organization_memberships", columns, membership, ["organization_id", "user_id"])) {
       return { status: 409, payload: { error: "migration_membership_parity_failed" } };
     }
   }
   for (const [tableName, columns] of Object.entries(SOURCE_TABLES)) {
     for (const row of exported.tables[tableName] ?? []) {
-      await insertIgnore(tableName, columns, row);
+      await insertIgnore(db, tableName, columns, row);
       const keyColumns = ["id"];
-      if (!await verifyRow(tableName, columns, row, keyColumns)) {
+      if (!await verifyRow(db, tableName, columns, row, keyColumns)) {
         return { status: 409, payload: { error: "migration_row_parity_failed", table: tableName } };
       }
     }
@@ -170,13 +167,13 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
   const actual = {};
   actual.app_users = users.length;
   for (const tableName of Object.keys(SOURCE_TABLES)) {
-    actual[tableName] = await countFor(tableName, organizationId);
+    actual[tableName] = await countFor(db, tableName, organizationId);
   }
-  actual.organization_memberships = await countFor("organization_memberships", organizationId);
-  actual.business_customers = await countFor("business_customers", organizationId);
-  actual.business_invoices = await countFor("business_invoices", organizationId);
-  actual.organization_audit_events = await countFor("organization_audit_events", organizationId);
-  actual.organization_invitations = await countFor("organization_invitations", organizationId);
+  actual.organization_memberships = await countFor(db, "organization_memberships", organizationId);
+  actual.business_customers = await countFor(db, "business_customers", organizationId);
+  actual.business_invoices = await countFor(db, "business_invoices", organizationId);
+  actual.organization_audit_events = await countFor(db, "organization_audit_events", organizationId);
+  actual.organization_invitations = await countFor(db, "organization_invitations", organizationId);
   actual.organizations = Number((await db.get(sql`SELECT count(*) AS total FROM organizations WHERE id = ${organizationId}`))?.total ?? 0);
   const mismatches = Object.entries(expected).filter(([name, count]) => {
     if (name === "app_users") return false;
