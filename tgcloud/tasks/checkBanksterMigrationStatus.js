@@ -18,10 +18,12 @@ export default async function () {
       }
     }
   }
-  const [observations, ledgerTransactions, deposits] = await Promise.all([
+  const [observations, ledgerTransactions, deposits, verifiedProofs, keyblockCheckpoints] = await Promise.all([
     db.get("SELECT count(*) AS total FROM asset_chain_observations"),
     db.get("SELECT count(*) AS total FROM asset_ledger_transactions"),
-    db.get("SELECT count(*) AS total FROM asset_deposits")
+    db.get("SELECT count(*) AS total FROM asset_deposits"),
+    db.get("SELECT count(*) AS total FROM asset_chain_verified_proofs"),
+    db.get("SELECT count(*) AS total FROM ton_keyblock_checkpoints")
   ]);
   return {
     ok: true,
@@ -31,7 +33,10 @@ export default async function () {
     ton: {
       observations: Number(observations?.total ?? 0),
       ledgerTransactions: Number(ledgerTransactions?.total ?? 0),
-      deposits: Number(deposits?.total ?? 0)
+      deposits: Number(deposits?.total ?? 0),
+      verifiedProofs: Number(verifiedProofs?.total ?? 0),
+      keyblockCheckpoints: Number(keyblockCheckpoints?.total ?? 0),
+      mainnetCreditEnabled: false
     }
   };
 }
