@@ -83,6 +83,12 @@ on:
 permissions:
   contents: read
 
+# Serialize the only workflow that can push the Mini App/Serverless snapshot
+# with the backend deploy workflow. Both mutate the same tgcloud revision.
+concurrency:
+  group: bankster-telegram-serverless-deploy
+  cancel-in-progress: false
+
 jobs:
   validate:
     runs-on: ubuntu-latest
