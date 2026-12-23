@@ -139,6 +139,26 @@ jobs:
           node -e 'const fs=require("node:fs"); const m=JSON.parse(fs.readFileSync("dist/tonconnect-manifest.json","utf8")); if(m.url!=="https://app8830868593.tgcloud.ai" || m.iconUrl!=="https://app8830868593.tgcloud.ai/bankster-icon.svg") process.exit(1)'
           ! grep -R -E 'X-Frame-Options|frame-ancestors' dist
 
+  live-test-branch-smoke:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: migration/telegram-serverless
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run isolated Neon B2B and TON observation smoke
+        env:
+          BANKSTER_API_URL: https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech
+        run: node tests/neon-live-smoke.mjs
+
   bundle-neon-function:
     needs: validate
     permissions:
