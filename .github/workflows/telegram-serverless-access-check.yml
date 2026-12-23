@@ -293,6 +293,7 @@ jobs:
           fi
           npx --yes @tgcloud/cli fetch
           npx --yes @tgcloud/cli push
+          npx --yes @tgcloud/cli tasks
           npx --yes @tgcloud/cli migrate --safe
           npx --yes @tgcloud/cli run tasks/migrateTonObservationUniqueIndex '{}'
           npx --yes @tgcloud/cli run tasks/installBanksterB2BTriggers '{}'
