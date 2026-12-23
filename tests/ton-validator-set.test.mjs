@@ -25,8 +25,8 @@ function fixture({ totalWeight = 100n, descriptorTag = 0x53, publicKeyByte = 0x1
   pushUInt(configBits, 1, 1); // HashmapE dictionary present
 
   const dictionaryBits = [0]; // hml_short: a 16-bit zero key
-  for (let i = 0; i < 16; i += 1) dictionaryBits.push(0); // unary length 16
-  dictionaryBits.push(1); // unary terminator
+  for (let i = 0; i < 16; i += 1) dictionaryBits.push(1); // unary length 16
+  dictionaryBits.push(0); // unary terminator
   pushUInt(dictionaryBits, 0, 16); // validator dictionary key
   pushUInt(dictionaryBits, descriptorTag, 8);
   pushUInt(dictionaryBits, 0x8e81278a, 32);
