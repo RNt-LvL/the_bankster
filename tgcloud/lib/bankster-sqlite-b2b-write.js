@@ -1,16 +1,13 @@
 import { hasOnlyKeys, normalizeCustomerInput, normalizeInvoiceInput, ORG_ID_PATTERN } from "./b2b-validation.js";
+import { base64UrlEncode, utf8Encode } from "./encoding.js";
 function result(status, payload) { return { status, payload }; }
 function validId(value) { return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value); }
 function clean(value, max) { return typeof value === "string" ? value.trim().slice(0, max) : ""; }
 function nowSeconds() { return Math.floor(Date.now() / 1000); }
 function uuid() { return crypto.randomUUID(); }
-function bytesToBase64Url(bytes) {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
-}
+function bytesToBase64Url(bytes) { return base64UrlEncode(bytes); }
 async function sha256(value) {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", utf8Encode(value)));
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 async function membership(db, organizationId, telegramUserId) {
