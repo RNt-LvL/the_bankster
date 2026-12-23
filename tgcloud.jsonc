@@ -4,6 +4,10 @@
     "ton-testnet-observation-sweep": {
       "task": "enqueueTonTestnetObservationSync",
       "cron": "*/5 * * * *"
+    },
+    "ton-market-price-refresh": {
+      "task": "refreshTonMarketPrices",
+      "cron": "*/5 * * * *"
     }
   },
   "static": {
