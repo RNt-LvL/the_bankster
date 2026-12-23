@@ -131,7 +131,7 @@ async function readB2B(route, query, identity) {
         ...exported.organization_invitations.flatMap((row) => [row.created_by_user_id, row.accepted_by_user_id].filter(Boolean))
       ])];
       const usersResult = await client.query(
-        "SELECT id, auth_subject, email, display_name, created_at, updated_at FROM public.app_users WHERE id = ANY($1::text[]) ORDER BY id",
+        "SELECT id, auth_subject, email, display_name, created_at, updated_at FROM public.app_users WHERE id::text = ANY($1::text[]) ORDER BY id",
         [userIds]
       );
       exported.app_users = usersResult.rows;
