@@ -207,7 +207,7 @@ export const assetChainObservations = table("asset_chain_observations", {
   destinationAddress: text("destination_address").notNull(),
   amountAtomic: text("amount_atomic").notNull(),
   blockUtime: integer("block_utime"),
-  observedAt: createdAt(),
+  observedAt: integer("observed_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
   finalityStatus: text("finality_status").notNull().default("unverified")
 }, (t) => ({
   networkTxUnique: uniqueIndex("asset_chain_observations_org_network_tx_uq").on(t.organizationId, t.network, t.transactionHash),
@@ -222,7 +222,7 @@ export const assetChainObservationChecks = table("asset_chain_observation_checks
   observationId: text("observation_id").notNull(),
   provider: text("provider").notNull(),
   checkResult: text("check_result").notNull(),
-  checkedAt: createdAt()
+  checkedAt: integer("checked_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`)
 }, (t) => ({
   observationTimeIdx: index("asset_chain_observation_checks_org_observation_time_idx").on(t.organizationId, t.observationId, t.checkedAt),
   providerCheck: check("asset_chain_observation_checks_provider_check", sql`${t.provider} = 'toncenter-v2-testnet'`),
@@ -243,7 +243,7 @@ export const assetChainVerifiedProofs = table("asset_chain_verified_proofs", {
   masterchainSeqno: integer("masterchain_seqno").notNull(),
   proofDigest: text("proof_digest").notNull(),
   verifierVersion: text("verifier_version").notNull(),
-  verifiedAt: createdAt()
+  verifiedAt: integer("verified_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`)
 }, (t) => ({
   idOrgUnique: uniqueIndex("asset_chain_verified_proofs_id_org_uq").on(t.id, t.organizationId),
   proofUnique: uniqueIndex("asset_chain_verified_proofs_network_tx_destination_amount_uq").on(t.network, t.transactionHash, t.destinationAddress, t.amountAtomic),
@@ -264,7 +264,7 @@ export const assetDeposits = table("asset_deposits", {
   confirmations: integer("confirmations").notNull().default(0),
   status: text("status").notNull().default("detected"),
   ledgerTransactionId: text("ledger_transaction_id"),
-  observedAt: createdAt(),
+  observedAt: integer("observed_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
   updatedAt: updatedAt(),
   verifiedProofId: text("verified_proof_id")
 }, (t) => ({
