@@ -16,7 +16,7 @@ export default async function () {
     },
     tables: {
       app_users: [
-        { id: ownerId, auth_subject: "telegram:" + suffix, email: null, display_name: "Smoke Owner", created_at: now, updated_at: now },
+        { id: ownerId, auth_subject: "telegram:987654321", email: null, display_name: "Smoke Owner", created_at: now, updated_at: now },
         { id: memberId, auth_subject: "telegram:member_" + suffix, email: null, display_name: "Smoke Member", created_at: now, updated_at: now }
       ],
       organization_memberships: [
