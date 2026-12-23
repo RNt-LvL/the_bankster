@@ -4,6 +4,7 @@ import { normalizeTonAddress } from "../tgcloud/lib/ton-address.js";
 import {
   consumeTonAccountRateLimit,
   parseMarketPrices,
+  parseTonCenterBalance,
   parseTonApiBalance,
   parseTonApiTransactions,
   parseTonApiUsdtBalance,
@@ -29,6 +30,14 @@ test("rejects malformed raw and oversized addresses", () => {
   assert.equal(normalizeTonAddress("0:" + "a".repeat(63)), null);
   assert.equal(normalizeTonAddress(null), null);
   assert.equal(normalizeTonAddress("x".repeat(77)), null);
+});
+
+
+test("parses TON Center fallback balance only from a valid success response", () => {
+  assert.equal(parseTonCenterBalance({ ok: true, result: "123456789" }), "123456789");
+  assert.equal(parseTonCenterBalance({ ok: false, result: "123456789" }), null);
+  assert.equal(parseTonCenterBalance({ ok: true, result: "-1" }), null);
+  assert.equal(parseTonCenterBalance(null), null);
 });
 
 test("parses TON balance only from an integer nanoTON string", () => {
