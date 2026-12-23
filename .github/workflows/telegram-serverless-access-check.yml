@@ -60,6 +60,8 @@ on:
       - "tgcloud/lib/ton-address.js"
       - "tgcloud/lib/ton-account.js"
       - "tests/telegram-serverless-ton.test.ts"
+      - "tests/ton-deposit-policy.test.mjs"
+      - "tgcloud/lib/ton-deposit-policy.js"
       - ".github/workflows/telegram-serverless-access-check.yml"
 
 permissions:
@@ -111,6 +113,7 @@ jobs:
           node --check neon-functions/bankster-api/ton-testnet.mjs
           node --input-type=module --check < tgcloud/tasks/syncTonTestnetObservations.js
           node --input-type=module --check < tgcloud/lib/ton-testnet-sync-task.js
+          node --input-type=module --check < tgcloud/lib/ton-deposit-policy.js
           for file in tgcloud/endpoints/banksterApi.js tgcloud/endpoints/b2b*.js tgcloud/endpoints/tonTestnet*.js tgcloud/lib/bankster-api.js; do
             node --input-type=module --check < "$file"
           done
@@ -274,7 +277,7 @@ jobs:
             exit 1
           fi
           npx --yes @tgcloud/cli fetch
-          npx --yes @tgcloud/cli push dist/ tgcloud/endpoints/banksterApi.js tgcloud/endpoints/b2bAcceptInvitation.js tgcloud/endpoints/b2bAudit.js tgcloud/endpoints/b2bCustomers.js tgcloud/endpoints/b2bInvitations.js tgcloud/endpoints/b2bInvoices.js tgcloud/endpoints/b2bMembers.js tgcloud/endpoints/b2bOrganizations.js tgcloud/endpoints/b2bTransferOwnership.js tgcloud/endpoints/b2bWorkspace.js tgcloud/endpoints/getTelegramProfile.js tgcloud/endpoints/getTonAccount.js tgcloud/endpoints/tonTestnetDeposits.js tgcloud/endpoints/tonTestnetObservationCheck.js tgcloud/endpoints/tonTestnetObservations.js tgcloud/lib/authorization.js tgcloud/lib/backend-config.js tgcloud/lib/bankster-api.js tgcloud/lib/bankster-api-core.js tgcloud/lib/telegram-profile.js tgcloud/lib/ton-account.js tgcloud/lib/ton-address.js tgcloud/lib/ton-testnet-sync-task.js tgcloud/tasks/refreshTonMarketPrices.js tgcloud/tasks/syncTonTestnetObservations.js
+          npx --yes @tgcloud/cli push dist/ tgcloud/endpoints/banksterApi.js tgcloud/endpoints/b2bAcceptInvitation.js tgcloud/endpoints/b2bAudit.js tgcloud/endpoints/b2bCustomers.js tgcloud/endpoints/b2bInvitations.js tgcloud/endpoints/b2bInvoices.js tgcloud/endpoints/b2bMembers.js tgcloud/endpoints/b2bOrganizations.js tgcloud/endpoints/b2bTransferOwnership.js tgcloud/endpoints/b2bWorkspace.js tgcloud/endpoints/getTelegramProfile.js tgcloud/endpoints/getTonAccount.js tgcloud/endpoints/tonTestnetDeposits.js tgcloud/endpoints/tonTestnetObservationCheck.js tgcloud/endpoints/tonTestnetObservations.js tgcloud/lib/authorization.js tgcloud/lib/backend-config.js tgcloud/lib/bankster-api.js tgcloud/lib/bankster-api-core.js tgcloud/lib/telegram-profile.js tgcloud/lib/ton-account.js tgcloud/lib/ton-address.js tgcloud/lib/ton-testnet-sync-task.js tgcloud/lib/ton-deposit-policy.js tgcloud/tasks/refreshTonMarketPrices.js tgcloud/tasks/syncTonTestnetObservations.js
 
       - name: Smoke-test hosted static Mini App
         run: |
