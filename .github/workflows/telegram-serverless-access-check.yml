@@ -299,7 +299,6 @@ jobs:
           npx --yes @tgcloud/cli run tasks/smokeTonTestnetSQLite '{}'
           npx --yes @tgcloud/cli run tasks/verifyBanksterDatabase '{}'
           npx --yes @tgcloud/cli run tasks/checkBanksterMigrationStatus '{}'
-          npx --yes @tgcloud/cli run tasks/checkBanksterMigrationStatus '{}'
 
       - name: Smoke-test hosted static Mini App
         run: |
