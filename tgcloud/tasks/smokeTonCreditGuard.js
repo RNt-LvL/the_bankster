@@ -6,7 +6,6 @@ export default async function () {
   const ledgerUpdateId = id + "_ledger_update";
   const organizationId = "ton_credit_guard_smoke_org";
   const accountId = "ton_credit_guard_smoke_account";
-  const now = Math.floor(Date.now() / 1000);
   const address = "0:" + "a".repeat(64);
   const transactionHash = "b".repeat(64);
   const mustReject = async (label, operation) => {
