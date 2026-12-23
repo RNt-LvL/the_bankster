@@ -49,7 +49,7 @@ export async function readBoundedJson(response, maxBytes = 1_048_576) {
 }
 
 export function parseTonCenterBalance(payload) {
-  return payload && payload.ok === true && typeof payload.result === "string" && /^\\d+$/.test(payload.result)
+  return payload && payload.ok === true && typeof payload.result === "string" && /^\d+$/.test(payload.result)
     ? payload.result
     : null;
 }
