@@ -67,6 +67,37 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
 
 
 
+  if (db && route.startsWith("b2b") && route !== "b2bMigrationImport") {
+    const source = input.method === "GET" ? query : body;
+    const organizationId = typeof source.organizationId === "string" ? source.organizationId : "";
+    const marker = organizationId ? await db.get(
+      "SELECT id FROM bankster_migration_runs WHERE id=:id AND status='complete'",
+      { ":id": organizationId }
+    ) : null;
+    const invitationHash = route === "b2bAcceptInvitation" && typeof body.token === "string"
+      ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body.token))),
+          (byte) => byte.toString(16).padStart(2, "0")).join("")
+      : null;
+    const invitationMarker = invitationHash ? await db.get(
+      "SELECT i.id FROM organization_invitations i INNER JOIN bankster_migration_runs r ON r.id=i.organization_id AND r.status='complete' WHERE i.token_hash=:hash LIMIT 1",
+      { ":hash": invitationHash }
+    ) : null;
+    const migratedMembership = (route === "b2bOrganizations" || route === "b2bWorkspace") ? await db.get(
+      "SELECT 1 AS found FROM organization_memberships m INNER JOIN app_users u ON u.id=m.user_id " +
+      "INNER JOIN bankster_migration_runs r ON r.id=m.organization_id AND r.status='complete' " +
+      "WHERE m.deleted_at IS NULL AND u.auth_subject=:subject LIMIT 1",
+      { ":subject": "telegram:" + verifiedUserId }
+    ) : null;
+    if (marker || invitationMarker || migratedMembership) {
+      if (input.method === "GET") {
+        const local = await readB2BFromSQLite({ route, query, telegramUserId: verifiedUserId, db });
+        if (local !== null) return local;
+      } else {
+        return await writeB2BToSQLite({ route, method: input.method, query, body, telegramUserId: verifiedUserId, db });
+      }
+    }
+  }
+
   if (db && (route === "tonTestnetDeposits" || route === "tonTestnetObservations")) {
     const source = input.method === "GET" ? query : body;
     const organizationId = typeof source.organizationId === "string" ? source.organizationId : "";
