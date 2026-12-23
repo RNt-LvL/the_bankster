@@ -16,7 +16,8 @@ export function normalizeTonAddress(value) {
   } catch {
     return null;
   }
-  if (bytes[0] !== 0x11 && bytes[0] !== 0x51) return null;
+  const addressTag = bytes[0] & 0x7f;
+  if (addressTag !== 0x11 && addressTag !== 0x51) return null;
   let crc = 0;
   for (const byte of bytes.subarray(0, 34)) {
     crc ^= byte << 8;
