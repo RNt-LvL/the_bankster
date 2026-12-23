@@ -147,20 +147,18 @@ test("fails closed instead of falling back to Neon for a completed SQLite organi
   assert.equal(deps.calls.some((item) => item.type === "fetch"), false);
 });
 
-test("fails closed for migrated users when the local organization list is unavailable", async () => {
-  const deps = createDeps();
-  deps.db = {
-    async get(query) {
-      if (query.includes("SELECT 1 AS found")) return { found: 1 };
-      if (query.includes("SELECT id FROM bankster_migration_runs")) return null;
-      return null;
-    },
-    async all() { return []; }
-  };
+test("keeps the complete organization list on Neon during per-organization migration", async () => {
+  const organizations = [
+    { organizationId: "org_migrated", name: "Migrated", role: "owner" },
+    { organizationId: "org_pending", name: "Pending", role: "accountant" }
+  ];
+  const deps = createDeps({
+    payload: { identity: { telegramUserId: 987654321 }, data: organizations }
+  });
   const result = await dispatchBanksterApiCore("b2bOrganizations", input, ctx, deps);
-  assert.equal(result.status, 503);
-  assert.equal(result.payload.error, "sqlite_route_unavailable");
-  assert.equal(deps.calls.some((item) => item.type === "fetch"), false);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.payload.data, organizations);
+  assert.equal(deps.calls.some((item) => item.type === "fetch"), true);
 });
 
 test("returns CSV payloads without JSON wrapping", async () => {
