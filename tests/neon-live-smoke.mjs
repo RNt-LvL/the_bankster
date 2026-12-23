@@ -48,6 +48,13 @@ async function call(user, route, method = "GET", query = {}, body = {}, expected
 
 const organizations = await call(users.owner, "b2bOrganizations");
 assert.ok(organizations.data.some((item) => item.organizationId === organizationId));
+const migrationExport = await call(users.owner, "b2bMigrationExport", "GET", { organizationId });
+assert.equal(migrationExport.data.schemaVersion, 1);
+assert.equal(migrationExport.data.organization.id, organizationId);
+assert.ok(migrationExport.data.tables.app_users.length >= 1);
+assert.ok(migrationExport.data.tables.organization_memberships.length >= 1);
+assert.ok(!("telegram_auth_sessions" in migrationExport.data.tables));
+assert.ok(!("telegram_initdata_replays" in migrationExport.data.tables));
 
 let workspace = await call(users.owner, "b2bWorkspace", "GET", { organizationId });
 if (workspace.role !== "owner") {
