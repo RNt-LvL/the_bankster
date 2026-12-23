@@ -5,7 +5,8 @@ import {
   parseMarketPrices,
   parseTonApiBalance,
   parseTonApiTransactions,
-  parseTonApiUsdtBalance
+  parseTonApiUsdtBalance,
+  readBoundedJson
 } from "../lib/ton-account.js";
 
 const TONAPI = "https://tonapi.io/v2";
@@ -18,11 +19,26 @@ function fail(message, code) {
   throw new EndpointError(message, { code });
 }
 
-async function getJson(url) {
+async function getJson(url, cacheKey, ttlSeconds) {
   try {
-    const response = await fetch(url, { headers: { accept: "application/json" } });
+    const cached = await cache.get(cacheKey);
+    if (cached !== null && cached !== undefined) return cached;
+  } catch {
+    // A cache miss must not make public read-only account data unavailable.
+  }
+  try {
+    const response = await fetch(url, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(10_000)
+    });
     if (!response.ok) return null;
-    return await response.json();
+    const payload = await readBoundedJson(response, 1_048_576);
+    try {
+      await cache.set(cacheKey, payload, { ttl: ttlSeconds });
+    } catch {
+      // Provider results remain usable when the optional response cache is unavailable.
+    }
+    return payload;
   } catch {
     return null;
   }
@@ -63,9 +79,9 @@ export default async function (input, ctx) {
 
   const encoded = encodeURIComponent(address);
   const [account, transactionPayload, jettonPayload, prices] = await Promise.all([
-    getJson(TONAPI + "/accounts/" + encoded),
-    getJson(TONAPI + "/blockchain/accounts/" + encoded + "/transactions?limit=" + MAX_TRANSACTIONS),
-    getJson(TONAPI + "/accounts/" + encoded + "/jettons"),
+    getJson(TONAPI + "/accounts/" + encoded, "bankster:ton-account:balance:" + address, 30),
+    getJson(TONAPI + "/blockchain/accounts/" + encoded + "/transactions?limit=" + MAX_TRANSACTIONS, "bankster:ton-account:transactions:" + address, 30),
+    getJson(TONAPI + "/accounts/" + encoded + "/jettons", "bankster:ton-account:jettons:" + address, 300),
     getMarketPrices()
   ]);
 
