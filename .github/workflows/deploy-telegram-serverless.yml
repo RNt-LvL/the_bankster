@@ -40,6 +40,11 @@ jobs:
           TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
         run: tgcloud fetch
 
+      - name: Smoke-test Telegram profile endpoint in Serverless runtime
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+        run: tgcloud run endpoints/getTelegramProfile '{}' --ctx '{ initData: { user: { id: 123456789, first_name: "BANKSTER CI" } } }'
+
       - name: Deploy endpoints, tasks, schedules and Mini App
         env:
           TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
