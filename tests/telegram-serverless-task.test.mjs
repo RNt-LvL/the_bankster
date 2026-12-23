@@ -1,45 +1,75 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runTonTestnetSync } from "../tgcloud/lib/ton-testnet-sync-task.js";
-import { BANKSTER_BACKEND } from "../tgcloud/lib/backend-config.js";
 
+const address = "0:" + "a".repeat(64);
 const input = {
-  jobId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   organizationId: "org_stage2_test_20261223",
-  address: "0:" + "a".repeat(64),
+  address,
+  telegramUserId: 987654321,
   consecutiveFailures: 0
 };
-const initData = "auth_date=1798000000&user=%7B%22id%22%3A987654321%7D&hash=" + "a".repeat(64);
 
-function dependencies({ response, fetchError, lock = true } = {}) {
-  const values = new Map([["bankster:sync:initData:" + input.jobId, initData]]);
-  const queued = [];
-  const calls = [];
-  const cache = {
-    async get(key) { return values.get(key) ?? null; },
-    async add(key, value, options) {
-      calls.push({ type: "add", key, value, options });
-      if (!lock || values.has(key)) return false;
-      values.set(key, value);
-      return true;
-    },
-    async delete(key) { calls.push({ type: "delete", key }); values.delete(key); },
-    values
+function page(count) {
+  return {
+    ok: true,
+    result: Array.from({ length: count }, (_, index) => ({
+      transaction_id: { hash: index.toString(16).padStart(32, "0"), lt: String(10000 - index) },
+      in_msg: { value: "1000000000", destination: address, source: "0:" + "b".repeat(64) },
+      utime: 1760000000
+    }))
   };
-  const fetch = async (url, options) => {
-    calls.push({ type: "fetch", url, options });
-    if (fetchError) throw fetchError;
-    return response ?? { ok: true, status: 200, async json() { return { data: { historyPageComplete: true } }; } };
-  };
-  const tasks = { async enqueue(name, payload, options) { queued.push({ name, payload, options }); } };
-  return { cache, fetch, tasks, queued, calls };
 }
 
-test("ignores malformed task inputs and missing cached initData", async () => {
+function dependencies({ provider = page(100), fetchError, lock = true, providerSlot = true, role = "owner" } = {}) {
+  const calls = [];
+  const queued = [];
+  const db = {
+    async get(query) {
+      calls.push({ type: "db.get", query });
+      if (query.includes("SELECT m.role")) return role ? { role, user_id: "user-1" } : null;
+      if (query.includes("SELECT history_cursor_lt")) return {
+        history_cursor_lt: null, history_cursor_hash: null, history_backfill_complete: 0
+      };
+      if (query.includes("SELECT id,history_backfill_complete")) return {
+        id: "watch-1", history_backfill_complete: 0
+      };
+      return null;
+    },
+    async run(query, values) {
+      calls.push({ type: "db.run", query, values });
+      return { changes: query.includes("INSERT INTO asset_chain_observations") ? 100 : 1 };
+    }
+  };
+  let addCount = 0;
+  const cache = {
+    async add(key, value, options) {
+      calls.push({ type: "cache.add", key, value, options });
+      addCount += 1;
+      if (addCount === 1) return lock;
+      if (key === "bankster:ton:provider:toncenter-testnet") return providerSlot;
+      return true;
+    },
+    async delete(key) { calls.push({ type: "cache.delete", key }); }
+  };
+  const fetch = async (url) => {
+    calls.push({ type: "fetch", url });
+    if (fetchError) throw fetchError;
+    return { ok: true, async json() { return provider; } };
+  };
+  const tasks = { async enqueue(name, payload, options) { queued.push({ name, payload, options }); } };
+  return { db, cache, fetch, tasks, queued, calls };
+}
+
+test("ignores malformed task inputs", async () => {
   const deps = dependencies();
   assert.deepEqual(await runTonTestnetSync({}, deps), { status: "ignored", reason: "invalid_input" });
-  await deps.cache.delete("bankster:sync:initData:" + input.jobId);
-  assert.deepEqual(await runTonTestnetSync(input, deps), { status: "ignored", reason: "missing_init_data" });
+  assert.equal(deps.calls.length, 0);
+});
+
+test("rechecks current organization membership before processing", async () => {
+  const deps = dependencies({ role: null });
+  assert.deepEqual(await runTonTestnetSync(input, deps), { status: "ignored", reason: "access_revoked" });
   assert.equal(deps.calls.some((item) => item.type === "fetch"), false);
 });
 
@@ -48,63 +78,59 @@ test("requeues a duplicate task while the address lock is held", async () => {
   assert.deepEqual(await runTonTestnetSync(input, deps), { status: "requeued", reason: "lock_busy" });
   assert.equal(deps.queued.length, 1);
   assert.equal(deps.queued[0].options.delay, 5);
-  assert.equal(deps.queued[0].payload.jobId, input.jobId);
+  assert.equal(deps.queued[0].payload.organizationId, input.organizationId);
   assert.equal(deps.calls.some((item) => item.type === "fetch"), false);
 });
 
-test("continues an incomplete history page and retains the short-lived initData", async () => {
-  const deps = dependencies({
-    response: { ok: true, status: 200, async json() { return { data: { historyPageComplete: false } }; } }
-  });
-  assert.deepEqual(await runTonTestnetSync(input, deps), { status: "requeued", reason: "more_history" });
-  assert.equal(deps.queued.length, 1);
+test("requeues when the shared provider rate slot is busy", async () => {
+  const deps = dependencies({ providerSlot: false });
+  assert.deepEqual(await runTonTestnetSync(input, deps), { status: "requeued", reason: "provider_rate_slot_busy" });
   assert.equal(deps.queued[0].options.delay, 2);
-  assert.equal(deps.queued[0].payload.consecutiveFailures, 0);
-  assert.equal(deps.cache.values.get("bankster:sync:initData:" + input.jobId), initData);
-  assert.equal([...deps.cache.values.keys()].some((key) => key.startsWith("bankster:sync:lock:")), false);
+  assert.equal(deps.calls.some((item) => item.type === "fetch"), false);
 });
 
-test("deletes cached initData after a completed backfill", async () => {
-  const deps = dependencies();
-  assert.deepEqual(await runTonTestnetSync(input, deps), { status: "completed" });
-  const request = deps.calls.find((item) => item.type === "fetch");
-  assert.equal(request.url, BANKSTER_BACKEND.baseUrl + "/v1/b2b/dispatch");
-  assert.equal(request.url.includes("br-gentle-salad-bgd000mg"), false);
-  assert.equal(deps.cache.values.has("bankster:sync:initData:" + input.jobId), false);
-  assert.equal([...deps.cache.values.keys()].some((key) => key.startsWith("bankster:sync:lock:")), false);
-});
-
-test("retries retryable provider failures with bounded backoff", async () => {
-  const deps = dependencies({ response: { ok: false, status: 503 } });
-  assert.deepEqual(await runTonTestnetSync({ ...input, consecutiveFailures: 2 }, deps), {
-    status: "requeued", reason: "retryable_http_status"
+test("continues an incomplete history page and releases the address lock", async () => {
+  const deps = dependencies({ provider: page(100) });
+  assert.deepEqual(await runTonTestnetSync(input, deps), {
+    status: "requeued", observed: 100, inserted: 100, transactionCount: 100,
+    historyPageComplete: false, nextCursor: { lt: "9901", hash: "00000000000000000000000000000063" }
   });
+  assert.equal(deps.queued.length, 1);
+  assert.equal(deps.queued[0].name, "syncTonTestnetObservations");
+  assert.equal(deps.queued[0].options.delay, 2);
+  assert.equal(deps.queued[0].payload.telegramUserId, input.telegramUserId);
+  assert.ok(deps.calls.some((item) => item.type === "cache.delete" && item.key.startsWith("bankster:ton:sqlite:sync:")));
+});
+
+test("completes a short page without scheduling another historical page", async () => {
+  const deps = dependencies({ provider: page(0) });
+  const result = await runTonTestnetSync(input, deps);
+  assert.equal(result.status, "completed");
+  assert.equal(result.historyPageComplete, true);
+  assert.equal(deps.queued.length, 0);
+});
+
+test("retries provider failures with bounded backoff", async () => {
+  const deps = dependencies({ provider: null });
+  const result = await runTonTestnetSync({ ...input, consecutiveFailures: 2 }, deps);
+  assert.deepEqual(result, { status: "requeued", reason: "provider_unavailable" });
   assert.equal(deps.queued[0].options.delay, 30);
   assert.equal(deps.queued[0].payload.consecutiveFailures, 3);
-  assert.equal(deps.cache.values.has("bankster:sync:initData:" + input.jobId), true);
 });
 
-test("stops retrying after the configured limit and clears cached initData", async () => {
-  const deps = dependencies({ response: { ok: false, status: 503 } });
-  assert.deepEqual(await runTonTestnetSync({ ...input, consecutiveFailures: 5 }, deps), {
-    status: "failed", reason: "retry_limit"
-  });
-  assert.equal(deps.queued.length, 0);
-  assert.equal(deps.cache.values.has("bankster:sync:initData:" + input.jobId), false);
-});
-
-test("does not retry non-retryable HTTP errors", async () => {
-  const deps = dependencies({ response: { ok: false, status: 403 } });
-  assert.deepEqual(await runTonTestnetSync(input, deps), {
-    status: "failed", reason: "non_retryable_http_status"
-  });
-  assert.equal(deps.queued.length, 0);
-  assert.equal(deps.cache.values.has("bankster:sync:initData:" + input.jobId), false);
-});
-
-test("retries transient network failures", async () => {
+test("stops retrying after the configured limit", async () => {
   const deps = dependencies({ fetchError: new Error("network down") });
-  assert.deepEqual(await runTonTestnetSync(input, deps), { status: "requeued", reason: "network_error" });
-  assert.equal(deps.queued[0].options.delay, 5);
-  assert.equal(deps.queued[0].payload.consecutiveFailures, 1);
+  const result = await runTonTestnetSync({ ...input, consecutiveFailures: 5 }, deps);
+  assert.deepEqual(result, { status: "failed", reason: "retry_limit" });
+  assert.equal(deps.queued.length, 0);
+});
+
+test("uses a single bounded page and never writes a verified or credited state", async () => {
+  const deps = dependencies({ provider: page(1) });
+  const result = await runTonTestnetSync(input, deps);
+  assert.equal(result.status, "completed");
+  const insert = deps.calls.find((item) => item.type === "db.run" && item.query.includes("INSERT INTO asset_chain_observations"));
+  assert.ok(insert.query.includes("'unverified'"));
+  assert.equal(insert.query.includes("asset_deposits"), false);
+  assert.equal(insert.query.includes("asset_ledger_transactions"), false);
 });
