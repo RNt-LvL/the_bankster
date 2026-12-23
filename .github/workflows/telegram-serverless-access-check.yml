@@ -75,6 +75,7 @@ on:
       - "tgcloud/lib/ton-validator-set.js"
       - "tgcloud/tasks/**"
       - "tests/ton-validator-set.test.mjs"
+      - "tests/ton-trust-anchors.test.mjs"
       - "tests/ton-cell-hash.test.mjs"
       - ".github/workflows/telegram-serverless-access-check.yml"
 
