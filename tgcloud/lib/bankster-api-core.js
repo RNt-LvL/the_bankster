@@ -131,27 +131,6 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
     if (upstream.ok && typeof payload?.csv === "string") {
       return { csv: payload.csv, filename: payload.filename };
     }
-    if (route === "tonTestnetDeposits" && input.method === "POST" && upstream.ok &&
-        payload?.data?.historyPageComplete === false) {
-      let cacheKey = null;
-      try {
-        const jobId = crypto.randomUUID();
-        cacheKey = "bankster:sync:initData:" + jobId;
-        await cache.set(cacheKey, input.initData, { ttl: 86400 });
-        await tasks.enqueue("syncTonTestnetObservations", {
-          jobId,
-          organizationId: body.organizationId,
-          address: payload.data.address,
-          consecutiveFailures: 0
-        }, { delay: 2 });
-        payload.data.backgroundSyncQueued = true;
-      } catch {
-        if (cacheKey) {
-          try { await cache.delete(cacheKey); } catch {}
-        }
-        payload.data.backgroundSyncQueued = false;
-      }
-    }
     return response(upstream.status, payload);
   } catch {
     return response(503, { error: "backend_unavailable" });
