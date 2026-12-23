@@ -9,9 +9,11 @@ export default async function () {
     );
     if (duplicate) throw new Error("TON_OBSERVATION_DUPLICATES_REQUIRE_REVIEW");
   }
-  await db.run("DROP INDEX IF EXISTS asset_chain_observations_network_tx_uq");
-  await db.run(
-    "CREATE UNIQUE INDEX IF NOT EXISTS asset_chain_observations_org_network_tx_uq " +
+  const oldIndex = await db.get("SELECT name FROM sqlite_master WHERE type='index' AND name='asset_chain_observations_network_tx_uq'");
+  if (oldIndex) await db.run("DROP INDEX asset_chain_observations_network_tx_uq");
+  const newIndex = await db.get("SELECT name FROM sqlite_master WHERE type='index' AND name='asset_chain_observations_org_network_tx_uq'");
+  if (!newIndex) await db.run(
+    "CREATE UNIQUE INDEX asset_chain_observations_org_network_tx_uq " +
     "ON asset_chain_observations (organization_id, network, transaction_hash)"
   );
   return { ok: true, uniqueness: "organization_id+network+transaction_hash" };
