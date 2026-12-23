@@ -151,8 +151,8 @@ test("fails closed for migrated users when the local organization list is unavai
   const deps = createDeps();
   deps.db = {
     async get(query) {
-      if (query.includes("bankster_migration_runs")) return null;
-      if (query.includes("organization_memberships")) return { found: 1 };
+      if (query.includes("SELECT 1 AS found")) return { found: 1 };
+      if (query.includes("SELECT id FROM bankster_migration_runs")) return null;
       return null;
     },
     async all() { return []; }
