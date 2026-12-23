@@ -5,7 +5,7 @@ function isRecord(value) { return value !== null && typeof value === "object" &&
 function normalizeTestnetAddress(value) {
   if (typeof value !== "string" || value.length > 76) return null;
   const candidate = value.trim();
-  const raw = candidate.match(/^(-?\\d+):([0-9a-fA-F]{64})$/);
+  const raw = candidate.match(/^(-?\d+):([0-9a-fA-F]{64})$/);
   if (raw) {
     const workchain = Number(raw[1]);
     if (!Number.isSafeInteger(workchain) || workchain < -2147483648 || workchain > 2147483647) return null;
