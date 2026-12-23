@@ -23,7 +23,7 @@ export default async function () {
     await mustReject("credited_insert", () => db.run(
       "INSERT INTO asset_deposits (id, organization_id, account_id, asset_code, network, deposit_address, transaction_hash, message_index, amount_atomic, confirmations, status, ledger_transaction_id, observed_at, updated_at, verified_proof_id) " +
       "VALUES (:id, :organization_id, :account_id, :asset_code, :network, :deposit_address, :transaction_hash, :message_index, :amount_atomic, :confirmations, 'credited', NULL, :observed_at, :updated_at, NULL)",
-      { ...Object.fromEntries(Object.entries(base).map(([key, value]) => [":" + key, value])), ":status": "credited" }
+      Object.fromEntries(Object.entries(base).filter(([key]) => key !== "status").map(([key, value]) => [":" + key, value]))
     ));
     await db.run(
       "INSERT INTO asset_deposits (id, organization_id, account_id, asset_code, network, deposit_address, transaction_hash, message_index, amount_atomic, confirmations, status, ledger_transaction_id, observed_at, updated_at, verified_proof_id) " +
