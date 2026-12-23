@@ -131,10 +131,14 @@ func TestMainchainValidatorSelectionHashVector(t *testing.T) {
     MustStoreUInt(10, 32).
     EndCell()
 
+  validatorSetSlice, err := validatorSetCell.BeginParse()
+  if err != nil { t.Fatal(err) }
   var validatorSet tlb.ValidatorSetAny
-  if err := tlb.LoadFromCell(&validatorSet, validatorSetCell.BeginParse()); err != nil { t.Fatal(err) }
+  if err := tlb.LoadFromCell(&validatorSet, validatorSetSlice); err != nil { t.Fatal(err) }
+  catchainSlice, err := catchainCell.BeginParse()
+  if err != nil { t.Fatal(err) }
   var catchainConfig tlb.CatchainConfig
-  if err := tlb.LoadFromCell(&catchainConfig, catchainCell.BeginParse()); err != nil { t.Fatal(err) }
+  if err := tlb.LoadFromCell(&catchainConfig, catchainSlice); err != nil { t.Fatal(err) }
   block := &ton.BlockIDExt{Workchain: -1, Shard: -9223372036854775808, SeqNo: 123, RootHash: make([]byte, 32), FileHash: make([]byte, 32)}
   selected, err := ton.GetMainValidators(block, catchainConfig, validatorSet, 7)
   if err != nil { t.Fatal(err) }
