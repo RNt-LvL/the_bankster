@@ -52,6 +52,66 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Deposit credit must require both ledger transaction and proof';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_constraint
+     WHERE conrelid = 'public.asset_deposits'::regclass
+       AND conname = 'asset_deposits_verified_proof_fk'
+       AND contype = 'f'
+       AND confdeltype = 'r'
+  ) THEN
+    RAISE EXCEPTION 'A credited deposit must retain its exact organization-scoped verified proof';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_indexes
+     WHERE schemaname = 'public'
+       AND tablename = 'asset_chain_verified_proofs'
+       AND indexdef ILIKE '%UNIQUE%'
+       AND indexdef ILIKE '%(network, transaction_hash, destination_address, amount_atomic)%'
+  ) THEN
+    RAISE EXCEPTION 'Verified proof identity must be unique per network, transaction, destination, and amount';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_indexes
+     WHERE schemaname = 'public'
+       AND tablename = 'asset_deposits'
+       AND indexdef ILIKE '%UNIQUE%'
+       AND indexdef ILIKE '%(network, transaction_hash, message_index)%'
+  ) THEN
+    RAISE EXCEPTION 'Deposit observations must be idempotent per network, transaction, and message index';
+  END IF;
+
+  IF position('proof.asset_code = NEW.asset_code' IN pg_catalog.pg_get_functiondef(
+       'public.assert_asset_deposit_credit_has_verified_proof()'::regprocedure
+     )) = 0
+     OR position('proof.network = NEW.network' IN pg_catalog.pg_get_functiondef(
+       'public.assert_asset_deposit_credit_has_verified_proof()'::regprocedure
+     )) = 0
+     OR position('proof.transaction_hash = NEW.transaction_hash' IN pg_catalog.pg_get_functiondef(
+       'public.assert_asset_deposit_credit_has_verified_proof()'::regprocedure
+     )) = 0
+     OR position('proof.destination_address = NEW.deposit_address' IN pg_catalog.pg_get_functiondef(
+       'public.assert_asset_deposit_credit_has_verified_proof()'::regprocedure
+     )) = 0
+     OR position('proof.amount_atomic = NEW.amount_atomic' IN pg_catalog.pg_get_functiondef(
+       'public.assert_asset_deposit_credit_has_verified_proof()'::regprocedure
+     )) = 0 THEN
+    RAISE EXCEPTION 'Deposit credit proof guard must match exact asset, network, tx, destination, and amount';
+  END IF;
+
+  IF position('proof.transaction_hash = deposit.transaction_hash' IN pg_catalog.pg_get_functiondef(
+       'public.assert_deposit_credit_has_verified_deposit()'::regprocedure
+     )) = 0
+     OR position('proof.destination_address = deposit.deposit_address' IN pg_catalog.pg_get_functiondef(
+       'public.assert_deposit_credit_has_verified_deposit()'::regprocedure
+     )) = 0
+     OR position('proof.amount_atomic = deposit.amount_atomic' IN pg_catalog.pg_get_functiondef(
+       'public.assert_deposit_credit_has_verified_deposit()'::regprocedure
+     )) = 0 THEN
+    RAISE EXCEPTION 'Ledger deposit credit guard must re-check exact transaction, destination, and amount';
+  END IF;
+
 END;
 $$;
 
