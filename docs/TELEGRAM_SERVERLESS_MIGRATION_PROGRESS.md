@@ -393,3 +393,8 @@ Read-only inspection confirmed that the Neon Data API is currently disabled on b
 - The Go verifier package remains a reference implementation and CI-tested library, not production Telegram runtime code. Completing the TON verifier requires a pure-JavaScript implementation of the proof parsing, masterchain/key-block chain, validator transitions/signatures and account/transaction inclusion checks.
 - No TON credit path was enabled. This limitation is a hard blocker for claiming the full cryptographic verification task complete.
 
+## CI validation update — 2026-12-23
+
+- Isolated CI correction PR #59 passed all three jobs in GitHub Actions run #1957 (PostgreSQL/RLS role checks, TON proof primitive tests, and full build/test/lint job).
+- The correction preserves read-only SELECT on permitted asset tables while revoking write privileges from the runtime login; checkpoint and verified-proof tables remain inaccessible to the runtime login.
+- This CI run was performed on the isolated feature branch. It is not evidence that production Telegram Serverless modules were deployed or that production B2B data was imported.
