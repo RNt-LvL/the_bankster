@@ -1,3 +1,4 @@
+import { utf8Encode } from "./encoding.js";
 const SOURCE_TABLES = Object.freeze({
   business_customers: ["id", "organization_id", "name", "email", "created_by_user_id", "created_at", "updated_at"],
   business_invoices: ["id", "organization_id", "customer_id", "amount", "currency", "status", "description", "due_date", "created_by_user_id", "created_at", "updated_at"],
@@ -93,7 +94,7 @@ async function countFor(db, tableName, organizationId) {
 }
 
 async function digestExport(data) {
-  const bytes = new TextEncoder().encode(JSON.stringify(data));
+  const bytes = utf8Encode(JSON.stringify(data));
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
