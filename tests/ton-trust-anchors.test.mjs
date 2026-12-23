@@ -18,6 +18,7 @@ test("pins explicit official TON mainnet and testnet initialization checkpoints"
 
 test("rejects a trust anchor copied to the wrong network or altered source", () => {
   const testnet = TON_TRUST_ANCHORS["ton-testnet"];
+  assert.equal(validateTONTrustAnchor(testnet, "ton-mainnet"), false);
   assert.equal(validateTONTrustAnchor({ ...testnet, network: "ton-mainnet" }, "ton-mainnet"), false);
   assert.equal(validateTONTrustAnchor({ ...testnet, sourceUrl: "https://untrusted.example/config.json" }, "ton-testnet"), false);
   assert.equal(validateTONTrustAnchor({ ...testnet, initBlock: { ...testnet.initBlock, rootHash: "00" } }, "ton-testnet"), false);
