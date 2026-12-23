@@ -72,6 +72,8 @@ on:
       - "tgcloud/lib/ton-validator-signatures.js"
       - "tgcloud/lib/ton-boc.js"
       - "tgcloud/lib/ton-cell-hash.js"
+      - "tgcloud/lib/ton-validator-set.js"
+      - "tests/ton-validator-set.test.mjs"
       - "tests/ton-cell-hash.test.mjs"
       - ".github/workflows/telegram-serverless-access-check.yml"
 
@@ -130,6 +132,7 @@ jobs:
           node --input-type=module --check < tgcloud/lib/ton-validator-signatures.js
           node --input-type=module --check < tgcloud/lib/ton-boc.js
           node --input-type=module --check < tgcloud/lib/ton-cell-hash.js
+          node --input-type=module --check < tgcloud/lib/ton-validator-set.js
           node --input-type=module --check < tgcloud/schema.js
           node --input-type=module --check < tgcloud/tasks/installBanksterB2BTriggers.js
           node --input-type=module --check < tgcloud/tasks/installBanksterTonCreditGuard.js
