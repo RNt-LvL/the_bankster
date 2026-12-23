@@ -1,4 +1,5 @@
 import { db } from "sdk";
+import { sql } from "sdk/db";
 
 const TRIGGERS = [
   `CREATE TRIGGER IF NOT EXISTS bankster_ton_credit_disabled_insert
@@ -37,7 +38,7 @@ const TRIGGERS = [
 
 export default async function () {
   for (let index = 0; index < TRIGGERS.length; index += 1) {
-    try { await db.run(TRIGGERS[index]); }
+    try { await db.run(sql.raw(TRIGGERS[index])); }
     catch (error) {
       throw new Error("TON_CREDIT_GUARD_DDL_" + index + ":" + String(error?.message ?? error));
     }
