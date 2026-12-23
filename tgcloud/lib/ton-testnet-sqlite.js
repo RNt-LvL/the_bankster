@@ -107,7 +107,7 @@ export async function persistTonTestnetPage({ db, organizationId, address, page 
     );
     inserted += Number(result?.changes ?? 0);
   }
-  const complete = (existing?.history_backfill_complete === 1 || existing?.history_backfill_complete === true) || page.transactionCount < 100;
+  const complete = (existing?.history_backfill_complete === 1 || existing?.history_backfill_complete === true) || page.transactionCount < 10;
   const cursor = complete ? null : page.cursor;
   if (!complete && !cursor) throw new Error("TON_TESTNET_CURSOR_MISSING");
   await db.run(
