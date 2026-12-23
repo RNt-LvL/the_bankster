@@ -139,6 +139,7 @@ jobs:
           node --input-type=module --check < tgcloud/lib/ton-validator-set.js
           node --input-type=module --check < tgcloud/lib/ton-trust-anchors.js
           node --input-type=module --check < tgcloud/lib/ton-masterchain-signature-check.js
+          node --input-type=module --check < tgcloud/lib/ton-config-params.js
           node --input-type=module --check < tgcloud/schema.js
           node --input-type=module --check < tgcloud/tasks/installBanksterB2BTriggers.js
           node --input-type=module --check < tgcloud/tasks/installBanksterTonCreditGuard.js
