@@ -252,7 +252,11 @@ export default function Home() {
             ? "Сессия Telegram не подтверждена. Перезагрузите приложение внутри Telegram."
             : workspaceData.error === "organization_not_found"
               ? "У вас больше нет доступа к выбранной организации."
-              : "Не удалось открыть рабочее пространство. Проверьте подключение базы данных.");
+              : workspaceData.error === "serverless_backend_unavailable"
+                ? `Ошибка Telegram Serverless API: ${typeof workspaceData.diagnostic?.type === "string" ? workspaceData.diagnostic.type : "UNKNOWN"}${typeof workspaceData.diagnostic?.status === "number" ? ` · HTTP ${workspaceData.diagnostic.status}` : ""}${typeof workspaceData.diagnostic?.code === "string" ? ` · ${workspaceData.diagnostic.code}` : ""}.`
+                : workspaceData.error === "endpoint_not_migrated"
+                  ? "B2B endpoint is not deployed in Telegram Serverless."
+                  : "Не удалось открыть рабочее пространство. Проверьте подключение базы данных.");
         }
         setOrganizationId(workspaceData.organizationId);
         if (!requestedOrganizationId) setSelectedOrganizationId(workspaceData.organizationId);
