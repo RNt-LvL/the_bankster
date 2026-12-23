@@ -205,3 +205,23 @@ The ordered gates for real Telegram identity, targeted backend deployment, produ
 2. Finish and independently validate the TON light-client/proof pipeline, provision its separate least-privilege verifier identity and trusted checkpoint, and run real testnet proof fixtures end to end.
 3. Only after those gates, review the production testnet credit path separately. Keep mainnet credit disabled.
 4. Keep Render as rollback until feature parity, operational monitoring and recovery have been accepted.
+
+
+## Stage 10 — verifier CI, isolated route smoke and production security audit (2026-12-23)
+
+**Status: CI and isolated B2B smoke passed; production verifier remains intentionally unarmed.**
+
+- Added the Go verifier to the migration workflow. Its module is now pinned to Go 1.26.0 with committed `go.mod` and `go.sum`; CI enforces `go mod tidy -diff`, runs `go test ./...` and `go vet ./...`. These passed in run #225 (`51222427454`).
+- The same run passed the existing Node suite (235 passed, 5 skipped), type-check, Next.js reference build, Vite Mini App build, Telegram CLI access check, static hosting smoke and production Neon health/auth-negative smoke.
+- Added a live smoke against the isolated Neon test branch. Run #225 passed all B2B authentication/tenant/CRUD, invitation acceptance/replay rejection, audit JSON/CSV, ownership transfer, role restrictions, and TON observation route checks. It used the synthetic test identity and test database; it is not a production write test.
+- TGCloud task modules are deployed. Unit tests cover bounded retries/backoff, duplicate-task locking, continuation, cache cleanup and enqueue failure. The task path is event-driven from the endpoint; no Neon cron/function triggers are configured. A real queue execution/continuation under the user's production Telegram identity has not yet been observed.
+- Production catalog audit: only `banksterapi` is deployed on Node.js 24. No Go verifier service/function is deployed. The production `bankster_ton_verifier_login` exists, is a LOGIN role, is a member of `bankster_ton_verifier`, and has no direct checkpoint-table privileges; the fixed-purpose checkpoint load/CAS functions are executable by that role. The ordinary runtime login is not a member and cannot read the checkpoint.
+- The production `ton_keyblock_checkpoints` table currently has no rows. No production `credit_verified_ton_testnet_deposit` or mainnet credit function exists. Do not seed a checkpoint using an unverified provider value; the initial checkpoint is an operator trust decision requiring independent authentication.
+- Render inventory still contains the legacy preview web service and static backup; both remain untouched for rollback.
+
+### Remaining release blockers
+1. Production B2B writes and membership/invitation/ownership mutations still need a controlled test using real Telegram initData and reversible test records. The user has confirmed live app loading and B2B pages, while the full write matrix has only been exercised on the isolated test branch.
+2. Build and deploy a runnable verifier worker on an approved serverless runtime. The current Go package is a library, not a deployable service, and TGCloud/Neon Function deployment currently exposes JavaScript/Node.js runtimes, not native Go execution.
+3. Independently authenticate and provision the initial TON testnet checkpoint; then add real testnet liteserver proof fixtures, fork/reorg/finality and replay adversarial tests, and observe a production-safe verifier run.
+4. Only after independent verifier review, design the narrow proof-writer handoff to a testnet-only ledger-credit boundary. Keep production credit absent and mainnet credit disabled until explicit approval.
+5. Exercise the live TGCloud task queue and failure recovery with a safe test job, then retain Render until operational parity and rollback acceptance are documented.
