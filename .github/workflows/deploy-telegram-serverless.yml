@@ -32,6 +32,27 @@ jobs:
       - name: Build static Mini App
         run: npm run build --prefix miniapp-vite
 
+      - name: Verify static build output and asset references
+        run: |
+          test -s dist/index.html
+          test -d dist/assets
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          import path from "node:path";
+          const html = fs.readFileSync("dist/index.html", "utf8");
+          const refs = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((match) => match[1]);
+          if (refs.length === 0) throw new Error("BANKSTER_BUILD_HAS_NO_ASSET_REFERENCES");
+          for (const ref of refs) {
+            const file = path.join("dist", ref.replace(/^\//, ""));
+            if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
+              throw new Error(`BANKSTER_BUILD_ASSET_MISSING: ${ref}`);
+            }
+          }
+          if (!refs.some((ref) => /\.js(?:$|\?)/.test(ref))) {
+            throw new Error("BANKSTER_BUILD_HAS_NO_JAVASCRIPT_ENTRYPOINT");
+          }
+          console.log("Verified Mini App assets:", refs.join(", "));
+          NODE
       - name: Install Telegram Serverless CLI
         run: npm install --global @tgcloud/cli@0.3.0
 
