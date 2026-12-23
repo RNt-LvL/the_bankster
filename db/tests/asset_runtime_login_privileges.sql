@@ -1,4 +1,4 @@
--- The deployed login may inherit SELECT, but must have no direct DML on asset tables.
+-- The deployed login may receive SELECT directly or through its runtime role, but must have no direct DML on asset tables.
 BEGIN;
 
 DO $test$
@@ -31,7 +31,7 @@ BEGIN
         END IF;
       END LOOP;
       IF NOT pg_catalog.has_table_privilege('bankster_runtime_login', 'public.' || target_table, 'SELECT') THEN
-        RAISE EXCEPTION 'bankster_runtime_login lost inherited SELECT on %', target_table;
+        RAISE EXCEPTION 'bankster_runtime_login lost read-only SELECT on %', target_table;
       END IF;
     END IF;
   END LOOP;
