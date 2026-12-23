@@ -64,14 +64,19 @@ test("accepts a valid strict supermajority of weighted Ed25519 signatures", asyn
 test("rejects exactly two-thirds and less than two-thirds", async () => {
   const a = await makeValidator(2);
   const b = await makeValidator(1);
-  const c = await makeValidator(0 + 1);
   const message = new TextEncoder().encode("ton-block");
   const exactlyTwoThirds = [
-    { validatorIdHex: a.record.idHex, signatureHex: await sign(a.pair, message) },
+    { validatorIdHex: a.record.idHex, signatureHex: await sign(a.pair, message) }
+  ];
+  await assert.rejects(
+    verifyWeightedValidatorSignatures(message, [a.record, b.record], exactlyTwoThirds),
+    (error) => error instanceof TONSignatureError && error.code === "insufficient_validator_weight"
+  );
+  const belowTwoThirds = [
     { validatorIdHex: b.record.idHex, signatureHex: await sign(b.pair, message) }
   ];
   await assert.rejects(
-    verifyWeightedValidatorSignatures(message, [a.record, b.record, c.record], exactlyTwoThirds),
+    verifyWeightedValidatorSignatures(message, [a.record, b.record], belowTwoThirds),
     (error) => error instanceof TONSignatureError && error.code === "insufficient_validator_weight"
   );
 });
