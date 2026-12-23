@@ -41,7 +41,7 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return result(404, { error: "invalid_or_expired_invitation" });
     const tokenHash = await sha256(token);
     const invite = await db.get(
-      "SELECT id, organization_id, role, expires_at, accepted_at, revoked_at FROM organization_invitations WHERE token_hash = :hash LIMIT 1",
+      "SELECT id, organization_id, role, expires_at, accepted_at, revoked_at FROM organization_invitations i INNER JOIN bankster_migration_runs r ON r.id = i.organization_id AND r.status = 'complete' WHERE token_hash = :hash LIMIT 1",
       { ":hash": tokenHash }
     );
     if (!invite || invite.accepted_at !== null || invite.revoked_at !== null || Number(invite.expires_at) <= nowSeconds()) {
@@ -69,9 +69,10 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
 
   if (route === "b2bCustomers" && method === "POST") {
     if (!allowed(role, ["owner", "admin"])) return result(403, { error: "insufficient_role" });
-    const name = clean(body.name, 200);
-    const email = clean(body.email, 320).toLowerCase();
-    if (name.length < 1 || email.length < 3 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return result(400, { error: "invalid_customer" });
+    const customer = normalizeCustomerInput(body);
+    if (!customer) return result(400, { error: "invalid_customer" });
+    const name = customer.name;
+    const email = customer.email;
     const id = uuid();
     try {
       await db.run("INSERT INTO business_customers (id, organization_id, name, email, created_by_user_id, created_at, updated_at) VALUES (:id,:org,:name,:email,:actor,:now,:now)",
@@ -81,8 +82,11 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
   }
   if (route === "b2bCustomers" && method === "PATCH") {
     if (!allowed(role, ["owner", "admin"])) return result(403, { error: "insufficient_role" });
-    const id = clean(body.customerId, 128), name = clean(body.name, 200), email = clean(body.email, 320).toLowerCase();
-    if (!validId(id) || !name || email.length < 3 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return result(400, { error: "invalid_customer" });
+    if (!hasOnlyKeys(body, ["customerId", "name", "email"])) return result(400, { error: "invalid_customer" });
+    const id = clean(body.customerId, 128);
+    const customer = normalizeCustomerInput({ name: body.name, email: body.email });
+    if (!validId(id) || !customer) return result(400, { error: "invalid_customer" });
+    const name = customer.name, email = customer.email;
     const row = await db.get("SELECT id FROM business_customers WHERE id = :id AND organization_id = :org", { ":id": id, ":org": organizationId });
     if (!row) return result(404, { error: "customer_not_found" });
     try { await db.run("UPDATE business_customers SET name=:name,email=:email,updated_by_user_id=:actor,updated_at=:now WHERE id=:id AND organization_id=:org AND deleted_at IS NULL",
@@ -103,12 +107,11 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
   }
   if (route === "b2bInvoices" && method === "POST") {
     if (!allowed(role, ["owner", "admin", "accountant"])) return result(403, { error: "insufficient_role" });
-    const customerId = clean(body.customerId, 128), amount = clean(String(body.amount ?? ""), 40), currency = clean(body.currency, 8);
-    const description = body.description == null ? null : clean(body.description, 2000);
-    const dueDate = body.dueDate == null || body.dueDate === "" ? null : clean(body.dueDate, 10);
-    if (!validId(customerId) || !/^(?:0|[1-9]\d{0,29})(?:\.\d{1,8})?$/.test(amount) || !["TON","USDT"].includes(currency) ||
-        (dueDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate))) return result(400, { error: "invalid_invoice" });
-    const customer = await db.get("SELECT id FROM business_customers WHERE id=:id AND organization_id=:org", { ":id": customerId, ":org": organizationId });
+    const invoice = normalizeInvoiceInput(body);
+    if (!invoice) return result(400, { error: "invalid_invoice" });
+    const customerId = invoice.customerId, amount = invoice.amount, currency = invoice.currency;
+    const description = invoice.description, dueDate = invoice.dueDate;
+    const customer = await db.get("SELECT id FROM business_customers WHERE id=:id AND organization_id=:org AND deleted_at IS NULL", { ":id": customerId, ":org": organizationId });
     if (!customer) return result(404, { error: "customer_not_found" });
     const id = uuid();
     await db.run("INSERT INTO business_invoices (id,organization_id,customer_id,amount,currency,status,description,due_date,created_by_user_id,created_at,updated_at) VALUES (:id,:org,:customer,:amount,:currency,'draft',:description,:due,:actor,:now,:now)",
@@ -146,7 +149,7 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
     return { data: { removed: true } };
   }
   if (route === "b2bInvitations" && method === "POST") {
-    if (!allowed(role, ["owner", "admin"]) || !["admin","accountant","viewer"].includes(body.role) || (role === "admin" && body.role === "admin")) {
+    if (!hasOnlyKeys(body, ["organizationId", "role"]) || !allowed(role, ["owner", "admin"]) || !["admin","accountant","viewer"].includes(body.role) || (role === "admin" && body.role === "admin")) {
       return result(403, { error: "insufficient_role" });
     }
     const active = await db.get("SELECT count(*) AS total FROM organization_invitations WHERE organization_id=:org AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>:now",
