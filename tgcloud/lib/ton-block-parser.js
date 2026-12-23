@@ -146,7 +146,7 @@ function parseBlockExtra(boc, index) {
 }
 
 export async function parseTONBlockBOC(encodedBOC) {
-  const decoded = decodeSingleRootProofBOC(encodedBOC);
+  const decoded = decodeSingleRootProofBOC(encodedBOC, { maxCells: 32768 });
   const blockReader = new CellReader(decoded, decoded.rootIndex);
   if (Number(blockReader.readUint(32)) !== 0x11ef55aa) fail("BLOCK_MAGIC");
   const globalId = blockReader.readInt(32);
@@ -166,7 +166,7 @@ export async function parseTONBlockBOC(encodedBOC) {
     fail("SHARD_BLOCK_MARKED_AS_KEYBLOCK");
   }
 
-  const cellHashes = await computeTONBOCCellHashes(decoded);
+  const cellHashes = await computeTONBOCCellHashes(decoded, { maxCells: 32768 });
   const rootHashHex = toHex(cellHashes.root.hashes[0]);
   const bocBytes = decodeTONBase64Strict(encodedBOC);
   const fileHashHex = toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", bocBytes)));
