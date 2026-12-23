@@ -1,68 +1,76 @@
 # Telegram Serverless — current migration state
 
-Last verified: 2026-12-23 09:05 UTC  
+Last verified: 2026-12-23 10:22 UTC  
 Repository: `RNt-LvL/the_bankster`  
 Migration branch: `migration/telegram-serverless`  
-Latest code commit: `6a1cd823ae42266b005a7b2a6c3cac3ebb2feafb`  
-PR: [#57](https://github.com/RNt-LvL/the_bankster/pull/57) — open, not merged
+Latest branch commit: `7dff57980494597af81861569dde23771948d24b`  
+PR: [#57](https://github.com/RNt-LvL/the_bankster/pull/57) — open, draft, not merged; GitHub currently reports it is not mergeable.
 
 This file is the current source of truth. Older stage documents are historical and may contain stale deployment, BotFather, or data-routing information.
 
 ## Live application and cutover
 
-- The Mini App target is `https://app8830868593.tgcloud.ai/`; the user has manually updated BotFather's Main Mini App and menu-button URL to this target. Do not change BotFather settings without the user's explicit approval.
-- The previous Render deployment remains available as rollback: `https://bankster-cdn.onrender.com`. Do not remove it during this migration.
-- Latest static Mini App workflow run `51290344946` completed successfully: validation, build, access, isolated Neon smoke, and production static deploy all passed. The hosted app returned HTTP 200; its JS/CSS assets, TON Connect manifest and icon were fetched successfully.
-- A public fetch of the app shell currently displays the personal Accounts screen in demo/empty state. A public fetch is not a Telegram launch and does not prove signed Telegram identity, live account data, or Business Workspace loading.
+- Mini App target: `https://app8830868593.tgcloud.ai/`. The owner manually updated BotFather's Main Mini App and menu-button URLs to this target. Do not change BotFather settings without separate explicit approval.
+- Previous Render deployment remains available as rollback: `https://bankster-cdn.onrender.com`. Do not remove it during the rollback window.
+- Latest completed static deployment run `51307669871` passed validation, access check, isolated Neon smoke, static deployment, hosted app smoke, and production Neon health smoke. The app shell returned HTTP 200 and its assets/manifest/icon checks passed.
+- A fresh public fetch shows the personal Accounts shell in demo/empty state. This proves public static hosting only; it is not a Telegram launch and does not prove signed Telegram identity or Business Workspace loading.
+- Latest code-only CI run `51308145967` is validating the new shared deployment lock. Go tests/static analysis, Node tests, and TypeScript checks have passed; remaining build/deploy steps are still running.
 - Russian-network reachability has not been independently verified.
 
 ## Deployed backend and data routing
 
 - Production Neon project: `rough-smoke-39343281`; primary branch: `br-little-pond-bg08380j`.
-- Neon Function `banksterapi`: Node.js 24, 2048 MiB, platform-reported concurrency 128. Latest backend workflow run `51290345031` completed successfully; its deployment sync reported 58 modules at Telegram Serverless snapshot revision 99 and no additional module delta to push.
-- Production health endpoint returned HTTP 200 with `databaseConfigured: true` and `databaseReady: true`. An invalid Telegram initData probe returned HTTP 401.
+- Neon Function `banksterapi`: Node.js 24, 2048 MiB, platform-reported concurrency 128. Production health endpoint returns HTTP 200 with `databaseConfigured: true` and `databaseReady: true`. Invalid Telegram initData is rejected with HTTP 401.
 - Production secrets `BANKSTER_DATABASE_URL` and `TELEGRAM_BOT_TOKEN` are configured as write-only Neon Function secrets.
-- Runtime backend mode is `neon_fallback`. In this mode every B2B read and write is routed to Neon, even when a legacy Telegram SQLite migration marker says an organization was previously imported. SQLite B2B routing is used only in explicit `sqlite_only` mode.
-- Business Workspace bootstrap no longer automatically invokes the SQLite migration-import endpoint. The import endpoint remains separately allowlisted, but the normal workspace load does not copy organization data into SQLite.
-- The production migration status task still sees one legacy completed migration marker. It also reports the existing production organization/customer data in Neon; the marker does not override Neon routing.
-- Latest workflow production smoke reported one organization, one customer, one membership, one invitation/audit record and zero invoices in the inspected tables. These are counts only; no customer records, balances or payment data were modified by this migration work.
-- Production health and negative-auth tests do not establish that a real Telegram-signed request has completed successfully from inside the Mini App. That remains an acceptance gate.
-- Migration 0024 (testnet deposit credit) has not been applied to production. Mainnet credit, custody and withdrawals remain disabled.
+- Runtime backend mode is `neon_fallback`. Every B2B read/write routes to Neon regardless of legacy SQLite import markers. SQLite B2B routing is used only in explicit `sqlite_only` mode.
+- Business Workspace bootstrap does not copy organization data from Neon into Telegram SQLite.
+- The legacy `b2bMigrationImport` endpoint is now a safe no-op in Neon-primary mode (`source: neon_primary)); an automated test asserts it does not call the importer or write to SQLite. The obsolete owner-facing “Retry import” action was removed from the Mini App.
+- The Mini App now waits up to six seconds for Telegram's Serverless bridge before declaring it unavailable. Business status text distinguishes missing Telegram login from an unavailable workspace. This change is deployed; it still needs confirmation through a real Telegram launch.
+- The production migration status task has previously reported one legacy completed SQLite migration marker. That marker does not override Neon routing.
+- The latest inspected production counts were one organization, one customer, one membership, one invitation/audit record, and zero invoices. These are counts only; no customer records, balances, or payment data were modified by migration work.
+
+## Deployment serialization
+
+Both the backend workflow and static Mini App workflow can publish to the same Telegram Serverless snapshot. A concurrent publish previously failed when the server revision advanced during upload. The static workflow now shares the backend workflow's repository-wide concurrency group `bankster-telegram-serverless-deploy`, with cancellation disabled, so publications queue instead of racing. Latest validation of this change is in progress.
+
+## TON proof verification and deposits
+
+- The isolated Go module `services/ton-proof-verifier` is pinned to `tonutils-go v1.20.0`. Its unit tests and `go vet` pass in CI.
+- The library includes bounded BOC/Merkle checks, validator-signature and validator-set primitives, checkpoint CAS abstractions, shard/transaction inclusion helpers, and a testnet liteserver proof-checked account-history observer.
+- This is not a deployed proof worker or a complete production light client. The trust checkpoint must be operator-authenticated and persisted; the Go verifier is not connected to a running worker, production proof-ingestion endpoint, or ledger posting function.
+- Production Neon has the `ton_keyblock_checkpoints` table and the `bankster_ton_verifier` NOLOGIN role. Read-only inspection confirms that the verifier role has no login. The production `credit_verified_ton_testnet_deposit` function is absent; migration 0024 has not been applied to production.
+- TON deposits remain observation-only. No observed transaction is promoted to a credited customer balance. Mainnet credit, custody, withdrawals, and staking execution remain disabled.
 
 ## Latest automated verification
 
-GitHub Actions run `51290344946` (static Mini App):
-- Static app build and output/assets validation passed.
-- Telegram Serverless access check passed.
-- Isolated Neon B2B/TON smoke passed.
-- Production static deployment and hosted asset smoke passed.
-- Production Neon health returned HTTP 200 and invalid initData returned HTTP 401.
+Static Mini App workflow run `51307690279`:
+- Go dependency pin check, Go unit tests and static analysis passed.
+- Node test suite, TypeScript checks, Next.js rollback build, Vite Mini App build, and static output validation passed.
+- Access check and isolated Neon B2B/TON observation smoke passed.
+- Its deploy job was cancelled while overlapping publications were being resolved; the subsequent completed static deployment run `51307669871` passed all deploy and smoke-test steps.
 
-GitHub Actions run `51290345031` (Telegram Serverless backend):
-- Build and deployment job completed successfully.
-- Telegram Serverless sync found 58 modules at revision 99 and reported no additional module changes to deploy.
+Telegram Serverless backend workflow run `51307690304`:
+- Build and deploy job completed successfully.
+- It fetched snapshot revision 102 and reported no additional module changes to deploy because the current modules had already been synchronized by the preceding static workflow.
 
-The latest static deployment smoke also confirmed:
-- B2B SQLite trigger smoke: owner/invitation membership, ownership transfer, customer/invoice guards and audit events.
-- Neon import parity test passed in isolated smoke data; smoke data was cleaned up.
-- TON observation smoke remained observation-only: zero ledger transactions/deposits, finality unverified, credit guards active.
-- TON proof primitive smoke passed cell hash, Merkle proof root, Ed25519, validator node ID, validator-set parsing and block-signature quorum primitives. It explicitly reported `validatorSetAuthenticated: false`, `finalityVerified: false`, and `creditAuthorized: false`.
-- Production migration status reported `backend_mode: neon_fallback`; the legacy SQLite marker is present, but B2B routes now ignore it in this mode.
+Static workflow run `51308145967`:
+- Introduces the shared workflow-level deployment concurrency lock.
+- Go tests/static analysis, Node tests, and TypeScript checks passed at last inspection; final build/deploy steps are pending.
 
-## Remaining blockers to calling the entire migration complete
+## Remaining acceptance gates
 
-1. **Real Telegram session acceptance:** no confirmed successful signed-initData request from the user's live Telegram launch to the new target, followed by verified Telegram profile and Business Workspace data loading from Neon.
+1. **Real Telegram session:** no confirmed successful signed-initData request from the owner's live Telegram launch to the new target, followed by verified Telegram profile and Business Workspace reads from Neon.
 2. **Russian-network reachability:** not independently checked from a Russian IP/network.
-3. **TON proof trust pipeline:** the Go verifier is not deployed to Telegram Serverless. Production checkpoint/verifier identity, authenticated validator-set trust, end-to-end cryptographic fixtures and a reviewed worker integration remain incomplete. Do not weaken cryptographic guarantees to force deployment.
-4. **Deposits and financial operations:** TON deposits remain observation-only; observations do not credit balances. Mainnet credit, custody and withdrawals remain disabled. Do not apply migration 0024 or enable monetary flows as part of this migration.
+3. **TON production verifier:** dedicated verifier login, independently authenticated checkpoint provisioning, running proof worker, real testnet proof fixtures/soak, and audited integration remain incomplete. Do not weaken cryptographic guarantees to force deployment.
+4. **Deposits and financial operations:** TON observations do not credit balances. Do not apply migration 0024 to production or enable mainnet credit, custody, or withdrawals.
 5. **Production write acceptance:** CI writes and tenant/role boundaries are tested against isolated Neon data. Do not use real customer records or financial transactions as smoke tests.
-6. **Branch integration:** PR #57 remains open/unmerged and the migration branch diverges substantially from `main`; reconcile and review conflicts before merging.
-7. **Rollback and backups:** retain Render during the rollback window. Automated Neon snapshot scheduling still needs a reviewed production backup plan.
+6. **Branch integration:** PR #57 remains draft and currently reports mergeable=false. Resolve/review divergence and conflicts against `main` before merging.
+7. **Rollback and backups:** retain Render during the rollback window. A reviewed production backup/snapshot schedule still needs to be confirmed.
 
 ## Safety boundary
 
-- Do not modify customer data, balances, invoices or payment records as a smoke test.
+- Do not modify customer data, balances, invoices, or payment records as a smoke test.
 - Do not apply migration 0024 to production.
 - Do not grant the app runtime direct proof/deposit/ledger write privileges.
-- Do not enable mainnet credit, withdrawals, custody or real-money processing as part of this migration.
+- Do not enable mainnet credit, withdrawals, custody, or real-money processing as part of this migration.
 - Do not change BotFather settings or delete the Render rollback service without separate explicit approval.
