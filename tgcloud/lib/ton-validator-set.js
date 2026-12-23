@@ -70,21 +70,6 @@ function bytes(cell, state, bitCount) {
   for (let i = 0; i < out.length; i += 1) out[i] = number(cell, state, 8);
   return out;
 }
-function parseValidatorValue(cell, prefix, keyLength) {
-  if (cell.refs.length !== 0) fail("validator_descriptor_refs_not_allowed");
-  const state = { offset: 0 };
-  const tag = number(cell, state, 8);
-  if (tag !== 0x53 && tag !== 0x73) fail("invalid_validator_descriptor_tag");
-  const constructor = number(cell, state, 32);
-  if (constructor !== 0x8e81278a) fail("invalid_validator_public_key_constructor");
-  const publicKey = bytes(cell, state, 256);
-  const weight = uint(cell, state, 64);
-  if (weight === 0n || weight > MAX_U64) fail("invalid_validator_weight");
-  if (tag === 0x73) bytes(cell, state, 256);
-  if (state.offset !== cell.bitLength) fail("validator_descriptor_trailing_bits");
-  if (keyLength !== 16 || prefix > 0xffffn) fail("invalid_validator_dictionary_key");
-  return { index: Number(prefix), publicKey, weight };
-}
 function walkDictionary(boc, cellIndex, remainingBits, prefix, output, budget) {
   budget.visited += 1;
   if (budget.visited > MAX_VALIDATORS * 2) fail("validator_dictionary_too_large");
@@ -95,14 +80,6 @@ function walkDictionary(boc, cellIndex, remainingBits, prefix, output, budget) {
   const remaining = remainingBits - label.length;
   if (remaining < 0) fail("invalid_validator_dictionary_label");
   if (remaining === 0) {
-    const valueCell = {
-      ...cell,
-      data: cell.data,
-      bitLength: cell.bitLength - state.offset,
-      refs: cell.refs,
-      exotic: false,
-      levelMask: cell.levelMask
-    };
     const valueState = { offset: state.offset };
     const tag = number(cell, valueState, 8);
     const constructor = number(cell, valueState, 32);
