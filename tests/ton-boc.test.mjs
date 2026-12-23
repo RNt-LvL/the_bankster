@@ -18,7 +18,7 @@ test("rejects empty, malformed, oversized and non-standard payloads", () => {
   const cases = [
     ["", "empty_boc"],
     ["not base64!", "invalid_boc_base64"],
-    ["AAAA", "invalid_boc_magic"],
+    ["AAAAAAAAAAAAAAAA", "invalid_boc_magic"],
     ["te6ccgEBAQEABgAACAAAACo", "invalid_boc_base64"]
   ];
   for (const [value, code] of cases) {
@@ -30,7 +30,7 @@ test("rejects empty, malformed, oversized and non-standard payloads", () => {
 });
 
 test("rejects multiple roots and absent cells", () => {
-  const multiRoot = "te6ccgEBAgEABgAACAAAACo=";
+  const multiRoot = "te6ccgEBAQIABgAACAAAACo=";
   assert.throws(() => decodeSingleRootProofBOC(multiRoot), (error) => error.code === "invalid_boc_counts");
 });
 
