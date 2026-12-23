@@ -1,7 +1,7 @@
 import { db } from "sdk";
 
 export default async function () {
-  const runs = await db.all("SELECT status,row_counts FROM bankster_migration_runs");
+  const runs = await db.all("SELECT status,row_counts FROM bankster_migration_runs", {});
   const byStatus = { complete: 0, importing: 0, other: 0 };
   const rowsImported = {};
   for (const run of runs) {
@@ -19,11 +19,11 @@ export default async function () {
     }
   }
   const [observations, ledgerTransactions, deposits, verifiedProofs, keyblockCheckpoints] = await Promise.all([
-    db.get("SELECT count(*) AS total FROM asset_chain_observations"),
-    db.get("SELECT count(*) AS total FROM asset_ledger_transactions"),
-    db.get("SELECT count(*) AS total FROM asset_deposits"),
-    db.get("SELECT count(*) AS total FROM asset_chain_verified_proofs"),
-    db.get("SELECT count(*) AS total FROM ton_keyblock_checkpoints")
+    db.get("SELECT count(*) AS total FROM asset_chain_observations", {}),
+    db.get("SELECT count(*) AS total FROM asset_ledger_transactions", {}),
+    db.get("SELECT count(*) AS total FROM asset_deposits", {}),
+    db.get("SELECT count(*) AS total FROM asset_chain_verified_proofs", {}),
+    db.get("SELECT count(*) AS total FROM ton_keyblock_checkpoints", {})
   ]);
   return {
     ok: true,
