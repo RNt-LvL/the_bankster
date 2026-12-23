@@ -206,12 +206,12 @@ export async function handleTonTestnetSQLite({ route, method, query, body, teleg
       { ":id": crypto.randomUUID(), ":org": organizationId, ":observation": target.id, ":result": checkResult }
     );
     if (check === null) return { status: 502, payload: { error: "testnet_provider_unavailable", finalityStatus: "unverified" } };
-    if (check === false) return { data: {
+    if (check === false) return { status: 200, payload: {
       network: "ton-testnet", transactionHash, checkResult: "inconclusive",
       finalityStatus: "unverified", observationOnly: true, ledgerCredited: false,
       message: "The provider did not return this transaction in the targeted lookup; this is not proof of non-inclusion."
     } };
-    return { data: {
+    return { status: 200, payload: {
       network: "ton-testnet", transactionHash, checkResult: "provider_seen",
       finalityStatus: "unverified", observationOnly: true, ledgerCredited: false
     } };
@@ -228,7 +228,7 @@ export async function handleTonTestnetSQLite({ route, method, query, body, teleg
       "ORDER BY observed_at DESC,transaction_hash LIMIT :limit",
       { ":org": organizationId, ":address": address, ":limit": limit }
     );
-    return { data: { network: "ton-testnet", observationOnly: true, ledgerCredited: false, finalityStatus: "unverified",
+    return { status: 200, payload: { network: "ton-testnet", observationOnly: true, ledgerCredited: false, finalityStatus: "unverified",
       observations: rows.map(row => ({ transactionHash: row.transaction_hash, logicalTime: row.logical_time,
         source: row.source_address, destination: row.destination_address, amountNano: String(row.amount_atomic),
         timestamp: row.block_utime === null ? null : Number(row.block_utime),
@@ -260,7 +260,7 @@ export async function handleTonTestnetSQLite({ route, method, query, body, teleg
       backgroundSyncQueued = true;
     } catch {}
   }
-  return { data: { network: "ton-testnet", address, observed: saved.observed,
+  return { status: 200, payload: { network: "ton-testnet", address, observed: saved.observed,
     pageTransactions: saved.transactionCount, newlyStored: saved.inserted, nextCursor: saved.nextCursor,
     historyPageComplete: saved.historyPageComplete, observationOnly: true, ledgerCredited: false,
     finalityStatus: "unverified", backgroundSyncQueued } };
