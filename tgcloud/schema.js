@@ -118,3 +118,192 @@ export const organizationInvitations = table("organization_invitations", {
   tokenHashLength: check("organization_invitations_token_hash_length", sql`length(${t.tokenHash}) = 64`),
   organizationCreatedIdx: index("organization_invitations_org_created_idx").on(t.organizationId, t.createdAt)
 }));
+
+
+// Asset custody and ledger tables. Atomic amounts are TEXT so no JS Number
+// conversion can round nano/token values. Relationships are checked in code;
+// Telegram Serverless SQLite intentionally has no foreign-key enforcement.
+export const assetAccounts = table("asset_accounts", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull(),
+  ownerUserId: text("owner_user_id").notNull(),
+  assetCode: text("asset_code").notNull(),
+  network: text("network").notNull(),
+  accountKind: text("account_kind").notNull(),
+  createdAt: createdAt()
+}, (t) => ({
+  orgOwnerIdx: index("asset_accounts_owner_idx").on(t.organizationId, t.ownerUserId, t.createdAt),
+  orgAssetNetworkUnique: uniqueIndex("asset_accounts_org_asset_network_kind_uq").on(t.organizationId, t.ownerUserId, t.assetCode, t.network, t.accountKind),
+  assetCheck: check("asset_accounts_asset_check", sql`${t.assetCode} in ('TON', 'USDT')`),
+  networkCheck: check("asset_accounts_network_check", sql`${t.network} in ('ton-mainnet', 'ton-testnet')`),
+  kindCheck: check("asset_accounts_kind_check", sql`${t.accountKind} in ('available', 'locked_staking', 'pending_deposit', 'platform_suspense')`)
+}));
+
+export const assetLedgerTransactions = table("asset_ledger_transactions", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull(),
+  idempotencyKey: text("idempotency_key").notNull(),
+  operationType: text("operation_type").notNull(),
+  reference: text("reference"),
+  metadata: json("metadata").notNull().default({}),
+  createdAt: createdAt()
+}, (t) => ({
+  idempotencyUnique: uniqueIndex("asset_ledger_transactions_org_idempotency_uq").on(t.organizationId, t.idempotencyKey),
+  orgCreatedIdx: index("asset_ledger_transactions_org_created_idx").on(t.organizationId, t.createdAt),
+  operationCheck: check("asset_ledger_transactions_operation_check", sql`${t.operationType} in ('deposit_credit', 'withdrawal_debit', 'internal_transfer', 'staking_lock', 'staking_unlock', 'staking_reward', 'reversal')`)
+}));
+
+export const assetLedgerEntries = table("asset_ledger_entries", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull(),
+  transactionId: text("transaction_id").notNull(),
+  accountId: text("account_id").notNull(),
+  assetCode: text("asset_code").notNull(),
+  network: text("network").notNull(),
+  direction: text("direction").notNull(),
+  amountAtomic: text("amount_atomic").notNull(),
+  createdAt: createdAt()
+}, (t) => ({
+  transactionIdx: index("asset_ledger_entries_transaction_idx").on(t.organizationId, t.transactionId),
+  accountIdx: index("asset_ledger_entries_account_idx").on(t.organizationId, t.accountId, t.createdAt),
+  directionCheck: check("asset_ledger_entries_direction_check", sql`${t.direction} in ('debit', 'credit')`)
+}));
+
+export const assetChainWatchAddresses = table("asset_chain_watch_addresses", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull(),
+  network: text("network").notNull(),
+  address: text("address").notNull(),
+  firstSeenAt: createdAt(),
+  lastSeenAt: updatedAt(),
+  historyCursorLt: text("history_cursor_lt"),
+  historyCursorHash: text("history_cursor_hash"),
+  historyCursorUpdatedAt: integer("history_cursor_updated_at", { mode: "timestamp" }),
+  historyBackfillComplete: integer("history_backfill_complete", { mode: "boolean" }).notNull().default(false)
+}, (t) => ({
+  orgNetworkAddressUnique: uniqueIndex("asset_chain_watch_addresses_org_network_address_uq").on(t.organizationId, t.network, t.address),
+  idOrgUnique: uniqueIndex("asset_chain_watch_addresses_id_org_uq").on(t.id, t.organizationId),
+  cursorPairCheck: check("asset_chain_watch_cursor_pair_check", sql`(${t.historyCursorLt} is null) = (${t.historyCursorHash} is null)`),
+  networkCheck: check("asset_chain_watch_network_check", sql`${t.network} = 'ton-testnet'`)
+}));
+
+export const assetChainObservations = table("asset_chain_observations", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull(),
+  watchAddressId: text("watch_address_id").notNull(),
+  network: text("network").notNull(),
+  transactionHash: text("transaction_hash").notNull(),
+  logicalTime: text("logical_time"),
+  sourceAddress: text("source_address"),
+  destinationAddress: text("destination_address").notNull(),
+  amountAtomic: text("amount_atomic").notNull(),
+  blockUtime: integer("block_utime"),
+  observedAt: createdAt(),
+  finalityStatus: text("finality_status").notNull().default("unverified")
+}, (t) => ({
+  networkTxUnique: uniqueIndex("asset_chain_observations_network_tx_uq").on(t.network, t.transactionHash),
+  orgAddressTimeIdx: index("asset_chain_observations_org_address_time_idx").on(t.organizationId, t.watchAddressId, t.observedAt),
+  finalityCheck: check("asset_chain_observations_finality_check", sql`${t.finalityStatus} = 'unverified'`),
+  networkCheck: check("asset_chain_observations_network_check", sql`${t.network} = 'ton-testnet'`)
+}));
+
+export const assetChainObservationChecks = table("asset_chain_observation_checks", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull(),
+  observationId: text("observation_id").notNull(),
+  provider: text("provider").notNull(),
+  checkResult: text("check_result").notNull(),
+  checkedAt: createdAt()
+}, (t) => ({
+  observationTimeIdx: index("asset_chain_observation_checks_org_observation_time_idx").on(t.organizationId, t.observationId, t.checkedAt),
+  providerCheck: check("asset_chain_observation_checks_provider_check", sql`${t.provider} = 'toncenter-v2-testnet'`),
+  resultCheck: check("asset_chain_observation_checks_result_check", sql`${t.checkResult} in ('provider_seen', 'provider_not_found', 'provider_unavailable')`)
+}));
+
+export const assetChainVerifiedProofs = table("asset_chain_verified_proofs", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull(),
+  assetCode: text("asset_code").notNull(),
+  network: text("network").notNull(),
+  transactionHash: text("transaction_hash").notNull(),
+  logicalTime: text("logical_time").notNull(),
+  destinationAddress: text("destination_address").notNull(),
+  amountAtomic: text("amount_atomic").notNull(),
+  shardBlockRootHash: text("shard_block_root_hash").notNull(),
+  masterchainRootHash: text("masterchain_root_hash").notNull(),
+  masterchainSeqno: integer("masterchain_seqno").notNull(),
+  proofDigest: text("proof_digest").notNull(),
+  verifierVersion: text("verifier_version").notNull(),
+  verifiedAt: createdAt()
+}, (t) => ({
+  idOrgUnique: uniqueIndex("asset_chain_verified_proofs_id_org_uq").on(t.id, t.organizationId),
+  proofUnique: uniqueIndex("asset_chain_verified_proofs_network_tx_destination_amount_uq").on(t.network, t.transactionHash, t.destinationAddress, t.amountAtomic),
+  assetCheck: check("asset_chain_verified_proofs_asset_check", sql`${t.assetCode} = 'TON'`),
+  networkCheck: check("asset_chain_verified_proofs_network_check", sql`${t.network} in ('ton-mainnet', 'ton-testnet')`)
+}));
+
+export const assetDeposits = table("asset_deposits", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull(),
+  accountId: text("account_id").notNull(),
+  assetCode: text("asset_code").notNull(),
+  network: text("network").notNull(),
+  depositAddress: text("deposit_address").notNull(),
+  transactionHash: text("transaction_hash").notNull(),
+  messageIndex: integer("message_index").notNull().default(0),
+  amountAtomic: text("amount_atomic").notNull(),
+  confirmations: integer("confirmations").notNull().default(0),
+  status: text("status").notNull().default("detected"),
+  ledgerTransactionId: text("ledger_transaction_id"),
+  observedAt: createdAt(),
+  updatedAt: updatedAt(),
+  verifiedProofId: text("verified_proof_id")
+}, (t) => ({
+  networkTxUnique: uniqueIndex("asset_deposits_network_tx_message_uq").on(t.network, t.transactionHash, t.messageIndex),
+  accountIdx: index("asset_deposits_account_idx").on(t.organizationId, t.accountId, t.observedAt),
+  statusCheck: check("asset_deposits_status_check", sql`${t.status} in ('detected', 'confirming', 'confirmed', 'credited', 'rejected')`),
+  creditGuard: check("asset_deposits_credit_guard", sql`(${t.status} = 'credited' and ${t.ledgerTransactionId} is not null and ${t.verifiedProofId} is not null) or (${t.status} <> 'credited' and ${t.ledgerTransactionId} is null and ${t.verifiedProofId} is null)`)
+}));
+
+export const assetReceiveAddresses = table("asset_receive_addresses", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull(),
+  accountId: text("account_id").notNull(),
+  network: text("network").notNull(),
+  address: text("address").notNull(),
+  derivationReference: text("derivation_reference"),
+  createdAt: createdAt()
+}, (t) => ({
+  networkAddressUnique: uniqueIndex("asset_receive_addresses_network_address_uq").on(t.network, t.address)
+}));
+
+export const assetStakingPositions = table("asset_staking_positions", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull(),
+  accountId: text("account_id").notNull(),
+  assetCode: text("asset_code").notNull(),
+  network: text("network").notNull(),
+  principalAtomic: text("principal_atomic").notNull(),
+  rewardAtomic: text("reward_atomic").notNull().default("0"),
+  status: text("status").notNull().default("planned"),
+  startsAt: integer("starts_at", { mode: "timestamp" }),
+  unbondingEndsAt: integer("unbonding_ends_at", { mode: "timestamp" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt()
+}, (t) => ({
+  accountIdx: index("asset_staking_positions_account_idx").on(t.organizationId, t.accountId, t.createdAt),
+  statusCheck: check("asset_staking_positions_status_check", sql`${t.status} in ('planned', 'active', 'unbonding', 'completed', 'cancelled')`)
+}));
+
+export const tonKeyblockCheckpoints = table("ton_keyblock_checkpoints", {
+  network: text("network").primaryKey(),
+  workchain: integer("workchain").notNull().default(-1),
+  shard: text("shard").notNull().default("-9223372036854775808"),
+  masterchainSeqno: integer("masterchain_seqno").notNull(),
+  rootHash: text("root_hash").notNull(),
+  fileHash: text("file_hash").notNull(),
+  updatedAt: updatedAt()
+}, (t) => ({
+  seqnoCheck: check("ton_keyblock_checkpoints_seqno_check", sql`${t.masterchainSeqno} > 0`),
+  networkCheck: check("ton_keyblock_checkpoints_network_check", sql`${t.network} in ('ton-mainnet', 'ton-testnet')`)
+}));
