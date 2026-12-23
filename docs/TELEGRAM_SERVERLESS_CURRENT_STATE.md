@@ -1,6 +1,6 @@
 # Telegram Serverless — current migration state
 
-Last verified: 2026-12-23  
+Last verified: 2026-12-23 04:15 UTC  
 Repository: `RNt-LvL/the_bankster`  
 Migration branch: `migration/telegram-serverless`  
 PR: [#57](https://github.com/RNt-LvL/the_bankster/pull/57) — open, not merged
@@ -9,23 +9,23 @@ This file is the current source of truth. Earlier stage documents contain histor
 
 ## Live application
 
-- The existing Bankster bot's Mini App URL was changed in BotFather to `https://app8830868593.tgcloud.ai/`.
-- The user opened the app inside Telegram and confirmed the organization/B2B pages load.
-- The Vite static Mini App is served by the existing Telegram Serverless project. The Next.js/Render app is retained as a rollback/reference, not the current Mini App entrypoint.
-- The static TON Connect manifest now points to the Telegram Serverless origin and `/bankster-icon.svg`. The hosted manifest and icon were checked by the CI smoke test; a cache-busted live fetch returned the new manifest.
+- The user's current BotFather Mini App link `https://t.me/bankster_cardbot/bankster` is still configured to `https://bankster-cdn.onrender.com`; the BotFather switch to Telegram Serverless has **not** happened.
+- The user opened that current link inside Telegram on iPhone and confirmed the Accounts, Assets and Transactions interface is visible. This validates the current Render-hosted app, not the Telegram Serverless production entrypoint or its signed-initData path.
+- The Vite static Mini App is separately published by the existing Telegram Serverless project at `https://app8830868593.tgcloud.ai/`. It is the intended cutover target; Render/Next.js remains available for rollback.
+- The static TON Connect manifest is configured for the Telegram Serverless origin and `/bankster-icon.svg`; hosted manifest and icon have passed CI smoke checks.
 
 ## Deployed backend
 
 - Production Neon project: `rough-smoke-39343281`; branch: `br-little-pond-bg08380j`.
-- Neon Function `banksterapi`: active deployment 3, Node.js 24, 2048 MiB, platform-reported concurrency 128.
+- Neon Function `banksterapi`: active deployment 14 (verified 2026-12-23), Node.js 24, 2048 MiB, platform-reported concurrency 128.
 - Production health smoke: HTTP 200, `databaseReady: true`; invalid Telegram initData probe: HTTP 401.
-- Production secrets `BANKSTER_DATABASE_URL` and `TELEGRAM_BOT_TOKEN` are configured as write-only Neon Function secrets. Live use of the Mini App and working B2B pages confirms the Telegram-authenticated path is functioning; secret values remain intentionally unreadable.
+- Production secrets `BANKSTER_DATABASE_URL` and `TELEGRAM_BOT_TOKEN` are configured as write-only Neon Function secrets. The health endpoint and invalid-initData rejection are verified; the user's current Telegram launch is still through Render, so a real Telegram-signed request to the Telegram Serverless target remains an acceptance gate.
 - Production migrations 0021–0023 and the narrow prerequisite customer-update grant are applied and catalog-checked. Runtime remains NOBYPASSRLS; default-deny tenant RLS probes return no tenant rows without organization context.
 - Migration 0024 (testnet deposit credit) has **not** been applied to production.
 
 ## Telegram Serverless modules and tasks
 
-The deployed snapshot contains 25 modules, including:
+The deployed Telegram Serverless snapshot contains 56 modules (revision 83 at the latest CLI fetch), including:
 
 - Static Mini App assets.
 - Telegram profile and TON account endpoints.
@@ -56,7 +56,9 @@ The original Next.js application and API source remain in the repository as roll
 2. **Deposits remain observation-only.** Testnet observations are stored as unverified evidence. No observation credits a customer balance. Migration 0024 and its synthetic SQL tests exist only on the isolated Neon test branch. No real testnet or mainnet deposit was credited; mainnet credit, custody and withdrawals remain disabled.
 3. **Production write acceptance is not fully repeated against live customer data.** CI has exercised B2B writes and role/tenant boundaries against the isolated Neon test branch; the user has confirmed live B2B pages load. Do not use real customer data or financial transactions as smoke tests.
 4. **PR #57 is still open/unmerged.** The migration branch diverges substantially from `main`; do not merge blindly. Reconcile the branch and review conflicts before merge.
-5. **Render remains enabled as rollback.** Do not remove the legacy service until the migration's remaining acceptance gates and rollback window are complete.
+5. **BotFather still points to Render.** The current user-tested link is not yet the Telegram Serverless origin; switch only after the cutover gates pass.
+6. **Render remains enabled as rollback.** Do not remove the legacy service until the migration's remaining acceptance gates and rollback window are complete.
+7. **Automated Neon snapshots are not configured.** A manual snapshot was restored to a separate branch and table counts/schema matched, but the project has only a six-hour history retention window. Establish a reviewed backup schedule before treating backup operations as production-ready.
 
 ## Safety boundary
 
