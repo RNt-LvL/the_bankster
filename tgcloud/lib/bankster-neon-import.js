@@ -130,6 +130,14 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
       !Array.isArray(exported.tables.app_users) || !Array.isArray(exported.tables.organization_memberships)) {
     return { status: 502, payload: { error: "invalid_migration_export" } };
   }
+  const ownerUser = exported.tables.app_users.find((row) => row.id === exported.organization.owner_user_id);
+  const ownerMembership = exported.tables.organization_memberships.find((row) =>
+    row.user_id === exported.organization.owner_user_id && row.role === "owner");
+  const userSubjects = exported.tables.app_users.map((row) => row.auth_subject);
+  if (!ownerUser || ownerUser.auth_subject !== "telegram:" + telegramUserId || !ownerMembership ||
+      new Set(userSubjects).size !== userSubjects.length) {
+    return { status: 403, payload: { error: "migration_owner_identity_mismatch" } };
+  }
   const digest = await digestBanksterExport(exported);
   const existing = await db.get(sql`SELECT source_digest, status FROM bankster_migration_runs WHERE id = ${organizationId}`);
   if (existing?.source_digest === digest && existing.status === "complete") {
