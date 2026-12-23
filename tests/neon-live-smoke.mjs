@@ -150,7 +150,7 @@ await call(users.admin, "b2bTransferOwnership", "POST", { organizationId }, {
   targetUserId: users.owner.userId
 });
 
-const testnetAddress = "0:b3409241010f85ac415cbf13b9b0dc6157d09a39d2bd0827eadb20819f067868";
+const testnetAddress = "0:" + "a".repeat(64);
 const depositSync = await call(users.owner, "tonTestnetDeposits", "POST", {}, {
   organizationId, address: testnetAddress
 });
