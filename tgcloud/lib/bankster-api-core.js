@@ -60,7 +60,15 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
       "SELECT id FROM bankster_migration_runs WHERE id = :id",
       { ":id": organizationId }
     ) : null;
-    const shouldUseLocal = marker !== null || (
+    const invitationHash = route === "b2bAcceptInvitation" && typeof body.token === "string"
+      ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body.token))),
+          (byte) => byte.toString(16).padStart(2, "0")).join("")
+      : null;
+    const invitationMigrated = invitationHash ? await db.get(
+      "SELECT i.id FROM organization_invitations i INNER JOIN bankster_migration_runs r ON r.id=i.organization_id WHERE i.token_hash=:hash LIMIT 1",
+      { ":hash": invitationHash }
+    ) : null;
+    const shouldUseLocal = marker !== null || invitationMigrated !== null || (
       (route === "b2bOrganizations" || route === "b2bWorkspace") &&
       (await db.get(
         "SELECT 1 AS found FROM organization_memberships m INNER JOIN app_users u ON u.id=m.user_id " +
