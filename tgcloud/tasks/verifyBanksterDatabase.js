@@ -56,7 +56,7 @@ export default async function () {
   if (missingTriggers.length) throw new Error("BANKSTER_TRIGGERS_INCOMPLETE:" + missingTriggers.join(","));
   return {
     ok: true,
-    schemaVersion: 5,
+    schemaVersion: 6,
     requiredTables: REQUIRED_TABLES.length,
     requiredTriggers: REQUIRED_TRIGGERS.length,
     missing: [],
