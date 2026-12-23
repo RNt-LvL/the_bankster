@@ -89,7 +89,7 @@ export default async function () {
       ok: true,
       providerResponded: true,
       observations: Number(observations?.total ?? 0),
-      backgroundContinuationPrepared: Boolean(queued) && Boolean(taskQueued),
+      backgroundContinuationPrepared: Boolean(taskQueued),
       ledgerTransactions: 0,
       deposits: 0,
       finality: "unverified"
