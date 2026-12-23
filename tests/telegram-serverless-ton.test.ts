@@ -75,7 +75,7 @@ test("parses only finite positive USD market prices", () => {
 test("rate-limits TON account calls per verified Telegram user", async () => {
   const entries = new Map();
   const cache = {
-    async add(key, value, options) {
+    async add(key: string, value: number, options: { ttl: number }) {
       if (entries.has(key)) return false;
       entries.set(key, { value, options });
       return true;
