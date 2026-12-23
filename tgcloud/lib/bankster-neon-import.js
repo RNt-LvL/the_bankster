@@ -129,10 +129,10 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
 
   await db.run(sql`INSERT INTO bankster_migration_runs
     (id, source_version, source_digest, status, row_counts, imported_at)
-    VALUES (${organizationId}, 1, ${digest}, 'importing', '{}', NULL)
+    VALUES (${organizationId}, 1, ${digest}, 'importing', '{}', unixepoch())
     ON CONFLICT(id) DO UPDATE SET source_version = excluded.source_version,
       source_digest = excluded.source_digest, status = 'importing',
-      row_counts = '{}', imported_at = NULL`);
+      row_counts = '{}', imported_at = unixepoch()`);
 
   const users = exported.tables.app_users;
   for (const row of users) {
