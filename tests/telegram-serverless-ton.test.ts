@@ -85,7 +85,7 @@ test("rate-limits TON account calls per verified Telegram user", async () => {
   assert.equal(await consumeTonAccountRateLimit(cache, 123456), true);
   assert.equal(await consumeTonAccountRateLimit(cache, 123456), false);
   assert.equal(await consumeTonAccountRateLimit(cache, 654321), true);
-  assert.equal(entries.get("bankster:rate:ton-account:123456").options.ttl, 2.5);
+  assert.equal(entries.get("bankster:rate:ton-account:123456").options.ttl, 3);
   assert.equal(await consumeTonAccountRateLimit(cache, 0), false);
 });
 
