@@ -129,6 +129,7 @@ jobs:
           node --input-type=module --check < tgcloud/lib/ton-boc.js
           node --input-type=module --check < tgcloud/schema.js
           node --input-type=module --check < tgcloud/tasks/installBanksterB2BTriggers.js
+          node --input-type=module --check < tgcloud/tasks/installBanksterTonCreditGuard.js
           node --input-type=module --check < tgcloud/tasks/migrateTonObservationUniqueIndex.js
           node --input-type=module --check < tgcloud/tasks/smokeBanksterB2BSQLite.js
           node --input-type=module --check < tgcloud/tasks/smokeBanksterNeonImport.js
