@@ -87,6 +87,17 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
     }
   }
 
+  if (route.startsWith("tonTestnet")) {
+    const rateScope = String(query.organizationId ?? body.organizationId ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
+    const rateTarget = String(query.address ?? body.address ?? query.transactionHash ?? body.transactionHash ?? "").replace(/[^A-Za-z0-9_./:-]/g, "_").slice(-48);
+    const rateKey = "bankster:rate:" + route + ":" + rateScope + ":" + rateTarget;
+    try {
+      if (!await cache.add(rateKey, 1, { ttl: 3 })) return response(429, { error: "too_many_requests" });
+    } catch {
+      // Cache is a best-effort edge throttle; backend authorization and bounds remain mandatory.
+    }
+  }
+
   if (db && (route === "tonTestnetDeposits" || route === "tonTestnetObservations" || route === "tonTestnetObservationCheck")) {
     const source = input.method === "GET" ? query : body;
     const organizationId = typeof source.organizationId === "string" ? source.organizationId : "";
@@ -99,17 +110,6 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
         route, method: input.method, query, body, telegramUserId: verifiedUserId,
         db, fetch, tasks
       });
-    }
-  }
-
-  if (route.startsWith("tonTestnet")) {
-    const rateScope = String(query.organizationId ?? body.organizationId ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
-    const rateTarget = String(query.address ?? body.address ?? query.transactionHash ?? body.transactionHash ?? "").replace(/[^A-Za-z0-9_./:-]/g, "_").slice(-48);
-    const rateKey = "bankster:rate:" + route + ":" + rateScope + ":" + rateTarget;
-    try {
-      if (!await cache.add(rateKey, 1, { ttl: 3 })) return response(429, { error: "too_many_requests" });
-    } catch {
-      // Cache is a best-effort edge throttle; backend authorization and bounds remain mandatory.
     }
   }
 
