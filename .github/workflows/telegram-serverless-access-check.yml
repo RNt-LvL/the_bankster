@@ -131,6 +131,7 @@ jobs:
           node --input-type=module --check < tgcloud/tasks/installBanksterB2BTriggers.js
           node --input-type=module --check < tgcloud/tasks/migrateTonObservationUniqueIndex.js
           node --input-type=module --check < tgcloud/tasks/smokeBanksterB2BSQLite.js
+          node --input-type=module --check < tgcloud/tasks/smokeBanksterNeonImport.js
           node --input-type=module --check < tgcloud/tasks/checkBanksterMigrationStatus.js
           node --input-type=module --check < tgcloud/tasks/cleanupServerlessSmokeData.js
           node --input-type=module --check < tgcloud/tasks/verifyBanksterDatabase.js
@@ -303,6 +304,7 @@ jobs:
           npx --yes @tgcloud/cli run tasks/migrateTonObservationUniqueIndex '{}'
           npx --yes @tgcloud/cli run tasks/installBanksterB2BTriggers '{}'
           npx --yes @tgcloud/cli run tasks/smokeBanksterB2BSQLite '{}'
+          npx --yes @tgcloud/cli run tasks/smokeBanksterNeonImport '{}'
           npx --yes @tgcloud/cli run tasks/smokeTonTestnetSQLite '{}'
           npx --yes @tgcloud/cli run tasks/verifyBanksterDatabase '{}'
           npx --yes @tgcloud/cli run tasks/cleanupServerlessSmokeData '{}'
