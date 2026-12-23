@@ -1,5 +1,5 @@
 import { db, fetch } from "sdk";
-import { handleTonTestnetSQLite } from "../lib/ton-testnet-sqlite.js";
+import { handleTonTestnetSQLite, runTonTestnetSQLiteSync } from "../lib/ton-testnet-sqlite.js";
 
 export default async function () {
   const suffix = crypto.randomUUID().replace(/-/g, "");
@@ -44,6 +44,31 @@ export default async function () {
     if (response?.status && response.status !== 200) throw new Error("TON_SQLITE_PROVIDER_SMOKE_FAILED:" + response.payload?.error);
     if (response?.data?.observationOnly !== true || response?.data?.ledgerCredited !== false ||
         response?.data?.finalityStatus !== "unverified") throw new Error("TON_SQLITE_OBSERVATION_POLICY_FAILED");
+    await db.run(
+      "UPDATE asset_chain_watch_addresses SET history_backfill_complete=0 WHERE organization_id=:org AND address=:address",
+      { ":org": organizationId, ":address": address }
+    );
+    let taskQueued = null;
+    const fakePage = { ok: true, result: Array.from({ length: 100 }, (_, index) => ({
+      transaction_id: { hash: index.toString(16).padStart(32, "0"), lt: String(10000 - index) },
+      in_msg: { value: "1000000000", destination: address, source: "0:" + "b".repeat(64) },
+      utime: 1760000000
+    })) };
+    const taskResult = await runTonTestnetSQLiteSync(
+      { organizationId, address, telegramUserId, consecutiveFailures: 0 },
+      {
+        db,
+        cache: { add: async () => true, delete: async () => {} },
+        fetch: async () => ({ ok: true, json: async () => fakePage }),
+        tasks: { enqueue: async (name, input, options) => { taskQueued = { name, input, options }; } }
+      }
+    );
+    if (taskResult.status !== "requeued" || !taskQueued ||
+        taskQueued.name !== "syncTonTestnetObservations" ||
+        taskQueued.input.telegramUserId !== telegramUserId) {
+      throw new Error("TON_SQLITE_BACKGROUND_CONTINUATION_FAILED");
+    }
+
     const observations = await db.get(
       "SELECT count(*) AS total FROM asset_chain_observations WHERE organization_id=:org AND network='ton-testnet'",
       { ":org": organizationId }
@@ -64,7 +89,7 @@ export default async function () {
       ok: true,
       providerResponded: true,
       observations: Number(observations?.total ?? 0),
-      backgroundContinuationPrepared: Boolean(queued),
+      backgroundContinuationPrepared: Boolean(queued) && Boolean(taskQueued),
       ledgerTransactions: 0,
       deposits: 0,
       finality: "unverified"
