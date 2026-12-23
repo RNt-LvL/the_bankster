@@ -1,6 +1,7 @@
 import { getVerifiedTelegramUserId, matchesVerifiedTelegramIdentity } from "./authorization.js";
 import { BANKSTER_BACKEND } from "./backend-config.js";
 import { importBanksterOrganizationFromNeon } from "./bankster-neon-import.js";
+import { utf8Encode } from "./encoding.js";
 import { readB2BFromSQLite } from "./bankster-sqlite-b2b.js";
 import { writeB2BToSQLite } from "./bankster-sqlite-b2b-write.js";
 import { handleTonTestnetSQLite } from "./ton-testnet-sqlite.js";
@@ -64,7 +65,7 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
       { ":id": organizationId }
     ) : null;
     const invitationHash = route === "b2bAcceptInvitation" && typeof body.token === "string"
-      ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body.token))),
+      ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", utf8Encode(body.token))),
           (byte) => byte.toString(16).padStart(2, "0")).join("")
       : null;
     const invitationMarker = invitationHash ? await db.get(
