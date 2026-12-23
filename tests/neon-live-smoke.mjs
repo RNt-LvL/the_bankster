@@ -54,6 +54,9 @@ assert.equal(migrationExport.data.organization.id, organizationId);
 assert.equal(migrationExport.data.organization.owner_user_id, users.owner.userId);
 assert.ok(migrationExport.data.tables.app_users.length >= 1);
 assert.ok(migrationExport.data.tables.organization_memberships.length >= 1);
+for (const [tableName, rows] of Object.entries(migrationExport.data.tables)) {
+  assert.equal(migrationExport.data.counts[tableName], rows.length, "export count mismatch: " + tableName);
+}
 assert.ok(!("telegram_auth_sessions" in migrationExport.data.tables));
 assert.ok(!("telegram_initdata_replays" in migrationExport.data.tables));
 
