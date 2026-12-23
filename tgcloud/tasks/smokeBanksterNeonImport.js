@@ -54,6 +54,17 @@ export default async function () {
     }
   };
   exported.counts = Object.fromEntries(Object.entries(exported.tables).map(([name, rows]) => [name, rows.length]));
+  const cleanup = async () => {
+    await db.run(sql`DELETE FROM bankster_migration_runs WHERE id = ${organizationId}`);
+    await db.run(sql`DELETE FROM organization_invitations WHERE organization_id = ${organizationId}`);
+    await db.run(sql`DELETE FROM organization_audit_events WHERE organization_id = ${organizationId}`);
+    await db.run(sql`DELETE FROM business_invoices WHERE organization_id = ${organizationId}`);
+    await db.run(sql`DELETE FROM business_customers WHERE organization_id = ${organizationId}`);
+    await db.run(sql`DELETE FROM organization_memberships WHERE organization_id = ${organizationId}`);
+    await db.run(sql`DELETE FROM organizations WHERE id = ${organizationId}`);
+    await db.run(sql`DELETE FROM app_users WHERE id IN (${ownerId}, ${memberId})`);
+  };
+  try {
   const fetchFixture = async () => ({
     ok: true, status: 200, json: async () => ({ identity: { telegramUserId: 987654321 }, data: exported })
   });
@@ -92,4 +103,7 @@ export default async function () {
   await db.run(sql`DELETE FROM organizations WHERE id = ${organizationId}`);
   await db.run(sql`DELETE FROM app_users WHERE id IN (${ownerId}, ${memberId})`);
   return { ok: true, importedRows: 8, parity: true, idempotent: true, cleaned: true };
+  } finally {
+    await cleanup();
+  }
 }
