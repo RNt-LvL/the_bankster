@@ -61,7 +61,7 @@ export default async function () {
         response?.data?.finalityStatus !== "unverified") throw new Error("TON_SQLITE_OBSERVATION_POLICY_FAILED");
     await db.run(
       "UPDATE asset_chain_watch_addresses SET history_backfill_complete=0 WHERE organization_id=:org AND address=:address",
-      { ":org": organizationId, ":address": address }
+      { ":org": organizationId, ":address": normalizedAddress }
     );
     let taskQueued = null;
     const fakePage = { ok: true, result: Array.from({ length: 100 }, (_, index) => ({
