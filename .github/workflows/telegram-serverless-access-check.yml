@@ -127,6 +127,7 @@ jobs:
           node --input-type=module --check < tgcloud/tasks/syncTonTestnetObservations.js
           node --input-type=module --check < tgcloud/tasks/enqueueTonTestnetObservationSync.js
           node --input-type=module --check < tgcloud/tasks/smokeTonTestnetSQLite.js
+          node --input-type=module --check < tgcloud/tasks/smokeTonProofPrimitives.js
           node --input-type=module --check < tgcloud/lib/ton-testnet-sync-task.js
           node --input-type=module --check < tgcloud/lib/ton-deposit-policy.js
           node --input-type=module --check < tgcloud/lib/ton-validator-signatures.js
@@ -314,6 +315,7 @@ jobs:
           npx --yes @tgcloud/cli run tasks/smokeBanksterB2BSQLite '{}'
           npx --yes @tgcloud/cli run tasks/smokeBanksterNeonImport '{}'
           npx --yes @tgcloud/cli run tasks/smokeTonTestnetSQLite '{}'
+          npx --yes @tgcloud/cli run tasks/smokeTonProofPrimitives '{}'
           npx --yes @tgcloud/cli run tasks/verifyBanksterDatabase '{}'
           npx --yes @tgcloud/cli run tasks/cleanupServerlessSmokeData '{}'
           npx --yes @tgcloud/cli run tasks/checkBanksterMigrationStatus '{}'
