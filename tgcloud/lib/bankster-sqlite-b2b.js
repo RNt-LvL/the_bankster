@@ -11,7 +11,7 @@ async function organizationsForUser(telegramUserId, db) {
     "SELECT o.id AS organization_id, o.name, m.role, m.joined_at, r.id AS migration_id FROM organization_memberships m " +
     "INNER JOIN app_users u ON u.id = m.user_id INNER JOIN organizations o ON o.id = m.organization_id " +
     "LEFT JOIN bankster_migration_runs r ON r.id = o.id AND r.status = 'complete' " +
-    "WHERE u.auth_subject = :subject ORDER BY o.created_at, o.id",
+    "WHERE u.auth_subject = :subject AND m.deleted_at IS NULL ORDER BY o.created_at, o.id",
     { ":subject": "telegram:" + telegramUserId }
   );
 }
