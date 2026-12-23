@@ -127,6 +127,26 @@ test("does not cache signed initData for new Neon observation retries", async ()
   assert.equal(deps.calls.some((item) => item.type === "delete"), false);
 });
 
+test("fails closed instead of falling back to Neon for a completed SQLite organization", async () => {
+  const deps = createDeps();
+  deps.db = {
+    async get(query) {
+      if (query.includes("SELECT id FROM bankster_migration_runs")) return { id: "org_migrated" };
+      return null;
+    },
+    async all() { return []; }
+  };
+  const request = {
+    ...input,
+    method: "GET",
+    query: { organizationId: "org_migrated" }
+  };
+  const result = await dispatchBanksterApiCore("b2bWorkspace", request, ctx, deps);
+  assert.equal(result.status, 503);
+  assert.equal(result.payload.error, "sqlite_route_unavailable");
+  assert.equal(deps.calls.some((item) => item.type === "fetch"), false);
+});
+
 test("returns CSV payloads without JSON wrapping", async () => {
   const deps = createDeps({ payload: { identity: { telegramUserId: 987654321 }, csv: "id,event\n1,created", filename: "audit.csv" } });
   const result = await dispatchBanksterApiCore("b2bAudit", input, ctx, deps);
