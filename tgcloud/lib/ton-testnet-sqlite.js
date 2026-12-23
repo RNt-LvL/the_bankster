@@ -62,10 +62,10 @@ export async function persistTonTestnetPage({ db, organizationId, address, page 
   );
   let inserted = 0;
   for (const transfer of page.transfers) {
-    const id = normalized + ":" + transfer.transactionHash;
+    const id = organizationId + ":" + normalized + ":" + transfer.transactionHash;
     const result = await db.run(
       "INSERT INTO asset_chain_observations (id,organization_id,watch_address_id,network,transaction_hash,logical_time,source_address,destination_address,amount_atomic,block_utime,observed_at,finality_status) " +
-      "VALUES (:id,:org,:watch,'ton-testnet',:hash,:lt,:source,:destination,:amount,:utime,unixepoch(),'unverified') ON CONFLICT(network,transaction_hash) DO NOTHING",
+      "VALUES (:id,:org,:watch,'ton-testnet',:hash,:lt,:source,:destination,:amount,:utime,unixepoch(),'unverified') ON CONFLICT(organization_id,network,transaction_hash) DO NOTHING",
       { ":id": id, ":org": organizationId, ":watch": watchId, ":hash": transfer.transactionHash, ":lt": transfer.logicalTime,
         ":source": transfer.source, ":destination": normalized, ":amount": transfer.amountNano, ":utime": transfer.timestamp }
     );
@@ -113,7 +113,7 @@ export async function runTonTestnetSQLiteSync(input, dependencies) {
     const saved = await persistTonTestnetPage({ db, organizationId: input.organizationId, address: input.address, page });
     if (!saved.historyPageComplete) await tasks.enqueue("syncTonTestnetObservations", { ...input, consecutiveFailures: 0 }, { delay: 2 });
     return { status: saved.historyPageComplete ? "completed" : "requeued", ...saved };
-  } finally { await cache.delete(lockKey); }
+  } finally { try { await cache.delete(lockKey); } catch {} }
 }
 
 export async function handleTonTestnetSQLite({ route, method, query, body, telegramUserId, db, fetch, tasks }) {
