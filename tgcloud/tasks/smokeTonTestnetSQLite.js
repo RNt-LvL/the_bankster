@@ -6,7 +6,7 @@ export default async function () {
   const organizationId = "ton_sqlite_smoke_" + suffix;
   const telegramUserId = 900000000000000 + Math.floor(Math.random() * 1000000);
   const userId = "tg_" + telegramUserId;
-  const address = "0QDKbjIcfM6ezt8KjKJJLshZJJSqX7XOA4ff-W72r5gqPleK";
+  const address = "0QD-SuoCHsCL2pIZfE8IAKsjc0aDpDUQAoo-ALHl2mje04A-";
   let queued = null;
   try {
     await db.run(
@@ -82,6 +82,7 @@ export default async function () {
       "SELECT count(*) AS total FROM asset_chain_observations WHERE organization_id=:org AND finality_status <> 'unverified'",
       { ":org": organizationId }
     );
+    if (Number(observations?.total ?? 0) < 1) throw new Error("TON_SQLITE_TESTNET_TRANSACTION_NOT_FOUND");
     if (Number(credited?.total ?? 0) !== 0 || Number(invalidFinality?.total ?? 0) !== 0) {
       throw new Error("TON_SQLITE_CREDIT_OR_FINALITY_GUARD_FAILED");
     }
