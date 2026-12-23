@@ -53,6 +53,11 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
     );
     const user = await db.get("SELECT id FROM app_users WHERE auth_subject = :subject LIMIT 1", { ":subject": "telegram:" + telegramUserId });
     if (!user) return result(503, { error: "service_unavailable" });
+    const existingMembership = await db.get(
+      "SELECT id FROM organization_memberships WHERE organization_id = :org AND user_id = :user AND deleted_at IS NULL LIMIT 1",
+      { ":org": invite.organization_id, ":user": user.id }
+    );
+    if (existingMembership) return result(409, { error: "already_a_member" });
     const updated = await db.run(
       "UPDATE organization_invitations SET accepted_at = :now, accepted_by_user_id = :user WHERE id = :id AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > :now RETURNING organization_id, role",
       { ":now": nowSeconds(), ":user": user.id, ":id": invite.id }
