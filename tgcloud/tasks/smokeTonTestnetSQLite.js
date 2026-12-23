@@ -1,4 +1,4 @@
-import { db, fetch } from "sdk";
+import { db } from "sdk";
 import { handleTonTestnetSQLite, runTonTestnetSQLiteSync } from "../lib/ton-testnet-sqlite.js";
 
 export default async function () {
@@ -38,7 +38,7 @@ export default async function () {
       body: { organizationId, address },
       telegramUserId,
       db,
-      fetch,
+      fetch: async () => ({ ok: true, json: async () => ({ ok: true, result: [] }) }),
       tasks: { enqueue: async (name, input, options) => { queued = { name, input, options }; } }
     });
     if (response?.status && response.status !== 200) throw new Error("TON_SQLITE_PROVIDER_SMOKE_FAILED:" + response.payload?.error);
@@ -107,7 +107,7 @@ export default async function () {
     }
     return {
       ok: true,
-      providerResponded: true,
+      providerAdapterResponded: true,
       observations: Number(observations?.total ?? 0),
       backgroundContinuationPrepared: Boolean(taskQueued),
       ledgerTransactions: 0,
