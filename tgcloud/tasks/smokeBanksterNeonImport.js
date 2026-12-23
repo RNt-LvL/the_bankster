@@ -102,7 +102,7 @@ export default async function () {
   await db.run(sql`DELETE FROM organization_memberships WHERE organization_id = ${organizationId}`);
   await db.run(sql`DELETE FROM organizations WHERE id = ${organizationId}`);
   await db.run(sql`DELETE FROM app_users WHERE id IN (${ownerId}, ${memberId})`);
-  return { ok: true, importedRows: 8, parity: true, idempotent: true, cleaned: true };
+  return { ok: true, importedRows: 9, parity: true, idempotent: true, cleaned: true };
   } finally {
     await cleanup();
   }
