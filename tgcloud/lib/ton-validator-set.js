@@ -43,7 +43,7 @@ function readLabel(cell, state, maxLength) {
     while (true) {
       if (state.offset >= cell.bitLength) fail("validator_label_truncated");
       const next = number(cell, state, 1);
-      if (next === 1) break;
+      if (next === 0) break;
       length += 1;
       if (length > maxLength) fail("validator_label_too_long");
     }
