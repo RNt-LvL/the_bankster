@@ -145,6 +145,31 @@ export default async function () {
       updateCreditBlocked = String(error?.message ?? error).includes("TON_CREDIT_DISABLED_UNTIL_VERIFIER_INTEGRATION");
     }
     if (!updateCreditBlocked) throw new Error("TON_CREDIT_UPDATE_GUARD_DID_NOT_BLOCK");
+    let ledgerInsertBlocked = false;
+    try {
+      await db.run(
+        "INSERT INTO asset_ledger_entries (id,organization_id,transaction_id,account_id,asset_code,network,direction,amount_atomic) " +
+        "VALUES (:id,:org,'smoke-tx','smoke-account','TON','ton-testnet','credit','1')",
+        { ":id": "ton_ledger_guard_insert_" + suffix, ":org": organizationId }
+      );
+    } catch (error) {
+      ledgerInsertBlocked = String(error?.message ?? error).includes("TON_CREDIT_DISABLED_UNTIL_VERIFIER_INTEGRATION");
+    }
+    if (!ledgerInsertBlocked) throw new Error("TON_LEDGER_INSERT_GUARD_DID_NOT_BLOCK");
+
+    const nonTonLedgerId = "ton_ledger_guard_update_" + suffix;
+    await db.run(
+      "INSERT INTO asset_ledger_entries (id,organization_id,transaction_id,account_id,asset_code,network,direction,amount_atomic) " +
+      "VALUES (:id,:org,'smoke-tx','smoke-account','USD','bank','credit','1')",
+      { ":id": nonTonLedgerId, ":org": organizationId }
+    );
+    let ledgerUpdateBlocked = false;
+    try {
+      await db.run("UPDATE asset_ledger_entries SET asset_code='TON',network='ton-testnet' WHERE id=:id", { ":id": nonTonLedgerId });
+    } catch (error) {
+      ledgerUpdateBlocked = String(error?.message ?? error).includes("TON_CREDIT_DISABLED_UNTIL_VERIFIER_INTEGRATION");
+    }
+    if (!ledgerUpdateBlocked) throw new Error("TON_LEDGER_UPDATE_GUARD_DID_NOT_BLOCK");
     return {
       ok: true,
       providerAdapterResponded: true,
@@ -154,7 +179,9 @@ export default async function () {
       deposits: 0,
       finality: "unverified",
       creditGuardBlocked: true,
-      creditUpdateGuardBlocked: true
+      creditUpdateGuardBlocked: true,
+      ledgerInsertGuardBlocked: true,
+      ledgerUpdateGuardBlocked: true
     };
   } finally {
     await db.run("DELETE FROM asset_chain_observation_checks WHERE organization_id=:org", { ":org": organizationId });
