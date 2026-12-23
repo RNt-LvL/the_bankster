@@ -149,3 +149,15 @@ The ordered gates for real Telegram identity, targeted backend deployment, produ
 - The active Telegram Serverless app's `tgcloud/lib/backend-config.js` still points at the isolated test branch `br-gentle-salad-bgd000mg`. No app endpoint routing change has been deployed.
 - Attempted to disable Neon autosuspend for the shadow compute using `suspend_timeout_seconds: -1`; Neon rejected the change because this account does not permit modifying the suspend interval. Current compute autoscaling remains 0.25–1 CU with the account's existing suspend policy.
 - No production BotFather URL, production Neon branch, or legacy Render service was changed.
+
+
+## Stage 7 — production-branch Neon Function bootstrap (2026-12-23)
+
+**Status: deployed; database health verified; Telegram secret still required**
+
+- Created Neon Function `banksterapi` on the existing production branch `br-little-pond-bg08380j`, using Node.js 24 and the production branch's least-privilege `bankster_runtime_login` connection.
+- Active deployment 1 completed successfully. The health endpoint returned `ok: true`, `databaseConfigured: true`, and `databaseReady: true`.
+- The production function currently has only `BANKSTER_DATABASE_URL`. It does not yet have `TELEGRAM_BOT_TOKEN`, so authenticated B2B/TON requests are not enabled.
+- No production schema migration or data mutation was performed. Existing legacy Render service and BotFather URL remain unchanged.
+- The production function is not yet referenced by the deployed Mini App; no user traffic has been routed to it.
+- A first attempt to set concurrency was rejected because concurrency is not available as a configurable parameter on this Neon project; deployment completed with the platform-reported concurrency setting.
