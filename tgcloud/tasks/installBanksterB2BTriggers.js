@@ -18,7 +18,12 @@ const TRIGGERS = [
 ];
 
 export default async function () {
-  for (const statement of TRIGGERS) await db.run(statement);
+  for (const statement of TRIGGERS) {
+    const name = statement.match(/CREATE TRIGGER IF NOT EXISTS ([A-Za-z0-9_]+)/)?.[1];
+    if (!name) throw new Error("BANKSTER_TRIGGER_NAME_INVALID");
+    const existing = await db.get("SELECT name FROM sqlite_master WHERE type='trigger' AND name=:name", { ":name": name });
+    if (!existing) await db.run(statement);
+  }
   const rows = await db.all("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'bankster_%'");
   if (rows.length !== TRIGGERS.length) throw new Error("BANKSTER_B2B_TRIGGERS_INCOMPLETE");
   return { ok: true, installed: rows.length };
