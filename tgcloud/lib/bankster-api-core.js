@@ -57,7 +57,6 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
     if (input.method === "GET") {
       const local = await readB2BFromSQLite({ route, query, telegramUserId: verifiedUserId, db });
       if (local !== null) return local;
-      if (route === "b2bOrganizations") return { data: [] };
       return response(503, { error: "sqlite_route_unavailable" });
     }
     const writeScope = typeof body.organizationId === "string" && body.organizationId
