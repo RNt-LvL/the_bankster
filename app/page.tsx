@@ -254,6 +254,28 @@ export default function Home() {
         }
         setOrganizationId(workspaceData.organizationId);
         if (!requestedOrganizationId) setSelectedOrganizationId(workspaceData.organizationId);
+
+        // Import only after Telegram has authenticated the caller and the
+        // complete organization list confirms that this user is the owner.
+        const selectedOrganization = availableOrganizations.find(
+          (item) => item.organizationId === workspaceData.organizationId
+        );
+        if (selectedOrganization?.role === "owner") {
+          const migrationResponse = await banksterApiFetch("/api/b2b/migrate", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ organizationId: workspaceData.organizationId }),
+            signal: controller.signal
+          });
+          const migrationPayload = await migrationResponse.json().catch(() => ({}));
+          if (!migrationResponse.ok && migrationPayload.error !== "migration_already_in_progress") {
+            setBackupMessage("Workspace import is pending; the existing workspace remains available.");
+          } else if (migrationResponse.ok && migrationPayload.imported === true) {
+            setBackupMessage("Workspace data was imported and verified in Telegram SQLite.");
+          }
+        }
+
         const encodedOrganizationId = encodeURIComponent(workspaceData.organizationId);
         const [customersResponse, invoicesResponse] = await Promise.all([
           banksterApiFetch(`/api/b2b/customers?organizationId=${encodedOrganizationId}`, {
