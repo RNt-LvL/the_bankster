@@ -81,9 +81,15 @@ jobs:
           go-version-file: services/ton-proof-verifier/go.mod
           cache-dependency-path: services/ton-proof-verifier/go.sum
 
-      - name: Run TON verifier unit tests
+      - name: Resolve and verify TON verifier dependencies
         working-directory: services/ton-proof-verifier
-        run: go test ./...
+        run: go mod tidy
+
+      - name: Run TON verifier unit tests and static analysis
+        working-directory: services/ton-proof-verifier
+        run: |
+          go test ./...
+          go vet ./...
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
