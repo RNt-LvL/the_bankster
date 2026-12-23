@@ -337,3 +337,10 @@ export const banksterMigrationRuns = table("bankster_migration_runs", {
   createdAt: createdAt(),
   importedAt: integer("imported_at", { mode: "timestamp" })
 });
+
+// Global cutover state. "sqlite_only" is set only by the parity-gated cutover task.
+export const banksterRuntimeConfig = table("bankster_runtime_config", {
+  configKey: text("config_key").primaryKey(),
+  configValue: text("config_value").notNull(),
+  updatedAt: updatedAt()
+});
