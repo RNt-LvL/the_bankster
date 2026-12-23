@@ -162,7 +162,7 @@ export async function handleTonTestnetSQLite({ route, method, query, body, teleg
         }
       }
     } catch { check = null; }
-    const checkResult = check === true ? "provider_seen" : check === false ? "inconclusive" : "provider_unavailable";
+    const checkResult = check === true ? "provider_seen" : check === false ? "provider_not_found" : "provider_unavailable";
     await db.run(
       "INSERT INTO asset_chain_observation_checks (id,organization_id,observation_id,provider,check_result,checked_at) " +
       "VALUES (:id,:org,:observation,'toncenter-testnet',:result,unixepoch())",
