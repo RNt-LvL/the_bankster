@@ -35,12 +35,13 @@ export function parseTonTestnetPage(payload, address) {
 export async function fetchTonTestnetPage(address, cursor, fetchImpl) {
   const normalized = normalizeTonAddress(address);
   if (!normalized) return null;
-  const url = new URL("https://testnet.toncenter.com/api/v2/getTransactions");
-  url.searchParams.set("address", normalized);
-  url.searchParams.set("limit", "100");
-  if (cursor?.lt && cursor?.hash) { url.searchParams.set("lt", cursor.lt); url.searchParams.set("hash", cursor.hash); }
+  let url = "https://testnet.toncenter.com/api/v2/getTransactions?address=" +
+    encodeURIComponent(normalized) + "&limit=100";
+  if (cursor?.lt && cursor?.hash) {
+    url += "&lt=" + encodeURIComponent(cursor.lt) + "&hash=" + encodeURIComponent(cursor.hash);
+  }
   let response;
-  try { response = await fetchImpl(url, { headers: { accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(8000) }); }
+  try { response = await fetchImpl(url, { headers: { accept: "application/json" }, cache: "no-store" }); }
   catch { return null; }
   if (!response.ok) return null;
   let payload;
@@ -146,15 +147,12 @@ export async function handleTonTestnetSQLite({ route, method, query, body, teleg
       { ":org": organizationId, ":hash": transactionHash }
     );
     if (!target?.logical_time) return { status: 404, payload: { error: "saved_observation_not_found" } };
-    const url = new URL("https://testnet.toncenter.com/api/v2/getTransactions");
-    url.searchParams.set("address", target.address);
-    url.searchParams.set("lt", target.logical_time);
-    url.searchParams.set("hash", transactionHash);
-    url.searchParams.set("limit", "1");
-    url.searchParams.set("archival", "true");
+    const url = "https://testnet.toncenter.com/api/v2/getTransactions?address=" + encodeURIComponent(target.address) +
+      "&lt=" + encodeURIComponent(target.logical_time) + "&hash=" + encodeURIComponent(transactionHash) +
+      "&limit=1&archival=true";
     let check = null;
     try {
-      const response = await fetch(url, { headers: { accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(8000) });
+      const response = await fetch(url, { headers: { accept: "application/json" }, cache: "no-store" });
       if (response.ok) {
         const text = await response.text();
         if (text.length <= 2097152) {
