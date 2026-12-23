@@ -45,14 +45,23 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
   const body = input.body && typeof input.body === "object" && !Array.isArray(input.body) ? input.body : {};
 
   if (route === "b2bMigrationImport") {
-    return await importBanksterOrganizationFromNeon({
-      organizationId: body.organizationId,
-      initData: input.initData,
-      telegramUserId: verifiedUserId,
-      fetch,
-      db,
-      sql
-    });
+    const organizationId = typeof body.organizationId === "string" ? body.organizationId : "";
+    const importLock = "bankster:migration:import:" + organizationId;
+    if (!await cache.add(importLock, verifiedUserId, { ttl: 600 })) {
+      return response(409, { error: "migration_already_in_progress" });
+    }
+    try {
+      return await importBanksterOrganizationFromNeon({
+        organizationId,
+        initData: input.initData,
+        telegramUserId: verifiedUserId,
+        fetch,
+        db,
+        sql
+      });
+    } finally {
+      try { await cache.delete(importLock); } catch {}
+    }
   }
 
 
