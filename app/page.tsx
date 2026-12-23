@@ -16,6 +16,22 @@ function getTelegramWebApp(): TelegramMiniApp | undefined {
   return (window as unknown as { Telegram?: { WebApp?: TelegramMiniApp } }).Telegram?.WebApp;
 }
 
+/**
+ * Telegram may inject its Serverless bridge shortly after the WebApp shell.
+ * Wait briefly for that platform API instead of permanently failing auth on
+ * the first React effect tick. Never substitute a browser-provided identity.
+ */
+async function waitForTelegramServerlessClient(signal: AbortSignal) {
+  const deadline = Date.now() + 6_000;
+  while (Date.now() < deadline) {
+    if (signal.aborted) return null;
+    const client = getTelegramServerlessClient();
+    if (client) return client;
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 100));
+  }
+  return signal.aborted ? null : getTelegramServerlessClient();
+}
+
 type Mode = "personal" | "business";
 type TonTransaction = {
   hash: string | null;
@@ -802,9 +818,10 @@ export default function Home() {
 
     const controller = new AbortController();
     const loadSession = async () => {
-      const serverlessClient = getTelegramServerlessClient();
+      const serverlessClient = await waitForTelegramServerlessClient(controller.signal);
+      if (controller.signal.aborted) return;
       if (!serverlessClient) {
-        setTelegramAuthWarning("Откройте Bankster из Telegram: Serverless bridge недоступен.");
+        setTelegramAuthWarning("Telegram Serverless bridge не появился за 6 секунд. Откройте Mini App через Telegram и повторите запуск.");
         return;
       }
       const profile: unknown = await serverlessClient.call("getTelegramProfile");
