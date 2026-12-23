@@ -29,6 +29,7 @@ export const organizations = table("organizations", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   ownerUserId: text("owner_user_id").notNull(),
+  updatedByUserId: text("updated_by_user_id"),
   createdAt: createdAt(),
   updatedAt: updatedAt()
 }, (t) => ({
@@ -43,6 +44,9 @@ export const organizationMemberships = table("organization_memberships", {
   role: text("role").notNull(),
   invitedByUserId: text("invited_by_user_id"),
   joinedAt: integer("joined_at", { mode: "timestamp" }),
+  updatedByUserId: text("updated_by_user_id"),
+  deletedAt: integer("deleted_at", { mode: "timestamp" }),
+  deletedByUserId: text("deleted_by_user_id"),
   createdAt: createdAt()
 }, (t) => ({
   membershipUnique: uniqueIndex("organization_memberships_org_user_uq").on(t.organizationId, t.userId),
@@ -56,6 +60,9 @@ export const businessCustomers = table("business_customers", {
   name: text("name").notNull(),
   email: text("email").notNull(),
   createdByUserId: text("created_by_user_id").notNull(),
+  updatedByUserId: text("updated_by_user_id"),
+  deletedAt: integer("deleted_at", { mode: "timestamp" }),
+  deletedByUserId: text("deleted_by_user_id"),
   createdAt: createdAt(),
   updatedAt: updatedAt()
 }, (t) => ({
@@ -74,6 +81,7 @@ export const businessInvoices = table("business_invoices", {
   status: text("status").notNull().default("draft"),
   description: text("description"),
   dueDate: text("due_date"),
+  voidedByUserId: text("voided_by_user_id"),
   createdByUserId: text("created_by_user_id").notNull(),
   createdAt: createdAt(),
   updatedAt: updatedAt()
@@ -111,7 +119,8 @@ export const organizationInvitations = table("organization_invitations", {
   expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
   acceptedAt: integer("accepted_at", { mode: "timestamp" }),
   acceptedByUserId: text("accepted_by_user_id"),
-  revokedAt: integer("revoked_at", { mode: "timestamp" })
+  revokedAt: integer("revoked_at", { mode: "timestamp" }),
+  revokedByUserId: text("revoked_by_user_id")
 }, (t) => ({
   tokenHashUnique: uniqueIndex("organization_invitations_token_hash_uq").on(t.tokenHash),
   roleCheck: check("organization_invitations_role_check", sql`${t.role} in ('admin', 'accountant', 'viewer')`),
@@ -314,6 +323,7 @@ export const banksterMigrationRuns = table("bankster_migration_runs", {
   id: text("id").primaryKey(),
   sourceVersion: integer("source_version").notNull(),
   sourceDigest: text("source_digest").notNull(),
+  status: text("status").notNull().default("importing"),
   rowCounts: json("row_counts").notNull().default({}),
-  importedAt: createdAt()
+  importedAt: integer("imported_at", { mode: "timestamp" })
 });
