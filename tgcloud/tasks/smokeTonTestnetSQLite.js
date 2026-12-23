@@ -132,6 +132,19 @@ export default async function () {
       creditBlocked = String(error?.message ?? error).includes("TON_CREDIT_DISABLED_UNTIL_VERIFIER_INTEGRATION");
     }
     if (!creditBlocked) throw new Error("TON_CREDIT_GUARD_DID_NOT_BLOCK");
+    const observedDepositId = "ton_credit_guard_update_" + suffix;
+    await db.run(
+      "INSERT INTO asset_deposits (id,organization_id,account_id,asset_code,network,deposit_address,transaction_hash,message_index,amount_atomic,confirmations,status) " +
+      "VALUES (:id,:org,'smoke-account','TON','ton-testnet',:address,:hash,0,'1',0,'observed')",
+      { ":id": observedDepositId, ":org": organizationId, ":address": normalizedAddress, ":hash": "D".repeat(64) }
+    );
+    let updateCreditBlocked = false;
+    try {
+      await db.run("UPDATE asset_deposits SET status='credited' WHERE id=:id", { ":id": observedDepositId });
+    } catch (error) {
+      updateCreditBlocked = String(error?.message ?? error).includes("TON_CREDIT_DISABLED_UNTIL_VERIFIER_INTEGRATION");
+    }
+    if (!updateCreditBlocked) throw new Error("TON_CREDIT_UPDATE_GUARD_DID_NOT_BLOCK");
     return {
       ok: true,
       providerAdapterResponded: true,
@@ -140,7 +153,8 @@ export default async function () {
       ledgerTransactions: 0,
       deposits: 0,
       finality: "unverified",
-      creditGuardBlocked: true
+      creditGuardBlocked: true,
+      creditUpdateGuardBlocked: true
     };
   } finally {
     await db.run("DELETE FROM asset_chain_observation_checks WHERE organization_id=:org", { ":org": organizationId });
