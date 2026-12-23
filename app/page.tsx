@@ -834,8 +834,19 @@ export default function Home() {
 
     loadSession().catch((error: unknown) => {
       if (!controller.signal.aborted) {
-        console.warn("[telegram-auth] session initialization failed", error instanceof Error ? error.name : "unknown");
-        setTelegramAuthWarning("Не удалось связаться с сервером авторизации. Проверьте интернет и заново откройте Mini App через меню бота.");
+        const details = error && typeof error === "object"
+          ? error as { type?: unknown; status?: unknown; parameters?: unknown }
+          : {};
+        const errorType = typeof details.type === "string"
+          ? details.type
+          : error instanceof Error ? error.name : "UNKNOWN";
+        const status = typeof details.status === "number" ? ` · HTTP ${details.status}` : "";
+        const parameters = details.parameters && typeof details.parameters === "object"
+          ? details.parameters as { code?: unknown }
+          : {};
+        const code = typeof parameters.code === "string" ? ` · ${parameters.code}` : "";
+        console.warn("[telegram-auth] session initialization failed", { type: errorType, status: details.status, code: parameters.code });
+        setTelegramAuthWarning(`Ошибка авторизации Telegram Serverless: ${errorType}${status}${code}. Это диагностический код; секретные данные не отображаются.`);
       }
     });
     return () => controller.abort();
