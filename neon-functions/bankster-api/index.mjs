@@ -99,7 +99,7 @@ async function readB2B(route, query, identity) {
         ["business_customers", "SELECT id, organization_id, name, email, created_by_user_id, created_at, updated_at FROM public.business_customers WHERE organization_id = $1 ORDER BY id"],
         ["business_invoices", "SELECT id, organization_id, customer_id, amount::text AS amount, currency, status, description, created_by_user_id, created_at, updated_at, due_date FROM public.business_invoices WHERE organization_id = $1 ORDER BY id"],
         ["organization_audit_events", "SELECT id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata, created_at FROM public.organization_audit_events WHERE organization_id = $1 ORDER BY id"],
-        ["organization_invitations", "SELECT id, organization_id, token_hash, role, created_by_user_id, created_at, expires_at, accepted_at, accepted_by_user_id, revoked_at WHERE organization_id = $1 ORDER BY id"],
+        ["organization_invitations", "SELECT id, organization_id, token_hash, role, created_by_user_id, created_at, expires_at, accepted_at, accepted_by_user_id, revoked_at FROM public.organization_invitations WHERE organization_id = $1 ORDER BY id"],
         ["asset_accounts", "SELECT * FROM public.asset_accounts WHERE organization_id = $1 ORDER BY id"],
         ["asset_ledger_transactions", "SELECT * FROM public.asset_ledger_transactions WHERE organization_id = $1 ORDER BY id"],
         ["asset_ledger_entries", "SELECT * FROM public.asset_ledger_entries WHERE organization_id = $1 ORDER BY id"],
