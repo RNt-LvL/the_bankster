@@ -8,14 +8,22 @@ export function normalizeTonAddress(value) {
     return workchain + ":" + raw[2].toLowerCase();
   }
   if (!/^[A-Za-z0-9_-]{48}$/.test(value)) return null;
-  let bytes;
-  try {
-    const binary = atob(value.replace(/-/g, "+").replace(/_/g, "/"));
-    if (binary.length !== 36) return null;
-    bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-  } catch {
-    return null;
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const encoded = value.replace(/-/g, "+").replace(/_/g, "/");
+  const decoded = [];
+  let accumulator = 0, bitCount = 0;
+  for (const char of encoded) {
+    const digit = alphabet.indexOf(char);
+    if (digit < 0) return null;
+    accumulator = (accumulator << 6) | digit;
+    bitCount += 6;
+    if (bitCount >= 8) {
+      bitCount -= 8;
+      decoded.push((accumulator >> bitCount) & 0xff);
+    }
   }
+  if (decoded.length !== 36 || bitCount !== 0) return null;
+  const bytes = Uint8Array.from(decoded);
   const addressTag = bytes[0] & 0x7f;
   if (addressTag !== 0x11 && addressTag !== 0x51) return null;
   let crc = 0;
