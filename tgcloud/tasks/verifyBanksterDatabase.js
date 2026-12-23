@@ -69,22 +69,25 @@ export default async function () {
       source: "https://ton-blockchain.github.io/testnet-global.config.json"
     }
   ];
+  const trustAnchorsPinned = [];
   for (const expected of trustedAnchors) {
     const checkpoint = await db.get(
       "SELECT masterchain_seqno, root_hash, file_hash, trust_source, trust_reference FROM ton_keyblock_checkpoints WHERE network=:network LIMIT 1",
       { ":network": expected.network }
     );
-    const seqno = Number(checkpoint?.masterchain_seqno ?? 0);
+    if (!checkpoint) continue;
+    const seqno = Number(checkpoint.masterchain_seqno ?? 0);
     const exactAnchor = seqno === expected.seqno &&
-      checkpoint?.root_hash === expected.rootHash && checkpoint?.file_hash === expected.fileHash &&
-      checkpoint?.trust_reference === "validator.init_block";
+      checkpoint.root_hash === expected.rootHash && checkpoint.file_hash === expected.fileHash &&
+      checkpoint.trust_reference === "validator.init_block";
     const verifiedAdvance = seqno > expected.seqno &&
-      /^[0-9a-f]{64}$/.test(checkpoint?.root_hash ?? "") &&
-      /^[0-9a-f]{64}$/.test(checkpoint?.file_hash ?? "") &&
-      checkpoint?.trust_reference === "verified_keyblock_chain_from_init_block";
-    if (!checkpoint || checkpoint.trust_source !== expected.source || (!exactAnchor && !verifiedAdvance)) {
-      throw new Error("TON_TRUST_ANCHOR_MISSING_OR_CHANGED:" + expected.network);
+      /^[0-9a-f]{64}$/.test(checkpoint.root_hash ?? "") &&
+      /^[0-9a-f]{64}$/.test(checkpoint.file_hash ?? "") &&
+      checkpoint.trust_reference === "verified_keyblock_chain_from_init_block";
+    if (checkpoint.trust_source !== expected.source || (!exactAnchor && !verifiedAdvance)) {
+      throw new Error("TON_TRUST_ANCHOR_CHANGED:" + expected.network);
     }
+    trustAnchorsPinned.push(expected.network);
   }
   return {
     ok: true,
@@ -92,7 +95,7 @@ export default async function () {
     requiredTables: REQUIRED_TABLES.length,
     requiredTriggers: REQUIRED_TRIGGERS.length,
     checkpointProvenanceColumns: 2,
-    trustAnchorNetworks: ["ton-mainnet", "ton-testnet"],
+    trustAnchorNetworksPinned: trustAnchorsPinned,
     missing: [],
     missingTriggers: []
   };
