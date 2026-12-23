@@ -27,15 +27,28 @@ export default async function ({ networks = ["ton-testnet"], confirmation } = {}
       { ":network": network }
     );
     if (existing) {
-      const exact = Number(existing.masterchain_seqno) === block.seqno &&
+      const existingSeqno = Number(existing.masterchain_seqno);
+      const exact = existingSeqno === block.seqno &&
         existing.workchain === block.workchain &&
         String(existing.shard) === block.shard &&
         existing.root_hash === block.rootHash &&
         existing.file_hash === block.fileHash &&
         existing.trust_source === anchor.sourceUrl &&
         existing.trust_reference === "validator.init_block";
-      if (!exact) throw new Error("TON_TRUST_ANCHOR_CONFLICT:" + network);
-      results.push({ network, alreadyPinned: true, seqno: block.seqno });
+      const verifiedAdvance = existingSeqno > block.seqno &&
+        existing.workchain === block.workchain &&
+        String(existing.shard) === block.shard &&
+        /^[0-9a-f]{64}$/.test(existing.root_hash ?? "") &&
+        /^[0-9a-f]{64}$/.test(existing.file_hash ?? "") &&
+        existing.trust_source === anchor.sourceUrl &&
+        existing.trust_reference === "verified_keyblock_chain_from_init_block";
+      if (!exact && !verifiedAdvance) throw new Error("TON_TRUST_ANCHOR_CONFLICT:" + network);
+      results.push({
+        network,
+        alreadyPinned: exact,
+        advancedCheckpoint: verifiedAdvance,
+        seqno: existingSeqno
+      });
       continue;
     }
 
