@@ -36,7 +36,8 @@ const REQUIRED_COLUMNS = Object.freeze({
   business_customers: ["deleted_at", "deleted_by_user_id", "updated_by_user_id"],
   business_invoices: ["voided_by_user_id"],
   organization_invitations: ["revoked_by_user_id"],
-  organizations: ["updated_by_user_id"]
+  organizations: ["updated_by_user_id"],
+  ton_keyblock_checkpoints: ["trust_source", "trust_reference"]
 });
 
 export default async function () {
@@ -54,12 +55,24 @@ export default async function () {
   const installed = new Set(triggers.map((row) => row.name));
   const missingTriggers = REQUIRED_TRIGGERS.filter((name) => !installed.has(name));
   if (missingTriggers.length) throw new Error("BANKSTER_TRIGGERS_INCOMPLETE:" + missingTriggers.join(","));
+  const testnetCheckpoint = await db.get(
+    "SELECT masterchain_seqno, root_hash, file_hash, trust_source, trust_reference FROM ton_keyblock_checkpoints WHERE network='ton-testnet' LIMIT 1",
+    {}
+  );
+  if (!testnetCheckpoint || Number(testnetCheckpoint.masterchain_seqno) !== 58834988 ||
+      testnetCheckpoint.root_hash !== "8c711614c06a513e026dd1456f2f01a3b5b412f5a99ff1b050e23e9b103231d9" ||
+      testnetCheckpoint.file_hash !== "898c25a4599a33bea0b442e80ec3877461eaac824b497ebbbc670f7d077925d7" ||
+      testnetCheckpoint.trust_source !== "https://ton-blockchain.github.io/testnet-global.config.json" ||
+      testnetCheckpoint.trust_reference !== "validator.init_block") {
+    throw new Error("TON_TESTNET_TRUST_ANCHOR_MISSING_OR_CHANGED");
+  }
   return {
     ok: true,
     schemaVersion: 6,
     requiredTables: REQUIRED_TABLES.length,
     requiredTriggers: REQUIRED_TRIGGERS.length,
     checkpointProvenanceColumns: 2,
+    testnetTrustAnchorSeqno: 58834988,
     missing: [],
     missingTriggers: []
   };
