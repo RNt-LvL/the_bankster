@@ -2,6 +2,8 @@ name: Deploy Telegram Serverless
 
 on:
   workflow_dispatch:
+  push:
+    branches: [migration/telegram-serverless]
 
 permissions:
   contents: read
@@ -23,8 +25,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: miniapp-vite/package.json
 
       - name: Install Mini App dependencies
         run: npm install --prefix miniapp-vite --no-audit --no-fund
