@@ -214,7 +214,7 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
   await db.run(sql`UPDATE bankster_migration_runs
     SET source_version = 1, source_digest = ${digest}, status = 'complete',
         row_counts = ${JSON.stringify(actual)}, imported_at = unixepoch()
-    WHERE id = ${organizationId} AND status = 'importing'`);
+    WHERE id = ${organizationId} AND status = 'importing' AND source_digest = ${digest}`);
   const completed = await db.get(sql`SELECT status,source_digest FROM bankster_migration_runs WHERE id = ${organizationId}`);
   if (completed?.status !== "complete" || completed.source_digest !== digest) {
     return { status: 409, payload: { error: "migration_completion_marker_failed" } };
