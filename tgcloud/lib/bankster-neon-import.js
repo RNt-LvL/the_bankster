@@ -2,7 +2,6 @@ import { db } from "sdk";
 import { sql } from "sdk/db";
 
 const SOURCE_TABLES = Object.freeze({
-  organization_memberships: ["organization_id", "user_id", "role", "invited_by_user_id", "joined_at", "created_at"],
   business_customers: ["id", "organization_id", "name", "email", "created_by_user_id", "created_at", "updated_at"],
   business_invoices: ["id", "organization_id", "customer_id", "amount", "currency", "status", "description", "due_date", "created_by_user_id", "created_at", "updated_at"],
   organization_audit_events: ["id", "organization_id", "actor_user_id", "event_type", "subject_type", "subject_id", "metadata", "created_at"],
@@ -57,9 +56,10 @@ async function insertIgnore(tableName, columns, row) {
 }
 
 async function countFor(tableName, organizationId) {
-  const row = await db.get(sql.raw(
-    "SELECT count(*) AS total FROM " + tableName + " WHERE organization_id = " + "'" + organizationId.replace(/'/g, "''") + "'"
-  ));
+  const row = await db.get(
+    "SELECT count(*) AS total FROM " + tableName + " WHERE organization_id = :org",
+    { ":org": organizationId }
+  );
   return Number(row?.total ?? 0);
 }
 
@@ -69,7 +69,7 @@ async function digestExport(data) {
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export async function importBanksterOrganizationFromNeon({ organizationId, initData, fetch }) {
+export async function importBanksterOrganizationFromNeon({ organizationId, initData, telegramUserId, fetch }) {
   if (typeof organizationId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(organizationId) ||
       typeof initData !== "string" || initData.length < 1 || initData.length > 8192) {
     return { status: 400, payload: { error: "invalid_migration_request" } };
@@ -86,7 +86,7 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
   });
   let payload;
   try { payload = await response.json(); } catch { return { status: 503, payload: { error: "migration_export_unavailable" } }; }
-  if (!response.ok || !payload?.data?.organization || !payload?.data?.tables) {
+  if (!response.ok || !payload?.data?.organization || !payload?.data?.tables || payload?.identity?.telegramUserId !== telegramUserId) {
     return { status: response.status || 503, payload: { error: payload?.error ?? "migration_export_unavailable" } };
   }
 
@@ -128,7 +128,7 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
     }
   }
 
-  const expected = { ...(exported.counts ?? {}), app_users: users.length, organizations: 1 };
+  const expected = { ...(exported.counts ?? {}), organizations: 1 };
   const actual = {};
   for (const tableName of Object.keys(SOURCE_TABLES)) {
     actual[tableName] = await countFor(tableName, organizationId);
