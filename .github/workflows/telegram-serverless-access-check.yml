@@ -245,50 +245,6 @@ jobs:
           git push origin HEAD:refs/heads/"$BUNDLE_BRANCH"
 
 
-  deploy-production-neon-export:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[deploy-neon]')
-    needs: [validate, live-test-branch-smoke]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Check out the tested migration branch
-        uses: actions/checkout@v4
-        with:
-          ref: migration/telegram-serverless
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
-      - name: Bundle the owner-scoped export route
-        working-directory: neon-functions/bankster-api
-        run: |
-          npm install --omit=dev --no-audit --no-fund
-          mkdir -p dist
-          cp index.mjs telegram-initdata.mjs b2b-validation.mjs authorization.mjs ton-address.mjs ton-testnet.mjs ton-testnet-reconcile.mjs package.json dist/
-          cp -R node_modules dist/node_modules
-          cd dist
-          zip -qr banksterapi.zip index.mjs telegram-initdata.mjs b2b-validation.mjs authorization.mjs ton-address.mjs ton-testnet.mjs ton-testnet-reconcile.mjs package.json node_modules
-
-      - name: Deploy tested function bundle to production branch
-        env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-        working-directory: neon-functions/bankster-api/dist
-        run: |
-          if [ -z "$NEON_API_KEY" ]; then
-            echo "::notice::Skipping automated production deploy; the tested export bundle is deployed through the connected Neon deployment tool."
-            exit 0
-          fi
-          curl --fail --silent --show-error --max-time 120 \
-            -X POST "https://console.neon.tech/api/v2/projects/rough-smoke-39343281/branches/br-little-pond-bg08380j/functions/banksterapi/deployments" \
-            -H "Authorization: Bearer $NEON_API_KEY" \
-            -F "zip=@banksterapi.zip;type=application/zip" \
-            -F "runtime=nodejs24" \
-            -o /tmp/neon-deployment.json
-          cat /tmp/neon-deployment.json
-          node -e 'const d=require("/tmp/neon-deployment.json"); const status=d.current_deployment?.status ?? d.status; if (status && !["pending","building","completed"].includes(status)) process.exit(1)'
-
   check-access:
     needs: validate
     runs-on: ubuntu-latest
