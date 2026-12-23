@@ -1,5 +1,6 @@
 import { verifyTONMerkleProofRoot } from "../lib/ton-cell-hash.js";
 import { parseTONValidatorSetConfigCell } from "../lib/ton-validator-set.js";
+import { verifyTONBlockSignatureQuorum } from "../lib/ton-masterchain-signature-check.js";
 import {
   tonBlockSignatureMessage,
   tonValidatorNodeId,
@@ -68,6 +69,30 @@ export default async function () {
   }
   const blockMessage = tonBlockSignatureMessage(trustedBodyHash, trustedBodyHash);
   if (blockMessage.length !== 68) throw new Error("TON_BLOCK_SIGNATURE_MESSAGE_SMOKE_FAILED");
+  const generated = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const generatedPublicKey = new Uint8Array(await crypto.subtle.exportKey("raw", generated.publicKey));
+  const generatedPublicKeyHex = Array.from(generatedPublicKey, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const generatedValidatorId = await tonValidatorNodeId(generatedPublicKeyHex);
+  const testBlockId = {
+    workchain: -1,
+    shard: "-9223372036854775808",
+    seqno: 58834989,
+    rootHashHex: trustedBodyHash,
+    fileHashHex: trustedBodyHash
+  };
+  const testBlockMessage = tonBlockSignatureMessage(testBlockId.rootHashHex, testBlockId.fileHashHex);
+  const generatedSignature = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, generated.privateKey, testBlockMessage));
+  const generatedSignatureHex = Array.from(generatedSignature, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const quorum = await verifyTONBlockSignatureQuorum({
+    blockId: testBlockId,
+    genUtime: 150,
+    validatorSet: { utimeSince: 100, utimeUntil: 200, validators: [{ idHex: generatedValidatorId, publicKeyHex: generatedPublicKeyHex, weight: "10" }] },
+    signatures: [{ validatorIdHex: generatedValidatorId, signatureHex: generatedSignatureHex }]
+  });
+  if (!quorum.signatureQuorumVerified || quorum.validatorSetAuthenticated ||
+      quorum.masterchainContinuityVerified || quorum.finalityVerified || quorum.creditAuthorized) {
+    throw new Error("TON_BLOCK_SIGNATURE_QUORUM_SMOKE_FAILED");
+  }
   return {
     ok: true,
     cellHash: true,
@@ -76,6 +101,9 @@ export default async function () {
     validatorNodeId: true,
     validatorSetParsing: true,
     blockSignaturePayload: true,
+    blockSignatureQuorum: true,
+    validatorSetAuthenticated: false,
+    finalityVerified: false,
     creditAuthorized: false
   };
 }
