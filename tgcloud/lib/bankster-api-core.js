@@ -93,7 +93,7 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
         if (local !== null) return local;
         // A completed organization must never fall back to Neon: doing so can
         // hide a SQLite parity defect and mix two sources of truth.
-        if (marker) return response(503, { error: "sqlite_route_unavailable" });
+        if (marker || migratedMembership) return response(503, { error: "sqlite_route_unavailable" });
       } else {
         return await writeB2BToSQLite({ route, method: input.method, query, body, telegramUserId: verifiedUserId, db });
       }
