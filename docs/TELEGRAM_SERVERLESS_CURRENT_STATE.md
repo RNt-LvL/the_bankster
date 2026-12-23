@@ -1,9 +1,10 @@
 # Telegram Serverless — current migration state
 
-Last verified: 2026-12-23 10:22 UTC  
+Last verified: 2026-12-23 10:30 UTC  
 Repository: `RNt-LvL/the_bankster`  
 Migration branch: `migration/telegram-serverless`  
-Latest implementation commit: `71209a637c388e2283296e466eec1fb38d0ac49a`  
+Latest implementation commit: `d34a88f4f3109cf2db7f08c62351c041e5d0f2b8`  
+Mainline sync merge commit: `d41b7a5f66a7274b4192c71121211d2781939682`  
 Deployment concurrency fix: `7dff57980494597af81861569dde23771948d24b`  
 PR: [#57](https://github.com/RNt-LvL/the_bankster/pull/57) — open, draft, not merged; GitHub currently reports it is not mergeable.
 
@@ -15,7 +16,7 @@ This file is the current source of truth. Older stage documents are historical a
 - Previous Render deployment remains available as rollback: `https://bankster-cdn.onrender.com`. Do not remove it during the rollback window.
 - Latest completed static deployment run `51307669871` passed validation, access check, isolated Neon smoke, static deployment, hosted app smoke, and production Neon health smoke. The app shell returned HTTP 200 and its assets/manifest/icon checks passed.
 - A fresh public fetch shows the personal Accounts shell in demo/empty state. This proves public static hosting only; it is not a Telegram launch and does not prove signed Telegram identity or Business Workspace loading.
-- Latest code-only CI run `51308145967` is validating the new shared deployment lock. Go tests/static analysis, Node tests, and TypeScript checks have passed; remaining build/deploy steps are still running.
+- Latest full verification/deployment run `51309441578` completed successfully: Go tests/static analysis, Node tests, TypeScript, Next.js/Vite builds, static output checks, CLI access check, isolated Neon smoke, hosted Mini App smoke, and production Neon health/auth smoke all passed. The static workflow's final `tgcloud fetch` reported snapshot revision 103 and no further module changes to deploy because the preceding backend workflow had already synchronized the same tree.
 - Russian-network reachability has not been independently verified.
 
 ## Deployed backend and data routing
@@ -26,13 +27,17 @@ This file is the current source of truth. Older stage documents are historical a
 - Runtime backend mode is `neon_fallback`. Every B2B read/write routes to Neon regardless of legacy SQLite import markers. SQLite B2B routing is used only in explicit `sqlite_only` mode.
 - Business Workspace bootstrap does not copy organization data from Neon into Telegram SQLite.
 - The legacy `b2bMigrationImport` endpoint is now a safe no-op in Neon-primary mode (`source: neon_primary)); an automated test asserts it does not call the importer or write to SQLite. The obsolete owner-facing “Retry import” action was removed from the Mini App.
-- The Mini App now waits up to six seconds for Telegram's Serverless bridge before declaring it unavailable. Business status text distinguishes missing Telegram login from an unavailable workspace. This change is deployed; it still needs confirmation through a real Telegram launch.
+- The Mini App now waits up to six seconds for Telegram's Serverless bridge before declaring it unavailable. Business status text distinguishes missing Telegram login from an unavailable workspace. A visible “Retry connection” action now retries Telegram profile authentication or reloads Business Workspace data, depending on which stage failed. This change is deployed; it still needs confirmation through a real Telegram launch.
 - The production migration status task reports one legacy completed SQLite migration marker. That marker does not override Neon routing.
 - The latest inspected production counts were one organization, one customer, one membership, one invitation/audit record, and zero invoices. These are counts only; no customer records, balances, or payment data were modified by migration work.
 
 ## Deployment serialization
 
-Both the backend workflow and static Mini App workflow can publish to the same Telegram Serverless snapshot. A concurrent publish previously failed when the server revision advanced during upload. The static workflow now shares the backend workflow's repository-wide concurrency group `bankster-telegram-serverless-deploy`, with cancellation disabled, so publications queue instead of racing. Latest validation of this change is in progress.
+Both the backend workflow and static Mini App workflow can publish to the same Telegram Serverless snapshot. A concurrent publish previously failed when the server revision advanced during upload. The static workflow now shares the backend workflow's repository-wide concurrency group `bankster-telegram-serverless-deploy`, with cancellation disabled, so publications queue instead of racing. The latest run completed successfully without a snapshot conflict.
+
+## Mainline synchronization
+
+The migration branch was synchronized with the current `main` commit `039b6285605623e4335585254217258ef6cdd374` using merge commit `d41b7a5f66a7274b4192c71121211d2781939682`. GitHub now reports PR #57 as mergeable. The PR remains a draft and has not been merged into `main`; production acceptance gates remain open.
 
 ## TON proof verification and deposits
 
