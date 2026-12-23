@@ -32,6 +32,7 @@ export default async function () {
     ok: true,
     backendMode: backend?.config_value ?? "neon_bridge",
     organizations: runs.length,
+    backendMode: backendMode?.config_value ?? "neon_fallback",
     byStatus,
     rowsImported,
     ton: {
