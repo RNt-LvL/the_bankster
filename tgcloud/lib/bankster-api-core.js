@@ -98,47 +98,9 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
 
 
 
-  if (db && route.startsWith("b2b") && route !== "b2bMigrationImport") {
-    const source = input.method === "GET" ? query : body;
-    const organizationId = typeof source.organizationId === "string" ? source.organizationId : "";
-    const marker = organizationId ? await db.get(
-      "SELECT id FROM bankster_migration_runs WHERE id=:id AND status='complete'",
-      { ":id": organizationId }
-    ) : null;
-    const invitationHash = route === "b2bAcceptInvitation" && typeof body.token === "string"
-      ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", utf8Encode(body.token))),
-          (byte) => byte.toString(16).padStart(2, "0")).join("")
-      : null;
-    const invitationMarker = invitationHash ? await db.get(
-      "SELECT i.id, i.organization_id FROM organization_invitations i INNER JOIN bankster_migration_runs r ON r.id=i.organization_id AND r.status='complete' WHERE i.token_hash=:hash LIMIT 1",
-      { ":hash": invitationHash }
-    ) : null;
-    // Organization lists and the default workspace stay on the complete legacy
-    // source during per-organization migration. Only an explicitly selected,
-    // fully imported organization is routed to SQLite.
-    if (marker || invitationMarker) {
-      if (input.method === "GET") {
-        const local = await readB2BFromSQLite({ route, query, telegramUserId: verifiedUserId, db });
-        if (local !== null) return local;
-        // A completed organization must never fall back to Neon: doing so can
-        // hide a SQLite parity defect and mix two sources of truth.
-        if (marker) return response(503, { error: "sqlite_route_unavailable" });
-      } else if (route === "b2bWorkspace" && input.method === "POST") {
-        return await writeB2BToSQLite({ route, method: input.method, query, body, telegramUserId: verifiedUserId, db });
-      } else {
-        const writeOrganizationId = organizationId || invitationMarker?.organization_id || "";
-        const writeLock = "bankster:b2b:write:" + writeOrganizationId;
-        if (!writeOrganizationId || !await cache.add(writeLock, verifiedUserId, { ttl: 60 })) {
-          return response(409, { error: "organization_write_in_progress" });
-        }
-        try {
-          return await writeB2BToSQLite({ route, method: input.method, query, body, telegramUserId: verifiedUserId, db });
-        } finally {
-          try { await cache.delete(writeLock); } catch {}
-        }
-      }
-    }
-  }
+  // In neon_fallback mode Neon remains the source of truth for all B2B
+  // reads and writes, including organizations with legacy import markers.
+  // SQLite is used only by the explicit sqlite_only mode above.
 
   if (route.startsWith("tonTestnet")) {
     const rateScope = String(query.organizationId ?? body.organizationId ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
