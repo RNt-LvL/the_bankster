@@ -119,7 +119,7 @@ test("parses only finite positive USD market prices", () => {
 
 
 test("spaces TON provider requests with a shared host cache key", async () => {
-  const calls = [];
+  const calls: Array<{ key: string; value: number; options: { ttl: number } }> = [];
   const cache = {
     async add(key: string, value: number, options: { ttl: number }) {
       calls.push({ key, value, options });
