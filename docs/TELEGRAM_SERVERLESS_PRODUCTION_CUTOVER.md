@@ -7,14 +7,14 @@ This is the gated sequence for moving the live Bankster Mini App. The existing B
 - Static Vite Mini App is published at https://app8830868593.tgcloud.ai/.
 - The existing Telegram Serverless project is now configured to call production Neon branch `br-little-pond-bg08380j` through `tgcloud/lib/backend-config.js`.
 - B2B endpoint wrappers, TON testnet observation endpoints, shared authorization/backend libraries and `syncTonTestnetObservations` task were deployed to that same Telegram Serverless project.
-- Production Neon Function `banksterapi` deployment 2 is active on Node.js 24. Neon confirms `BANKSTER_DATABASE_URL` and `TELEGRAM_BOT_TOKEN` secret keys exist. Secret values are write-only.
+- Production Neon Function `banksterapi` deployment 14 is active on Node.js 24 (verified 2026-12-23). Neon confirms `BANKSTER_DATABASE_URL` and `TELEGRAM_BOT_TOKEN` secret keys exist. Secret values are write-only.
 - Production health smoke passed (HTTP 200, database ready). Invalid initData returned HTTP 401, proving the verifier is configured but not proving the real bot token is correct.
 - Production DB received the narrow prerequisite grant from migration 0008 and migrations 0021–0023. Catalog checks confirmed the member-role procedure, customer UPDATE policy and invitation attribution constraints.
 - The scoped runtime login has only the required customer UPDATE column grants and no direct INSERT privilege on asset deposits, ledger transactions, ledger entries or verified proofs. A zero-context RLS probe returned no organizations, customers, invoices or deposits.
 - GitHub Actions run 189 (`51212589324`) passed validation, all automated tests, bundle creation, Telegram CLI access, static deployment and production health/auth-negative smoke.
 - TON testnet endpoints remain observation-only. The proof verifier is not connected to a production credit path; mainnet credit, withdrawals and wallet signing remain disabled.
-- The real user's Telegram-signed initData has not yet been verified end-to-end. The user must open the existing Mini App inside Telegram and confirm the Business workspace loads from production.
-- BotFather URL and legacy Render/Next.js service are unchanged. Keep Render available for rollback.
+- The user opened the existing BotFather link inside Telegram and confirmed the interface is visible, but that link still targets `https://bankster-cdn.onrender.com`. This does not verify the Telegram Serverless target or its real Telegram-signed initData path. The Telegram Serverless origin `https://app8830868593.tgcloud.ai/` must be tested before cutover.
+- BotFather currently points to the Render URL `https://bankster-cdn.onrender.com`; it has not been switched to Telegram Serverless. Keep Render available for rollback.
 - Neon account policy prevented disabling compute autosuspend; no zero-cold-start guarantee is made.
 
 ## Gate A — real Telegram identity and live app check (pending)
@@ -56,4 +56,4 @@ Only after Gates A and B pass and the production static URL is confirmed:
 4. Open the Mini App from the existing bot and run the post-switch smoke checklist.
 5. Keep the old URL and backend ready for rollback until the observation window is complete.
 
-The BotFather setting is an action in the bot owner's Telegram/BotFather session. It has not been changed by this migration work.
+The BotFather setting is an action in the bot owner's Telegram/BotFather session. It still points to the Render URL and must only be changed after Gates A and B pass.
