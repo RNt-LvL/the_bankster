@@ -45,7 +45,12 @@ async function getJson(url, cacheKey, ttlSeconds) {
 }
 
 async function getMarketPrices() {
-  const cached = await cache.get(PRICE_CACHE_KEY);
+  let cached = null;
+  try {
+    cached = await cache.get(PRICE_CACHE_KEY);
+  } catch {
+    // Market quotes are optional when the edge cache is unavailable.
+  }
   if (cached && typeof cached === "object") {
     const prices = parseMarketPrices({
       "the-open-network": { usd: cached.ton },
