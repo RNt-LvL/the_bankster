@@ -21,4 +21,6 @@ test("rejects a trust anchor copied to the wrong network or altered source", () 
   assert.equal(validateTONTrustAnchor({ ...testnet, network: "ton-mainnet" }, "ton-mainnet"), false);
   assert.equal(validateTONTrustAnchor({ ...testnet, sourceUrl: "https://untrusted.example/config.json" }, "ton-testnet"), false);
   assert.equal(validateTONTrustAnchor({ ...testnet, initBlock: { ...testnet.initBlock, rootHash: "00" } }, "ton-testnet"), false);
+  assert.equal(validateTONTrustAnchor({ ...testnet, zeroState: { ...testnet.zeroState, seqno: 1 } }, "ton-testnet"), false);
+  assert.equal(validateTONTrustAnchor({ ...testnet, hardforks: [{ ...testnet.hardforks[0], seqno: testnet.initBlock.seqno }] }, "ton-testnet"), false);
 });
