@@ -1,0 +1,26 @@
+import { db } from "sdk";
+
+const TRIGGERS = [
+  `CREATE TRIGGER IF NOT EXISTS bankster_ton_credit_disabled_insert
+   BEFORE INSERT ON asset_deposits
+   WHEN NEW.status = 'credited' OR NEW.ledger_transaction_id IS NOT NULL
+   BEGIN
+     SELECT RAISE(ABORT, 'TON_CREDIT_DISABLED_UNTIL_VERIFIER_INTEGRATION');
+   END`,
+  `CREATE TRIGGER IF NOT EXISTS bankster_ton_credit_disabled_update
+   BEFORE UPDATE OF status, ledger_transaction_id ON asset_deposits
+   WHEN NEW.status = 'credited' OR NEW.ledger_transaction_id IS NOT NULL
+   BEGIN
+     SELECT RAISE(ABORT, 'TON_CREDIT_DISABLED_UNTIL_VERIFIER_INTEGRATION');
+   END`
+];
+
+export default async function () {
+  for (const statement of TRIGGERS) await db.run(statement, {});
+  const rows = await db.all(
+    "SELECT name FROM sqlite_master WHERE type='trigger' AND name IN ('bankster_ton_credit_disabled_insert','bankster_ton_credit_disabled_update')",
+    {}
+  );
+  if (rows.length !== 2) throw new Error("TON_CREDIT_GUARD_INCOMPLETE");
+  return { ok: true, installed: rows.length, mainnetCreditEnabled: false };
+}
