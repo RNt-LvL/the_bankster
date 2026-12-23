@@ -29,6 +29,8 @@ test("normalizes valid bounceable and non-bounceable friendly addresses", () => 
   const hash = "07".repeat(32);
   assert.equal(normalizeTonAddress(friendlyAddress(0x11)), `0:${hash}`);
   assert.equal(normalizeTonAddress(friendlyAddress(0x51, 0xff)), `-1:${hash}`);
+  assert.equal(normalizeTonAddress(friendlyAddress(0x91)), `0:${hash}`);
+  assert.equal(normalizeTonAddress(friendlyAddress(0xd1, 0xff)), `-1:${hash}`);
 });
 
 test("rejects friendly addresses with a bad checksum or unsupported tag", () => {
