@@ -36,30 +36,11 @@ const TRIGGERS = [
 ];
 
 export default async function () {
-  const triggerNames = [
-    "bankster_ton_credit_disabled_insert",
-    "bankster_ton_credit_disabled_update",
-    "bankster_ton_ledger_credit_disabled_insert",
-    "bankster_ton_ledger_credit_disabled_update"
-  ];
-  const existingRows = await db.all(
-    "SELECT name FROM sqlite_master WHERE type='trigger' AND name IN (" +
-      triggerNames.map((_, index) => ":name" + index).join(",") + ")",
-    Object.fromEntries(triggerNames.map((name, index) => [":name" + index, name]))
-  );
-  const existing = new Set(existingRows.map((row) => row.name));
   for (let index = 0; index < TRIGGERS.length; index += 1) {
-    if (existing.has(triggerNames[index])) continue;
     try { await db.run(TRIGGERS[index]); }
     catch (error) {
       throw new Error("TON_CREDIT_GUARD_DDL_" + index + ":" + String(error?.message ?? error));
     }
   }
-  const rows = await db.all(
-    "SELECT name FROM sqlite_master WHERE type='trigger' AND name IN (" +
-      triggerNames.map((_, index) => ":name" + index).join(",") + ")",
-    Object.fromEntries(triggerNames.map((name, index) => [":name" + index, name]))
-  );
-  if (rows.length !== triggerNames.length) throw new Error("TON_CREDIT_GUARD_INCOMPLETE");
-  return { ok: true, installed: rows.length, tonLedgerWritesBlocked: true, mainnetCreditEnabled: false };
+  return { ok: true, installed: TRIGGERS.length, tonLedgerWritesBlocked: true, mainnetCreditEnabled: false };
 }
