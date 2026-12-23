@@ -275,7 +275,7 @@ async function readB2B(route, query, identity) {
 
 async function requireActorRole(client, organizationId, actorUserId, expectedRole, allowedRoles) {
   const result = await client.query(
-    "SELECT role FROM public.organization_memberships WHERE organization_id = $1 AND user_id = $2 FOR UPDATE",
+    "SELECT role FROM public.organization_memberships WHERE organization_id = $1 AND user_id = $2",
     [organizationId, actorUserId]
   );
   const actual = result.rows[0]?.role;
@@ -334,6 +334,7 @@ async function writeB2B(route, method, query, body, identity) {
   }
 
   return withTransaction(async (client) => {
+    await client.query("SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended($1, 0))", [organizationId]);
     const access = await setTenantContext(client, identity.id, organizationId);
     if (access.error) return { status: access.status, payload: { error: access.error } };
     const role = access.membership.role;
@@ -471,7 +472,7 @@ async function writeB2B(route, method, query, body, identity) {
         return { status: 403, payload: { error: "insufficient_role" } };
       }
       const current = await client.query(
-        "SELECT role FROM public.organization_memberships WHERE organization_id = $1 AND user_id = $2 FOR UPDATE",
+        "SELECT role FROM public.organization_memberships WHERE organization_id = $1 AND user_id = $2",
         [organizationId, body.userId]
       );
       const previousRole = current.rows[0]?.role;
