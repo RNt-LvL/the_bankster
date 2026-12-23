@@ -1,10 +1,10 @@
 import { db } from "sdk";
 
 export default async function () {
-  const [runs, backend, checkpoint] = await Promise.all([
+  const [runs, backend, checkpoints] = await Promise.all([
     db.all("SELECT status,row_counts FROM bankster_migration_runs", {}),
     db.get("SELECT config_value FROM bankster_runtime_config WHERE config_key='backend_mode' LIMIT 1", {}),
-    db.get("SELECT masterchain_seqno, trust_source FROM ton_keyblock_checkpoints WHERE network='ton-testnet' LIMIT 1", {})
+    db.all("SELECT network,masterchain_seqno,trust_source FROM ton_keyblock_checkpoints ORDER BY network", {})
   ]);
   const byStatus = { complete: 0, importing: 0, other: 0 };
   const rowsImported = {};
