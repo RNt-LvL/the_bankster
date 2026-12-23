@@ -173,3 +173,67 @@ test("maps upstream failures to bounded backend errors", async () => {
   const offline = createDeps({ fetchError: new Error("offline") });
   assert.equal((await dispatchBanksterApiCore("b2bOrganizations", input, ctx, offline)).status, 503);
 });
+
+test("SQLite-only mode serves complete organization lists without calling Neon", async () => {
+  const deps = createDeps();
+  deps.db = {
+    async get(query) {
+      if (query.includes("bankster_runtime_config")) return { config_value: "sqlite_only" };
+      return null;
+    },
+    async all() {
+      return [{ organization_id: "org_local_1", name: "Local workspace", role: "owner", joined_at: 1700000000, migration_id: "org_local_1" }];
+    }
+  };
+  const result = await dispatchBanksterApiCore("b2bOrganizations", input, ctx, deps);
+  assert.deepEqual(result.data.map((row) => row.organizationId), ["org_local_1"]);
+  assert.equal(deps.calls.some((item) => item.type === "fetch"), false);
+});
+
+test("SQLite-only mode fails closed when an organization is not locally available", async () => {
+  const deps = createDeps();
+  deps.db = {
+    async get(query) {
+      if (query.includes("bankster_runtime_config")) return { config_value: "sqlite_only" };
+      return null;
+    },
+    async all() { return []; }
+  };
+  const request = { ...input, query: { organizationId: "org_missing" } };
+  const result = await dispatchBanksterApiCore("b2bCustomers", request, ctx, deps);
+  assert.equal(result.status, 503);
+  assert.equal(result.payload.error, "sqlite_route_unavailable");
+  assert.equal(deps.calls.some((item) => item.type === "fetch"), false);
+});
+
+test("SQLite-only mode never invokes the Neon migration exporter again", async () => {
+  const deps = createDeps();
+  deps.db = {
+    async get(query) {
+      if (query.includes("bankster_runtime_config")) return { config_value: "sqlite_only" };
+      return null;
+    },
+    async all() { return []; }
+  };
+  const request = { ...input, method: "POST", body: { organizationId: "org_local_1" } };
+  const result = await dispatchBanksterApiCore("b2bMigrationImport", request, ctx, deps);
+  assert.equal(result.status, 200);
+  assert.equal(result.payload.source, "telegram_sqlite");
+  assert.equal(deps.calls.some((item) => item.type === "fetch"), false);
+});
+
+test("SQLite-only mode never falls back to Neon for TON routes", async () => {
+  const deps = createDeps();
+  deps.db = {
+    async get(query) {
+      if (query.includes("bankster_runtime_config")) return { config_value: "sqlite_only" };
+      return null;
+    },
+    async all() { return []; }
+  };
+  const request = { ...input, query: { organizationId: "org_missing" } };
+  const result = await dispatchBanksterApiCore("tonTestnetObservations", request, ctx, deps);
+  assert.equal(result.status, 503);
+  assert.equal(result.payload.error, "sqlite_route_unavailable");
+  assert.equal(deps.calls.some((item) => item.type === "fetch"), false);
+});
