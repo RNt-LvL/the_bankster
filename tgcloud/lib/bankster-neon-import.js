@@ -135,13 +135,18 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
   if (existing?.source_digest === digest && existing.status === "complete") {
     return { status: 200, payload: { imported: false, alreadyCurrent: true, organizationId, counts: exported.counts } };
   }
+  if (existing?.status === "complete" && existing.source_digest !== digest) {
+    return { status: 409, payload: { error: "source_changed_after_migration" } };
+  }
+  if (existing?.status === "importing" && existing.source_digest !== digest) {
+    return { status: 409, payload: { error: "source_changed_during_import" } };
+  }
 
-  await db.run(sql`INSERT INTO bankster_migration_runs
-    (id, source_version, source_digest, status, row_counts, imported_at)
-    VALUES (${organizationId}, 1, ${digest}, 'importing', '{}', unixepoch())
-    ON CONFLICT(id) DO UPDATE SET source_version = excluded.source_version,
-      source_digest = excluded.source_digest, status = 'importing',
-      row_counts = '{}', imported_at = unixepoch()`);
+  if (!existing) {
+    await db.run(sql`INSERT INTO bankster_migration_runs
+      (id, source_version, source_digest, status, row_counts, imported_at)
+      VALUES (${organizationId}, 1, ${digest}, 'importing', '{}', unixepoch())`);
+  }
 
   const users = exported.tables.app_users;
   for (const row of users) {
