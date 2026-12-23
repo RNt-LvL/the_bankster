@@ -325,5 +325,5 @@ export const banksterMigrationRuns = table("bankster_migration_runs", {
   sourceDigest: text("source_digest").notNull(),
   status: text("status").notNull().default("importing"),
   rowCounts: json("row_counts").notNull().default({}),
-  importedAt: createdAt()
+  importedAt: integer("imported_at", { mode: "timestamp" })
 });
