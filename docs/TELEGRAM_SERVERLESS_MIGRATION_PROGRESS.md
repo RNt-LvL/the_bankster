@@ -262,3 +262,20 @@ The ordered gates for real Telegram identity, targeted backend deployment, produ
 ### Runtime constraint confirmed
 
 Telegram's official Serverless documentation states that runtime modules can access only the platform SDK and project modules; there are no npm packages or filesystem access. Consequently, the TON verifier must be self-contained JavaScript under `tgcloud/` and use Web Crypto / platform `fetch`, rather than importing `tonutils-go`, `@ton/core`, or other packages at runtime.
+
+
+
+## Stage 13 — Bounded TON BOC parser in JavaScript (2026-12-23)
+
+**Status: decoder deployed; proof verification is still incomplete.**
+
+- Added `tgcloud/lib/ton-boc.js`, a self-contained decoder for standard single-root TON BOCs. It enforces a 1 MiB input limit, a 4,096-cell limit, bounded integer parsing, strict base64 including canonical pad bits, cell descriptor and top-up parsing, forward-reference bounds, one-root/no-absent-cell rules, and CRC32C when present.
+- Added tests for ordinary-cell decoding, malformed/oversized base64, bad magic, non-canonical pad bits, multiple roots, truncated payloads and valid/invalid CRC32C.
+- CI run #236 (`51225172308`) passed all workflow jobs, including the TON tests, Go verifier checks, isolated Neon smoke, Serverless module deployment, hosted Mini App smoke and production Neon health/auth-negative smoke. The updated BOC parser is included in the deployed TGCloud module set.
+- This is only a bounded BOC transport decoder. It does not compute TON cell representation hashes/depths, validate exotic-cell semantics, verify Merkle proofs, authenticate masterchain blocks or validator-set transitions, prove shard inclusion, or establish finality. No endpoint invokes it for deposit credit.
+
+## Architecture blocker — Neon Function still handles application routes
+
+The current `tgcloud/lib/bankster-api-core.js` still sends B2B and TON API requests to the production Neon Function at `/v1/b2b/dispatch`. Therefore the Mini App and Telegram endpoints are deployed on Telegram Serverless, but not all application compute has been moved there yet. The Neon Function remains a separate application runtime.
+
+Read-only inspection confirmed that the Neon Data API is currently disabled on both the production branch and the isolated test branch. Telegram Serverless modules can use only the platform SDK and project modules at runtime (no npm packages or filesystem), so the current `pg`-based Neon Function cannot simply be imported into TGCloud. The next migration phase must replace that function boundary with a reviewed HTTP database-access design while preserving PostgreSQL transactions and tenant isolation. Production Data API must not be enabled with default grants or without a tested JWT/RLS design.
