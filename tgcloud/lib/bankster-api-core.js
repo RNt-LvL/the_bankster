@@ -4,8 +4,6 @@ import { importBanksterOrganizationFromNeon } from "./bankster-neon-import.js";
 import { readB2BFromSQLite } from "./bankster-sqlite-b2b.js";
 import { writeB2BToSQLite } from "./bankster-sqlite-b2b-write.js";
 import { handleTonTestnetSQLite } from "./ton-testnet-sqlite.js";
-import { readB2BFromSQLite } from "./bankster-sqlite-b2b.js";
-import { writeB2BToSQLite } from "./bankster-sqlite-b2b-write.js";
 
 const NEON_API = BANKSTER_BACKEND.baseUrl;
 const ALLOWED_METHODS = Object.freeze({
@@ -67,38 +65,6 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
     });
   }
 
-  if (db && route.startsWith("b2b") && route !== "b2bMigrationImport") {
-    const localQuery = input.method === "GET" ? query : body;
-    const organizationId = typeof localQuery.organizationId === "string" ? localQuery.organizationId : "";
-    const marker = organizationId ? await db.get(
-      "SELECT id FROM bankster_migration_runs WHERE id = :id",
-      { ":id": organizationId }
-    ) : null;
-    const invitationHash = route === "b2bAcceptInvitation" && typeof body.token === "string"
-      ? Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body.token))),
-          (byte) => byte.toString(16).padStart(2, "0")).join("")
-      : null;
-    const invitationMigrated = invitationHash ? await db.get(
-      "SELECT i.id FROM organization_invitations i INNER JOIN bankster_migration_runs r ON r.id=i.organization_id WHERE i.token_hash=:hash LIMIT 1",
-      { ":hash": invitationHash }
-    ) : null;
-    const shouldUseLocal = marker !== null || invitationMigrated !== null || (
-      (route === "b2bOrganizations" || route === "b2bWorkspace") &&
-      (await db.get(
-        "SELECT 1 AS found FROM organization_memberships m INNER JOIN app_users u ON u.id=m.user_id " +
-        "INNER JOIN bankster_migration_runs r ON r.id=m.organization_id WHERE u.auth_subject=:subject LIMIT 1",
-        { ":subject": "telegram:" + verifiedUserId }
-      )) !== null
-    );
-    if (shouldUseLocal) {
-      if (input.method === "GET") {
-        const local = await readB2BFromSQLite({ route, query, telegramUserId: verifiedUserId, db });
-        if (local !== null) return local;
-      } else {
-        return await writeB2BToSQLite({ route, method: input.method, query, body, telegramUserId: verifiedUserId, db });
-      }
-    }
-  }
 
 
   if (db && (route === "tonTestnetDeposits" || route === "tonTestnetObservations")) {
