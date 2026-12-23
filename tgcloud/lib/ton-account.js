@@ -3,7 +3,7 @@ import { normalizeTonAddress } from "./ton-address.js";
 export async function consumeTonAccountRateLimit(cache, telegramUserId) {
   if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) return false;
   try {
-    return await cache.add("bankster:rate:ton-account:" + telegramUserId, 1, { ttl: 2.5 });
+    return await cache.add("bankster:rate:ton-account:" + telegramUserId, 1, { ttl: 3 });
   } catch {
     // Cache is a best-effort edge throttle; verified identity and bounded provider requests remain mandatory.
     return true;
