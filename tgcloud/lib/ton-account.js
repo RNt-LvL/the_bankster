@@ -124,6 +124,61 @@ export function parseTonApiUsdtBalance(payload, masterAddress) {
     : null;
 }
 
+
+function isValidNano(value) {
+  if (value === undefined || value === null) return true;
+  if (typeof value === "string") return /^\d+$/.test(value);
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function safeNano(value) {
+  if (typeof value === "string" && /^\d+$/.test(value)) return value;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return String(value);
+  return "0";
+}
+
+export function parseTonCenterTransactions(payload) {
+  if (!payload || payload.ok !== true || !Array.isArray(payload.result)) return null;
+  const transactions = payload.result.slice(0, 10).map((item) => {
+    const tx = item && typeof item === "object" && !Array.isArray(item) ? item : {};
+    const transactionId = tx.transaction_id && typeof tx.transaction_id === "object" ? tx.transaction_id : {};
+    const inMessage = tx.in_msg && typeof tx.in_msg === "object" ? tx.in_msg : {};
+    const outMessages = Array.isArray(tx.out_msgs) ? tx.out_msgs.slice(0, 10) : [];
+    if (!isValidNano(inMessage.value) || outMessages.some((message) =>
+      message && typeof message === "object" && !Array.isArray(message) && !isValidNano(message.value)
+    )) return null;
+    return {
+      hash: typeof transactionId.hash === "string" ? transactionId.hash : null,
+      logicalTime: typeof transactionId.lt === "string" ? transactionId.lt : null,
+      timestamp: typeof tx.utime === "number" && Number.isFinite(tx.utime) && tx.utime > 0 ? tx.utime : null,
+      incomingNano: safeNano(inMessage.value),
+      incomingFrom: typeof inMessage.source === "string" ? inMessage.source : null,
+      outgoing: outMessages.map((message) => {
+        const msg = message && typeof message === "object" && !Array.isArray(message) ? message : {};
+        return {
+          nano: safeNano(msg.value),
+          destination: typeof msg.destination === "string" ? msg.destination : null
+        };
+      })
+    };
+  });
+  return transactions.some((transaction) => transaction === null) ? null : transactions;
+}
+
+export function parseTonCenterJettonBalance(payload, masterAddress) {
+  if (!payload || typeof payload !== "object" || !Array.isArray(payload.jetton_wallets)) return null;
+  const expected = normalizeTonAddress(masterAddress);
+  if (!expected) return null;
+  if (payload.jetton_wallets.length === 0) return "0";
+  const wallet = payload.jetton_wallets.find((item) =>
+    item && typeof item === "object" && normalizeTonAddress(item.jetton) === expected
+  );
+  if (!wallet) return "0";
+  return typeof wallet.balance === "string" && /^\d+$/.test(wallet.balance)
+    ? wallet.balance
+    : null;
+}
+
 export function parseMarketPrices(payload) {
   const ton = payload?.["the-open-network"]?.usd;
   const usdt = payload?.tether?.usd;
