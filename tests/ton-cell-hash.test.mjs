@@ -31,19 +31,9 @@ test("rejects a proof against a different trusted root", async () => {
 });
 
 test("rejects ordinary roots where an exotic Merkle proof root is required", async () => {
-  const decoded = decodeSingleRootProofBOC(proofBOC);
-  const ordinaryOnly = {
-    rootIndex: 1,
-    cells: [decoded.cells[1]]
-  };
+  const ordinaryBOC = "te6cckEBAQEABgAACAAAACoFpvBE";
   await assert.rejects(
-    () => verifyTONMerkleProofRoot("AA==", trustedBodyHash),
-    (error) => error?.code === "invalid_boc_magic"
-  );
-  await assert.rejects(
-    () => computeTONBOCCellHashes(ordinaryOnly).then((value) => {
-      if (value.root.type !== 3) throw Object.assign(new Error("merkle_proof_root_required"), { code: "merkle_proof_root_required" });
-    }),
+    () => verifyTONMerkleProofRoot(ordinaryBOC, trustedBodyHash),
     (error) => error?.code === "merkle_proof_root_required"
   );
 });
