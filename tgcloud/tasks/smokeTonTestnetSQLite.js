@@ -7,6 +7,21 @@ export default async function () {
   const telegramUserId = 900000000000000 + Math.floor(Math.random() * 1000000);
   const userId = "tg_" + telegramUserId;
   const address = "0QD-SuoCHsCL2pIZfE8IAKsjc0aDpDUQAoo-ALHl2mje04A-";
+  const normalizedAddress = "0:fe4aea021ec08bda92197c4f0800ab23734683a43510028a3e00b1e5da68ded3";
+  const transactionHash = "ab".repeat(32);
+  const logicalTime = "1234567890123";
+  const providerPayload = { ok: true, result: [{
+    utime: 1700000000,
+    transaction_id: { hash: transactionHash, lt: logicalTime },
+    in_msg: { source: "0:" + "b".repeat(64), destination: normalizedAddress, value: "1000000000" },
+    out_msgs: []
+  }] };
+  const fetchFixture = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => providerPayload,
+    text: async () => JSON.stringify(providerPayload)
+  });
   let queued = null;
   try {
     await db.run(
@@ -85,7 +100,7 @@ export default async function () {
       body: { organizationId, transactionHash: firstObservation.transaction_hash },
       telegramUserId,
       db,
-      fetch,
+      fetch: fetchFixture,
       tasks: { enqueue: async () => {} }
     });
     if (recheck?.status && recheck.status !== 200) throw new Error("TON_SQLITE_OBSERVATION_RECHECK_FAILED:" + recheck.payload?.error);
