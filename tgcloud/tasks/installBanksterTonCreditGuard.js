@@ -36,7 +36,12 @@ const TRIGGERS = [
 ];
 
 export default async function () {
-  for (const statement of TRIGGERS) await db.run(statement);
+  for (let index = 0; index < TRIGGERS.length; index += 1) {
+    try { await db.run(TRIGGERS[index]); }
+    catch (error) {
+      throw new Error("TON_CREDIT_GUARD_DDL_" + index + ":" + String(error?.message ?? error));
+    }
+  }
   const rows = await db.all(
     "SELECT name FROM sqlite_master WHERE type='trigger' AND name IN (" +
       "'bankster_ton_credit_disabled_insert','bankster_ton_credit_disabled_update'," +
