@@ -115,3 +115,65 @@ export async function runTonTestnetSQLiteSync(input, dependencies) {
     return { status: saved.historyPageComplete ? "completed" : "requeued", ...saved };
   } finally { await cache.delete(lockKey); }
 }
+
+export async function handleTonTestnetSQLite({ route, method, query, body, telegramUserId, db, fetch, tasks }) {
+  if (route !== "tonTestnetDeposits" && route !== "tonTestnetObservations") return null;
+  const source = method === "GET" ? query : body;
+  const organizationId = typeof source.organizationId === "string" ? source.organizationId : "";
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(organizationId)) return { status: 400, payload: { error: "invalid_organization" } };
+  const membership = await db.get(
+    "SELECT m.user_id,m.role FROM organization_memberships m INNER JOIN app_users u ON u.id=m.user_id " +
+    "INNER JOIN bankster_migration_runs r ON r.id=m.organization_id AND r.status='complete' " +
+    "WHERE m.organization_id=:org AND m.deleted_at IS NULL AND u.auth_subject=:subject LIMIT 1",
+    { ":org": organizationId, ":subject": "telegram:" + telegramUserId }
+  );
+  if (!membership) return { status: 404, payload: { error: "organization_not_found" } };
+
+  if (route === "tonTestnetObservations") {
+    const raw = typeof query.address === "string" ? query.address.trim() : "";
+    const address = raw ? normalizeTonAddress(raw) : null;
+    const limit = query.limit === undefined ? 100 : Number(query.limit);
+    if ((raw && !address) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) return { status: 400, payload: { error: "invalid_testnet_observation_query" } };
+    const rows = await db.all(
+      "SELECT transaction_hash,logical_time,source_address,destination_address,amount_atomic,block_utime,observed_at,finality_status " +
+      "FROM asset_chain_observations WHERE organization_id=:org AND network='ton-testnet' AND (:address IS NULL OR destination_address=:address) " +
+      "ORDER BY observed_at DESC,transaction_hash LIMIT :limit",
+      { ":org": organizationId, ":address": address, ":limit": limit }
+    );
+    return { data: { network: "ton-testnet", observationOnly: true, ledgerCredited: false, finalityStatus: "unverified",
+      observations: rows.map(row => ({ transactionHash: row.transaction_hash, logicalTime: row.logical_time,
+        source: row.source_address, destination: row.destination_address, amountNano: String(row.amount_atomic),
+        timestamp: row.block_utime === null ? null : Number(row.block_utime),
+        observedAt: new Date(Number(row.observed_at) * 1000).toISOString(), finalityStatus: "unverified" })) } };
+  }
+
+  if (!["owner","admin","accountant"].includes(membership.role)) return { status: 403, payload: { error: "forbidden" } };
+  const address = normalizeTonAddress(body.address);
+  if (!address) return { status: 400, payload: { error: "invalid_testnet_address" } };
+  const existing = await db.get(
+    "SELECT id,history_cursor_lt,history_cursor_hash,history_backfill_complete FROM asset_chain_watch_addresses WHERE organization_id=:org AND network='ton-testnet' AND address=:address LIMIT 1",
+    { ":org": organizationId, ":address": address }
+  );
+  if (!existing) await db.run(
+    "INSERT INTO asset_chain_watch_addresses (id,organization_id,network,address,first_seen_at,last_seen_at,history_backfill_complete) VALUES (:id,:org,'ton-testnet',:address,unixepoch(),unixepoch(),0)",
+    { ":id": crypto.randomUUID(), ":org": organizationId, ":address": address }
+  );
+  const cursor = existing?.history_cursor_lt && existing?.history_cursor_hash && !existing.history_backfill_complete
+    ? { lt: existing.history_cursor_lt, hash: existing.history_cursor_hash } : null;
+  const page = await fetchTonTestnetPage(address, cursor, fetch);
+  if (!page) return { status: 502, payload: { error: "testnet_provider_invalid_response" } };
+  const saved = await persistTonTestnetPage({ db, organizationId, address, page });
+  let backgroundSyncQueued = false;
+  if (!saved.historyPageComplete) {
+    try {
+      await tasks.enqueue("syncTonTestnetObservations", {
+        organizationId, address, telegramUserId, consecutiveFailures: 0
+      }, { delay: 2 });
+      backgroundSyncQueued = true;
+    } catch {}
+  }
+  return { data: { network: "ton-testnet", address, observed: saved.observed,
+    pageTransactions: saved.transactionCount, newlyStored: saved.inserted, nextCursor: saved.nextCursor,
+    historyPageComplete: saved.historyPageComplete, observationOnly: true, ledgerCredited: false,
+    finalityStatus: "unverified", backgroundSyncQueued } };
+}
