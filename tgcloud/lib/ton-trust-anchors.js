@@ -77,12 +77,28 @@ export function getTONTrustAnchor(network) {
 }
 
 export function validateTONTrustAnchor(anchor, expectedNetwork) {
-  if (!anchor || anchor.network !== expectedNetwork ||
-      !["ton-mainnet", "ton-testnet"].includes(expectedNetwork) ||
+  const pinned = TON_TRUST_ANCHORS[expectedNetwork];
+  if (!pinned || anchor !== pinned || anchor.network !== expectedNetwork ||
       anchor.trustModel !== "operator_pinned_official_global_config_https" ||
-      anchor.sourceUrl !== (expectedNetwork === "ton-testnet" ? TESTNET_SOURCE : MAINNET_SOURCE) ||
-      !Number.isInteger(anchor.initBlock?.seqno) || anchor.initBlock.seqno <= 0 ||
-      !/^[0-9a-f]{64}$/.test(anchor.initBlock.rootHash ?? "") ||
-      !/^[0-9a-f]{64}$/.test(anchor.initBlock.fileHash ?? "")) return false;
+      anchor.sourceUrl !== (expectedNetwork === "ton-mainnet" ? MAINNET_SOURCE : TESTNET_SOURCE) ||
+      !/^\\d{4}-\\d{2}-\\d{2}$/.test(anchor.retrievedAt ?? "")) return false;
+
+  const validHash = (value) => /^[0-9a-f]{64}$/.test(value ?? "");
+  const validBlock = (block, requirePositiveSeqno) =>
+    block && block.workchain === -1 &&
+    String(block.shard) === "-9223372036854775808" &&
+    Number.isInteger(block.seqno) &&
+    (requirePositiveSeqno ? block.seqno > 0 : block.seqno === 0) &&
+    validHash(block.rootHash) && validHash(block.fileHash);
+
+  if (!validBlock(anchor.zeroState, false) || !validBlock(anchor.initBlock, true) ||
+      !Array.isArray(anchor.hardforks)) return false;
+
+  let previousSeqno = 0;
+  for (const hardfork of anchor.hardforks) {
+    if (!validBlock(hardfork, true) || hardfork.seqno <= previousSeqno ||
+        hardfork.seqno >= anchor.initBlock.seqno) return false;
+    previousSeqno = hardfork.seqno;
+  }
   return true;
 }
