@@ -121,6 +121,17 @@ export default async function () {
     if (Number(credited?.total ?? 0) !== 0 || Number(invalidFinality?.total ?? 0) !== 0) {
       throw new Error("TON_SQLITE_CREDIT_OR_FINALITY_GUARD_FAILED");
     }
+    let creditBlocked = false;
+    try {
+      await db.run(
+        "INSERT INTO asset_deposits (id,organization_id,account_id,asset_code,network,deposit_address,transaction_hash,message_index,amount_atomic,confirmations,status) " +
+        "VALUES (:id,:org,'smoke-account','TON','ton-testnet',:address,:hash,0,'1',0,'credited')",
+        { ":id": "ton_credit_guard_smoke_" + suffix, ":org": organizationId, ":address": normalizedAddress, ":hash": "C".repeat(64) }
+      );
+    } catch (error) {
+      creditBlocked = String(error?.message ?? error).includes("TON_CREDIT_DISABLED_UNTIL_VERIFIER_INTEGRATION");
+    }
+    if (!creditBlocked) throw new Error("TON_CREDIT_GUARD_DID_NOT_BLOCK");
     return {
       ok: true,
       providerAdapterResponded: true,
@@ -128,7 +139,8 @@ export default async function () {
       backgroundContinuationPrepared: Boolean(taskQueued),
       ledgerTransactions: 0,
       deposits: 0,
-      finality: "unverified"
+      finality: "unverified",
+      creditGuardBlocked: true
     };
   } finally {
     await db.run("DELETE FROM asset_chain_observation_checks WHERE organization_id=:org", { ":org": organizationId });
