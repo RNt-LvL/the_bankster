@@ -87,7 +87,7 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
     }
   }
 
-  if (db && (route === "tonTestnetDeposits" || route === "tonTestnetObservations")) {
+  if (db && (route === "tonTestnetDeposits" || route === "tonTestnetObservations" || route === "tonTestnetObservationCheck")) {
     const source = input.method === "GET" ? query : body;
     const organizationId = typeof source.organizationId === "string" ? source.organizationId : "";
     const localOrg = organizationId ? await db.get(
