@@ -14,7 +14,23 @@ const TRIGGERS = [
    WHEN NEW.status = 'credited' OR NEW.ledger_transaction_id IS NOT NULL
    BEGIN
      INSERT INTO organization_audit_events (id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata, created_at)
-     SELECT lower(hex(randomblob(16))), NEW.organization_id, NULL, 'ton.credit.blocked', 'deposit', NEW.id, json_object(), unixepoch() WHERE 0;
+     VALUES (lower(hex(randomblob(16))), NEW.organization_id, NULL, 'ton.credit.blocked', 'deposit', NEW.id, json_object(), unixepoch());
+     SELECT RAISE(ABORT, 'TON_CREDIT_DISABLED_UNTIL_VERIFIER_INTEGRATION');
+   END`,
+  `CREATE TRIGGER IF NOT EXISTS bankster_ton_ledger_credit_disabled_insert
+   BEFORE INSERT ON asset_ledger_entries
+   WHEN NEW.asset_code = 'TON' OR NEW.network LIKE 'ton-%'
+   BEGIN
+     INSERT INTO organization_audit_events (id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata, created_at)
+     VALUES (lower(hex(randomblob(16))), NEW.organization_id, NULL, 'ton.ledger.blocked', 'ledger_entry', NEW.id, json_object(), unixepoch());
+     SELECT RAISE(ABORT, 'TON_CREDIT_DISABLED_UNTIL_VERIFIER_INTEGRATION');
+   END`,
+  `CREATE TRIGGER IF NOT EXISTS bankster_ton_ledger_credit_disabled_update
+   BEFORE UPDATE OF asset_code, network ON asset_ledger_entries
+   WHEN NEW.asset_code = 'TON' OR NEW.network LIKE 'ton-%'
+   BEGIN
+     INSERT INTO organization_audit_events (id, organization_id, actor_user_id, event_type, subject_type, subject_id, metadata, created_at)
+     VALUES (lower(hex(randomblob(16))), NEW.organization_id, NULL, 'ton.ledger.blocked', 'ledger_entry', NEW.id, json_object(), unixepoch());
      SELECT RAISE(ABORT, 'TON_CREDIT_DISABLED_UNTIL_VERIFIER_INTEGRATION');
    END`
 ];
@@ -22,9 +38,11 @@ const TRIGGERS = [
 export default async function () {
   for (const statement of TRIGGERS) await db.run(statement);
   const rows = await db.all(
-    "SELECT name FROM sqlite_master WHERE type='trigger' AND name IN ('bankster_ton_credit_disabled_insert','bankster_ton_credit_disabled_update')",
+    "SELECT name FROM sqlite_master WHERE type='trigger' AND name IN (" +
+      "'bankster_ton_credit_disabled_insert','bankster_ton_credit_disabled_update'," +
+      "'bankster_ton_ledger_credit_disabled_insert','bankster_ton_ledger_credit_disabled_update')",
     {}
   );
-  if (rows.length !== 2) throw new Error("TON_CREDIT_GUARD_INCOMPLETE");
-  return { ok: true, installed: rows.length, mainnetCreditEnabled: false };
+  if (rows.length !== 4) throw new Error("TON_CREDIT_GUARD_INCOMPLETE");
+  return { ok: true, installed: rows.length, tonLedgerWritesBlocked: true, mainnetCreditEnabled: false };
 }
