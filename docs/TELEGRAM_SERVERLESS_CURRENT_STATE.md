@@ -3,7 +3,8 @@
 Last verified: 2026-12-23 10:22 UTC  
 Repository: `RNt-LvL/the_bankster`  
 Migration branch: `migration/telegram-serverless`  
-Latest branch commit: `7dff57980494597af81861569dde23771948d24b`  
+Latest implementation commit: `71209a637c388e2283296e466eec1fb38d0ac49a`  
+Deployment concurrency fix: `7dff57980494597af81861569dde23771948d24b`  
 PR: [#57](https://github.com/RNt-LvL/the_bankster/pull/57) — open, draft, not merged; GitHub currently reports it is not mergeable.
 
 This file is the current source of truth. Older stage documents are historical and may contain stale deployment, BotFather, or data-routing information.
@@ -26,7 +27,7 @@ This file is the current source of truth. Older stage documents are historical a
 - Business Workspace bootstrap does not copy organization data from Neon into Telegram SQLite.
 - The legacy `b2bMigrationImport` endpoint is now a safe no-op in Neon-primary mode (`source: neon_primary)); an automated test asserts it does not call the importer or write to SQLite. The obsolete owner-facing “Retry import” action was removed from the Mini App.
 - The Mini App now waits up to six seconds for Telegram's Serverless bridge before declaring it unavailable. Business status text distinguishes missing Telegram login from an unavailable workspace. This change is deployed; it still needs confirmation through a real Telegram launch.
-- The production migration status task has previously reported one legacy completed SQLite migration marker. That marker does not override Neon routing.
+- The production migration status task reports one legacy completed SQLite migration marker. That marker does not override Neon routing.
 - The latest inspected production counts were one organization, one customer, one membership, one invitation/audit record, and zero invoices. These are counts only; no customer records, balances, or payment data were modified by migration work.
 
 ## Deployment serialization
@@ -38,8 +39,9 @@ Both the backend workflow and static Mini App workflow can publish to the same T
 - The isolated Go module `services/ton-proof-verifier` is pinned to `tonutils-go v1.20.0`. Its unit tests and `go vet` pass in CI.
 - The library includes bounded BOC/Merkle checks, validator-signature and validator-set primitives, checkpoint CAS abstractions, shard/transaction inclusion helpers, and a testnet liteserver proof-checked account-history observer.
 - This is not a deployed proof worker or a complete production light client. The trust checkpoint must be operator-authenticated and persisted; the Go verifier is not connected to a running worker, production proof-ingestion endpoint, or ledger posting function.
-- Production Neon has the `ton_keyblock_checkpoints` table and the `bankster_ton_verifier` NOLOGIN role. Read-only inspection confirms that the verifier role has no login. The production `credit_verified_ton_testnet_deposit` function is absent; migration 0024 has not been applied to production.
-- TON deposits remain observation-only. No observed transaction is promoted to a credited customer balance. Mainnet credit, custody, withdrawals, and staking execution remain disabled.
+- Production Neon has the `ton_keyblock_checkpoints` table and the `bankster_ton_verifier` NOLOGIN role. The production migration-status task reports two pinned checkpoints: TON mainnet seqno `46894135` and testnet seqno `58834988`, sourced from the official global network configs. Read-only role inspection confirms the verifier role itself has no login; a dedicated verifier login/worker is not deployed.
+- The production `credit_verified_ton_testnet_deposit` function is absent; migration 0024 has not been applied to production. The deployed credit guard smoke confirms `tonLedgerWritesBlocked: true` and `mainnetCreditEnabled: false`.
+- TON deposits remain observation-only. The latest production task reported zero observations, zero ledger transactions, zero deposits, and zero verified proofs. No observed transaction is promoted to a credited customer balance. Mainnet credit, custody, withdrawals, and staking execution remain disabled.
 
 ## Latest automated verification
 
@@ -61,7 +63,7 @@ Static workflow run `51308145967`:
 
 1. **Real Telegram session:** no confirmed successful signed-initData request from the owner's live Telegram launch to the new target, followed by verified Telegram profile and Business Workspace reads from Neon.
 2. **Russian-network reachability:** not independently checked from a Russian IP/network.
-3. **TON production verifier:** dedicated verifier login, independently authenticated checkpoint provisioning, running proof worker, real testnet proof fixtures/soak, and audited integration remain incomplete. Do not weaken cryptographic guarantees to force deployment.
+3. **TON production verifier:** pinned mainnet/testnet checkpoints are present, but a dedicated verifier login, running proof worker, real testnet proof fixtures/soak, proof-record ingestion, and audited ledger integration remain incomplete. Do not weaken cryptographic guarantees to force deployment.
 4. **Deposits and financial operations:** TON observations do not credit balances. Do not apply migration 0024 to production or enable mainnet credit, custody, or withdrawals.
 5. **Production write acceptance:** CI writes and tenant/role boundaries are tested against isolated Neon data. Do not use real customer records or financial transactions as smoke tests.
 6. **Branch integration:** PR #57 remains draft and currently reports mergeable=false. Resolve/review divergence and conflicts against `main` before merging.
