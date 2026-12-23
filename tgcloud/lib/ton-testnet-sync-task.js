@@ -1,5 +1,7 @@
+import { BANKSTER_BACKEND } from "./backend-config.js";
+
 const RETRY_DELAYS = [5, 15, 30, 60, 120];
-const NEON_API = "https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech";
+const NEON_API = BANKSTER_BACKEND.baseUrl;
 
 function validInput(input) {
   return input && typeof input === "object" &&
