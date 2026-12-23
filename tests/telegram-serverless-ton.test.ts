@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeTonAddress } from "../tgcloud/lib/ton-address.js";
 import {
+  acquireProviderSlot,
   consumeTonAccountRateLimit,
   parseMarketPrices,
   parseTonCenterBalance,
@@ -80,6 +81,33 @@ test("parses only finite positive USD market prices", () => {
     "the-open-network": { usd: -2 },
     tether: { usd: "1" }
   }), { ton: null, usdt: null });
+});
+
+
+test("spaces TON provider requests with a shared host cache key", async () => {
+  const calls = [];
+  const cache = {
+    async add(key: string, value: number, options: { ttl: number }) {
+      calls.push({ key, value, options });
+      return true;
+    }
+  };
+  assert.equal(await acquireProviderSlot(cache, "tonapi.io", 5, 0), true);
+  assert.deepEqual(calls, [{
+    key: "bankster:provider-rate:tonapi.io",
+    value: 1,
+    options: { ttl: 5 }
+  }]);
+});
+
+test("fails open when provider limiter cache is unavailable", async () => {
+  const cache = { async add() { throw new Error("cache unavailable"); } };
+  assert.equal(await acquireProviderSlot(cache, "tonapi.io", 5, 0), true);
+});
+
+test("rejects a provider slot when another request holds the shared lock", async () => {
+  const cache = { async add() { return false; } };
+  assert.equal(await acquireProviderSlot(cache, "tonapi.io", 5, 0), false);
 });
 
 test("rate-limits TON account calls per verified Telegram user", async () => {
