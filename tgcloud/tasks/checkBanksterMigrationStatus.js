@@ -1,0 +1,37 @@
+import { db } from "sdk";
+
+export default async function () {
+  const runs = await db.all("SELECT status,row_counts FROM bankster_migration_runs");
+  const byStatus = { complete: 0, importing: 0, other: 0 };
+  const rowsImported = {};
+  for (const run of runs) {
+    if (run.status === "complete") byStatus.complete += 1;
+    else if (run.status === "importing") byStatus.importing += 1;
+    else byStatus.other += 1;
+    let counts = run.row_counts;
+    if (typeof counts === "string") {
+      try { counts = JSON.parse(counts); } catch { counts = {}; }
+    }
+    if (counts && typeof counts === "object" && !Array.isArray(counts)) {
+      for (const [table, count] of Object.entries(counts)) {
+        if (Number.isSafeInteger(Number(count)) && Number(count) >= 0) rowsImported[table] = (rowsImported[table] ?? 0) + Number(count);
+      }
+    }
+  }
+  const [observations, ledgerTransactions, deposits] = await Promise.all([
+    db.get("SELECT count(*) AS total FROM asset_chain_observations"),
+    db.get("SELECT count(*) AS total FROM asset_ledger_transactions"),
+    db.get("SELECT count(*) AS total FROM asset_deposits")
+  ]);
+  return {
+    ok: true,
+    organizations: runs.length,
+    byStatus,
+    rowsImported,
+    ton: {
+      observations: Number(observations?.total ?? 0),
+      ledgerTransactions: Number(ledgerTransactions?.total ?? 0),
+      deposits: Number(deposits?.total ?? 0)
+    }
+  };
+}
