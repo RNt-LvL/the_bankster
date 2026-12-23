@@ -2,7 +2,7 @@ import { db } from "sdk";
 
 export default async function () {
   const markers = await db.all(
-    "SELECT id FROM bankster_migration_runs WHERE id LIKE 'ton_sqlite_smoke_%' OR id LIKE 'sqlite_smoke_org_%'"
+    "SELECT id FROM bankster_migration_runs WHERE id LIKE 'ton_sqlite_smoke_%' OR id LIKE 'sqlite_smoke_org_%' OR id LIKE 'migration_import_smoke_%'"
   );
   const organizationIds = markers.map((row) => row.id);
   if (!organizationIds.length) return { ok: true, organizationsRemoved: 0, rowsRemoved: 0 };
@@ -43,7 +43,7 @@ export default async function () {
     params
   );
   for (const user of users) {
-    if (typeof user.id === "string" && (user.id.startsWith("sqlite_smoke_") || user.id.startsWith("tg_900000"))) {
+    if (typeof user.id === "string" && (user.id.startsWith("sqlite_smoke_") || user.id.startsWith("tg_900000") || user.id.startsWith("tg_migration_owner_") || user.id.startsWith("tg_migration_member_"))) {
       await db.run("DELETE FROM app_users WHERE id=:id", { ":id": user.id });
     }
   }
