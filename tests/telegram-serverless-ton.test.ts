@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeTonAddress } from "../tgcloud/lib/ton-address.js";
 import {
+  consumeTonAccountRateLimit,
   parseMarketPrices,
   parseTonApiBalance,
   parseTonApiTransactions,
@@ -69,4 +70,26 @@ test("parses only finite positive USD market prices", () => {
     "the-open-network": { usd: -2 },
     tether: { usd: "1" }
   }), { ton: null, usdt: null });
+});
+
+test("rate-limits TON account calls per verified Telegram user", async () => {
+  const entries = new Map();
+  const cache = {
+    async add(key, value, options) {
+      if (entries.has(key)) return false;
+      entries.set(key, { value, options });
+      return true;
+    }
+  };
+
+  assert.equal(await consumeTonAccountRateLimit(cache, 123456), true);
+  assert.equal(await consumeTonAccountRateLimit(cache, 123456), false);
+  assert.equal(await consumeTonAccountRateLimit(cache, 654321), true);
+  assert.equal(entries.get("bankster:rate:ton-account:123456").options.ttl, 2.5);
+  assert.equal(await consumeTonAccountRateLimit(cache, 0), false);
+});
+
+test("fails open when the optional TON account edge cache is unavailable", async () => {
+  const cache = { async add() { throw new Error("cache unavailable"); } };
+  assert.equal(await consumeTonAccountRateLimit(cache, 123456), true);
 });
