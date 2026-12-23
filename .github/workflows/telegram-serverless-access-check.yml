@@ -139,6 +139,7 @@ jobs:
           node --input-type=module --check < tgcloud/lib/ton-validator-set.js
           node --input-type=module --check < tgcloud/lib/ton-trust-anchors.js
           node --input-type=module --check < tgcloud/lib/ton-masterchain-signature-check.js
+          node --input-type=module --check < tgcloud/lib/go-wasi.js
           node --input-type=module --check < tgcloud/schema.js
           node --input-type=module --check < tgcloud/tasks/installBanksterB2BTriggers.js
           node --input-type=module --check < tgcloud/tasks/installBanksterTonCreditGuard.js
@@ -150,6 +151,7 @@ jobs:
           node --input-type=module --check < tgcloud/tasks/activateBanksterSQLiteOnly.js
           node --input-type=module --check < tgcloud/tasks/pinTONOfficialTrustAnchors.js
           node --input-type=module --check < tgcloud/tasks/smokeWasmRuntime.js
+          node --input-type=module --check < tgcloud/tasks/smokeGoWasmRuntime.js
           node --input-type=module --check < tgcloud/tasks/rollbackBanksterToNeon.js
           node --input-type=module --check < tgcloud/tasks/cleanupServerlessSmokeData.js
           node --input-type=module --check < tgcloud/tasks/verifyBanksterDatabase.js
@@ -300,6 +302,18 @@ jobs:
         with:
           ref: ${{ github.sha }}
 
+      - name: Set up Go for WASI verifier runtime probe
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: services/ton-proof-verifier/go.mod
+          cache-dependency-path: services/ton-proof-verifier/go.sum
+
+      - name: Build Go WASI smoke module for Telegram V8
+        working-directory: services/ton-proof-verifier
+        run: |
+          GOOS=wasip1 GOARCH=wasm go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/go-wasm-smoke.wasm" ./cmd/wasi-smoke
+          base64 -w0 "$RUNNER_TEMP/go-wasm-smoke.wasm" > "$RUNNER_TEMP/go-wasm-smoke.b64"
+          node -e 'const fs=require("node:fs"); const b64=fs.readFileSync(process.env.RUNNER_TEMP+"/go-wasm-smoke.b64","utf8"); fs.writeFileSync(process.env.GITHUB_WORKSPACE+"/tgcloud/lib/go-wasm-smoke.js","export const GO_WASM_SMOKE_BASE64 = "+JSON.stringify(b64)+";\\n");'
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -331,6 +345,7 @@ jobs:
           npx --yes @tgcloud/cli run tasks/smokeTonTestnetSQLite '{}'
           npx --yes @tgcloud/cli run tasks/smokeTonProofPrimitives '{}'
           npx --yes @tgcloud/cli run tasks/smokeWasmRuntime '{}'
+          npx --yes @tgcloud/cli run tasks/smokeGoWasmRuntime '{}'
           npx --yes @tgcloud/cli run tasks/verifyBanksterDatabase '{}'
           npx --yes @tgcloud/cli run tasks/cleanupServerlessSmokeData '{}'
           npx --yes @tgcloud/cli run tasks/checkBanksterMigrationStatus '{}'
