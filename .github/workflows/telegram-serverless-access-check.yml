@@ -313,7 +313,7 @@ jobs:
         run: |
           GOOS=wasip1 GOARCH=wasm go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/go-wasm-smoke.wasm" ./cmd/wasi-smoke
           base64 -w0 "$RUNNER_TEMP/go-wasm-smoke.wasm" > "$RUNNER_TEMP/go-wasm-smoke.b64"
-          node -e 'const fs=require("node:fs"); const b64=fs.readFileSync(process.env.RUNNER_TEMP+"/go-wasm-smoke.b64","utf8"); fs.writeFileSync(process.env.GITHUB_WORKSPACE+"/tgcloud/lib/go-wasm-smoke.js","export const GO_WASM_SMOKE_BASE64 = "+JSON.stringify(b64)+";\\n");'
+          node -e 'const fs=require("node:fs"); const b64=fs.readFileSync(process.env.RUNNER_TEMP+"/go-wasm-smoke.b64","utf8"); fs.writeFileSync(process.env.GITHUB_WORKSPACE+"/tgcloud/lib/go-wasm-smoke.js","export const GO_WASM_SMOKE_BASE64 = "+JSON.stringify(b64)+";\n");'
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
