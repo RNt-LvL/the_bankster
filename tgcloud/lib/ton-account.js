@@ -1,3 +1,4 @@
+import { utf8Decode } from "./encoding.js";
 import { normalizeTonAddress } from "./ton-address.js";
 
 export async function consumeTonAccountRateLimit(cache, telegramUserId) {
@@ -15,17 +16,12 @@ export async function acquireProviderSlot(cache, host, intervalSeconds, maxWaitM
   if (!host || !Number.isSafeInteger(intervalSeconds) || intervalSeconds < 1 ||
       !Number.isSafeInteger(maxWaitMs) || maxWaitMs < 0) return false;
   const key = "bankster:provider-rate:" + host;
-  const deadline = Date.now() + maxWaitMs;
-  while (Date.now() <= deadline) {
-    try {
-      if (await cache.add(key, 1, { ttl: intervalSeconds })) return true;
-    } catch {
-      // Preserve read availability if the optional distributed limiter is down.
-      return true;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 250));
+  try {
+    return await cache.add(key, 1, { ttl: intervalSeconds });
+  } catch {
+    // Preserve read availability if the optional distributed limiter is down.
+    return true;
   }
-  return false;
 }
 
 export async function readBoundedJson(response, maxBytes = 1_048_576) {
@@ -63,7 +59,7 @@ export async function readBoundedJson(response, maxBytes = 1_048_576) {
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return JSON.parse(new TextDecoder().decode(bytes));
+  return JSON.parse(utf8Decode(bytes));
 }
 
 export function parseTonCenterBalance(payload) {
