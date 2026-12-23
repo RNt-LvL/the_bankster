@@ -2,8 +2,20 @@ import { normalizeTonAddress } from "./ton-address.js";
 
 function isRecord(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
 
+function normalizeTestnetAddress(value) {
+  if (typeof value !== "string" || value.length > 76) return null;
+  const candidate = value.trim();
+  const raw = candidate.match(/^(-?\\d+):([0-9a-fA-F]{64})$/);
+  if (raw) {
+    const workchain = Number(raw[1]);
+    if (!Number.isSafeInteger(workchain) || workchain < -2147483648 || workchain > 2147483647) return null;
+    return workchain + ":" + raw[2].toLowerCase();
+  }
+  return normalizeTonAddress(candidate);
+}
+
 export function parseTonTestnetPage(payload, address) {
-  const expected = normalizeTonAddress(address);
+  const expected = normalizeTestnetAddress(address);
   if (!expected || !isRecord(payload) || payload.ok !== true || !Array.isArray(payload.result) || payload.result.length > 100) return null;
   const transfers = [];
   const seen = new Set();
@@ -33,7 +45,7 @@ export function parseTonTestnetPage(payload, address) {
 }
 
 export async function fetchTonTestnetPage(address, cursor, fetchImpl) {
-  const normalized = normalizeTonAddress(address);
+  const normalized = normalizeTestnetAddress(address);
   if (!normalized) return null;
   let url = "https://testnet.toncenter.com/api/v2/getTransactions?address=" +
     encodeURIComponent(normalized) + "&limit=100";
@@ -184,7 +196,7 @@ export async function handleTonTestnetSQLite({ route, method, query, body, teleg
 
   if (route === "tonTestnetObservations") {
     const raw = typeof query.address === "string" ? query.address.trim() : "";
-    const address = raw ? normalizeTonAddress(raw) : null;
+    const address = raw ? normalizeTestnetAddress(raw) : null;
     const limit = query.limit === undefined ? 100 : Number(query.limit);
     if ((raw && !address) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) return { status: 400, payload: { error: "invalid_testnet_observation_query" } };
     const rows = await db.all(
@@ -201,7 +213,7 @@ export async function handleTonTestnetSQLite({ route, method, query, body, teleg
   }
 
   if (!["owner","admin","accountant"].includes(membership.role)) return { status: 403, payload: { error: "forbidden" } };
-  const address = normalizeTonAddress(body.address);
+  const address = normalizeTestnetAddress(body.address);
   if (!address) return { status: 400, payload: { error: "invalid_testnet_address" } };
   const existing = await db.get(
     "SELECT id,history_cursor_lt,history_cursor_hash,history_backfill_complete FROM asset_chain_watch_addresses WHERE organization_id=:org AND network='ton-testnet' AND address=:address LIMIT 1",
