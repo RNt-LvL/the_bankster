@@ -56,9 +56,9 @@ export default async function () {
       fetch: async () => ({ ok: true, json: async () => ({ ok: true, result: [] }) }),
       tasks: { enqueue: async (name, input, options) => { queued = { name, input, options }; } }
     });
-    if (response?.status && response.status !== 200) throw new Error("TON_SQLITE_PROVIDER_SMOKE_FAILED:" + response.payload?.error);
-    if (response?.data?.observationOnly !== true || response?.data?.ledgerCredited !== false ||
-        response?.data?.finalityStatus !== "unverified") throw new Error("TON_SQLITE_OBSERVATION_POLICY_FAILED");
+    if (response?.status !== 200) throw new Error("TON_SQLITE_PROVIDER_SMOKE_FAILED:" + response?.payload?.error);
+    if (response?.payload?.observationOnly !== true || response?.payload?.ledgerCredited !== false ||
+        response?.payload?.finalityStatus !== "unverified") throw new Error("TON_SQLITE_OBSERVATION_POLICY_FAILED");
     await db.run(
       "UPDATE asset_chain_watch_addresses SET history_backfill_complete=0 WHERE organization_id=:org AND address=:address",
       { ":org": organizationId, ":address": normalizedAddress }
@@ -104,8 +104,8 @@ export default async function () {
       fetch: fetchFixture,
       tasks: { enqueue: async () => {} }
     });
-    if (recheck?.status && recheck.status !== 200) throw new Error("TON_SQLITE_OBSERVATION_RECHECK_FAILED:" + recheck.payload?.error);
-    if (recheck?.data?.finalityStatus !== "unverified" || recheck?.data?.ledgerCredited !== false) {
+    if (recheck?.status !== 200) throw new Error("TON_SQLITE_OBSERVATION_RECHECK_FAILED:" + recheck?.payload?.error);
+    if (recheck?.payload?.finalityStatus !== "unverified" || recheck?.payload?.ledgerCredited !== false) {
       throw new Error("TON_SQLITE_RECHECK_POLICY_FAILED");
     }
     const credited = await db.get(
