@@ -107,7 +107,6 @@ export async function verifyWeightedValidatorSignatures(message, validators, sig
     if (derivedId !== idHex) fail("validator_id_mismatch");
     byId.set(idHex, { publicKey, weight });
     totalWeight += weight;
-    if (totalWeight > MAX_U64) fail("invalid_validator_set");
   }
 
   const seen = new Set();
