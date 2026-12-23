@@ -67,7 +67,7 @@ export function B2BWorkspace({ organizationId, role }: { organizationId: string;
             "/api/b2b/migrate",
             { method: "POST", body: JSON.stringify({ organizationId }) }
           );
-          if (migration.imported) setNotice("Legacy workspace data imported and verified in Telegram SQLite.");
+          if (migration.imported) setNotice("Legacy workspace data copied and verified in Telegram SQLite; API cutover is still pending.");
         } catch {
           setNotice("Legacy data import is pending; existing workspace remains available.");
         }
