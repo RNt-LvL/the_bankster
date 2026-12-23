@@ -1,5 +1,11 @@
 {
   "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json",
+  "schedules": {
+    "ton-testnet-observation-sweep": {
+      "task": "enqueueTonTestnetObservationSync",
+      "cron": "*/5 * * * *"
+    }
+  },
   "static": {
     "source": "dist",
     "spa": true,
