@@ -1,0 +1,46 @@
+name: Deploy Telegram Serverless
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bankster-telegram-serverless-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: migration/telegram-serverless
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: miniapp-vite/package.json
+
+      - name: Install Mini App dependencies
+        run: npm install --prefix miniapp-vite --no-audit --no-fund
+
+      - name: Build static Mini App
+        run: npm run build --prefix miniapp-vite
+
+      - name: Install Telegram Serverless CLI
+        run: npm install --global @tgcloud/cli@0.3.0
+
+      - name: Sync with current Telegram deployment
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+        run: tgcloud fetch
+
+      - name: Deploy endpoints, tasks, schedules and Mini App
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+        run: tgcloud push
