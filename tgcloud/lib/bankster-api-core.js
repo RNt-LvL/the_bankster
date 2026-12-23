@@ -43,17 +43,6 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
   const query = input.query && typeof input.query === "object" && !Array.isArray(input.query) ? input.query : {};
   const body = input.body && typeof input.body === "object" && !Array.isArray(input.body) ? input.body : {};
 
-  if (route.startsWith("b2b") && route !== "b2bMigrationImport" && input.method === "GET") {
-    const localResult = await readB2BFromSQLite({ route, query, telegramUserId: verifiedUserId, db });
-    if (localResult !== null) return localResult;
-  }
-  if (route.startsWith("b2b") && route !== "b2bMigrationImport" && input.method !== "GET") {
-    const localResult = await writeB2BToSQLite({
-      route, method: input.method, query, body, telegramUserId: verifiedUserId, db
-    });
-    if (localResult !== null) return localResult;
-  }
-
   if (route === "b2bMigrationImport") {
     return await importBanksterOrganizationFromNeon({
       organizationId: body.organizationId,
