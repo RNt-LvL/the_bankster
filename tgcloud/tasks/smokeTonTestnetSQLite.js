@@ -6,7 +6,7 @@ export default async function () {
   const organizationId = "ton_sqlite_smoke_" + suffix;
   const telegramUserId = 900000000000000 + Math.floor(Math.random() * 1000000);
   const userId = "tg_" + telegramUserId;
-  const address = "0:" + "a".repeat(64);
+  const address = "0QDKbjIcfM6ezt8KjKJJLshZJJSqX7XOA4ff-W72r5gqPleK";
   let queued = null;
   try {
     await db.run(
