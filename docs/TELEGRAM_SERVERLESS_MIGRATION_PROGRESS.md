@@ -1,3 +1,37 @@
+# Telegram Serverless migration — current verified status (2026-12-23)
+
+This section supersedes earlier status statements below where they conflict. It records only work verified in the current production Telegram Serverless deployment and current Neon production branch.
+
+## Deployed and verified
+
+- Repository: `RNt-LvL/the_bankster`, branch `migration/telegram-serverless`.
+- Telegram Mini App: `https://app8830868593.tgcloud.ai/`.
+- Latest verified Telegram Serverless snapshot: revision **65**.
+- SQLite schema audit passed: **20 required tables** and **21 required triggers** present.
+- The recurring `ton-testnet-observation-sweep` schedule is configured.
+- The B2B local SQLite repository and write handlers are deployed. Reads/writes for an organization are served locally only after its migration marker is complete; migrated organizations fail closed instead of silently falling back to stale Neon data. Tenant writes are serialized with a per-organization cache lock. Soft-deleted memberships are excluded from local reads and still count as migrated for fail-closed routing.
+- The owner-only Neon export endpoint is deployed in production Neon Function `banksterapi` (deployment **11**). Health returned `databaseReady: true`; invalid Telegram initData returned HTTP 401. The endpoint exports only the owner's organization and related B2B/asset rows; it does not export Telegram sessions or replay tokens.
+- The owner workspace automatically attempts the one-time import on load and also exposes a manual retry. The importer is resumable/idempotent, uses a digest marker, verifies imported rows and per-table counts, and uses an import lock.
+- A production-runtime import smoke test passed with **14 synthetic rows**, row parity, idempotent re-run, and cleanup. This is a fixture test, **not** the user's production data import.
+- TON observation smoke passed in Telegram Serverless: provider adapter, bounded continuation/requeue, and provider re-check. Observations remain explicitly `unverified`; no ledger entries, deposits, or verified proofs were created.
+- TON crypto primitive smoke passed in Telegram V8: BOC cell hashing, Merkle-proof committed-root comparison, Ed25519 verification, validator node-id derivation, and block-signature payload encoding.
+- Four TON credit guards are installed. Smoke tests confirmed that credited deposits and TON ledger insert/update attempts are rejected until verifier integration. `mainnetCreditEnabled` remains false.
+- The test branch Neon live smoke and the production Neon Function health/auth probes passed in the latest successful deployment workflow.
+
+## Still not complete — do not cut over or disable rollback
+
+1. **Real Neon → Telegram SQLite import has not run.** The latest production `checkBanksterMigrationStatus` reports zero imported organizations and zero completed imports. The production Neon B2B source currently contains one app user, one organization, one membership, one customer, zero invoices, one audit event, and one invitation. Asset/TON source tables are empty. No production row contents were copied into GitHub or this document.
+2. **B2B cutover is not complete.** The real owner import must run from the Mini App with Telegram's verified initData. After that, verify the production row counts/digest and exercise reads and writes. Until then, Neon fallback remains for the not-yet-imported organization.
+3. **TON cryptographic verification is not complete.** The JS modules currently verify cell hashes, a Merkle proof's committed root, validator-set ConfigParam 34 structure, and Ed25519 signatures against a supplied validator set. They do not yet establish an authenticated masterchain trust chain, authenticate validator-set transitions, parse and validate the full masterchain block-proof chain, establish fork choice/finality, or bind a deposit to a verified transaction-inclusion proof under a trusted checkpoint.
+4. **Replay protection is partial.** Observation/deposit uniqueness and ledger idempotency constraints exist, but no verified TON deposit can be credited. The credit guards intentionally block all TON deposit-credit and TON ledger writes.
+5. **Full testnet deposit-to-ledger cycle is not enabled.** Observation and provider re-check work; credit is deliberately blocked pending the complete light-client/finality verifier and authenticated checkpoint.
+6. **Neon Function is still a dependency** for the one-time export and for any organization not yet imported. Remove the runtime fallback/export only after the real import, parity checks, and acceptance tests.
+7. **Render remains active as rollback.** Do not disable/delete the Render preview or CDN until the data import, B2B cutover, TON verification, and testnet acceptance checks are complete.
+
+## Required next gate
+
+Open the Bankster Mini App in Telegram using the owner account and let the B2B workspace's one-time import complete (or use its “IMPORT LEGACY DATA” retry). Then run `checkBanksterMigrationStatus`, compare the imported counts/digest with Neon, and exercise the B2B workspace. Do not send initData or bot tokens in chat. The import action sends the verified initData directly from the Mini App to the owner-scoped export route.
+
 # Telegram Serverless migration progress
 
 Date: 2026-12-23  
