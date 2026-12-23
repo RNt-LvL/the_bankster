@@ -10,7 +10,7 @@ async function organizationsForUser(telegramUserId, db) {
   return db.all(
     "SELECT o.id AS organization_id, o.name, m.role, m.joined_at, r.id AS migration_id FROM organization_memberships m " +
     "INNER JOIN app_users u ON u.id = m.user_id INNER JOIN organizations o ON o.id = m.organization_id " +
-    "LEFT JOIN bankster_migration_runs r ON r.id = o.id " +
+    "LEFT JOIN bankster_migration_runs r ON r.id = o.id AND r.status = 'complete' " +
     "WHERE u.auth_subject = :subject ORDER BY o.created_at, o.id",
     { ":subject": "telegram:" + telegramUserId }
   );
@@ -44,7 +44,7 @@ export async function readB2BFromSQLite({ route, query, telegramUserId, db }) {
   const organizationId = typeof query.organizationId === "string" ? query.organizationId : "";
   if (!organizationId) return null;
   const marker = await db.get(
-    "SELECT id FROM bankster_migration_runs WHERE id = :id",
+    "SELECT id FROM bankster_migration_runs WHERE id = :id AND status = 'complete'",
     { ":id": organizationId }
   );
   if (!marker) return null;
@@ -52,7 +52,7 @@ export async function readB2BFromSQLite({ route, query, telegramUserId, db }) {
   const access = await db.get(
     "SELECT m.user_id, m.role FROM organization_memberships m " +
     "INNER JOIN app_users u ON u.id = m.user_id " +
-    "WHERE m.organization_id = :organization_id AND u.auth_subject = :subject LIMIT 1",
+    "WHERE m.organization_id = :organization_id AND m.deleted_at IS NULL AND u.auth_subject = :subject LIMIT 1",
     { ":organization_id": organizationId, ":subject": "telegram:" + telegramUserId }
   );
   if (!access) return response(404, { error: "organization_not_found" });
@@ -62,7 +62,7 @@ export async function readB2BFromSQLite({ route, query, telegramUserId, db }) {
 
   if (route === "b2bCustomers") {
     const rows = await db.all(
-      "SELECT id, name, email, created_at FROM business_customers WHERE organization_id = :org ORDER BY created_at DESC, id LIMIT 500",
+      "SELECT id, name, email, created_at FROM business_customers WHERE organization_id = :org AND deleted_at IS NULL ORDER BY created_at DESC, id LIMIT 500",
       { ":org": organizationId }
     );
     return { data: rows.map((row) => ({ id: row.id, name: row.name, email: row.email, createdAt: iso(row.created_at) })) };
@@ -82,7 +82,7 @@ export async function readB2BFromSQLite({ route, query, telegramUserId, db }) {
   if (route === "b2bMembers") {
     const rows = await db.all(
       "SELECT m.user_id, u.display_name, u.email, m.role, m.joined_at FROM organization_memberships m " +
-      "INNER JOIN app_users u ON u.id = m.user_id WHERE m.organization_id = :org " +
+      "INNER JOIN app_users u ON u.id = m.user_id WHERE m.organization_id = :org AND m.deleted_at IS NULL " +
       "ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'accountant' THEN 2 ELSE 3 END, m.joined_at ASC",
       { ":org": organizationId }
     );
