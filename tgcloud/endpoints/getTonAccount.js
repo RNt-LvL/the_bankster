@@ -1,6 +1,7 @@
 import { cache, EndpointError, fetch, tasks } from "sdk";
 import { normalizeTonAddress } from "../lib/ton-address.js";
 import {
+  acquireProviderSlot,
   consumeTonAccountRateLimit,
   parseMarketPrices,
   parseTonCenterBalance,
@@ -27,6 +28,11 @@ async function getJson(url, cacheKey, ttlSeconds) {
     if (cached !== null && cached !== undefined) return cached;
   } catch {
     // A cache miss must not make public read-only account data unavailable.
+  }
+  const host = new URL(url).hostname;
+  const intervalSeconds = host === "tonapi.io" ? 5 : host === "toncenter.com" ? 1 : 0;
+  if (intervalSeconds > 0 && !await acquireProviderSlot(cache, host, intervalSeconds, 15_000)) {
+    return null;
   }
   try {
     const response = await fetch(url, {
@@ -94,20 +100,12 @@ export default async function (input, ctx) {
 
   let balanceNano = parseTonApiBalance(account);
   if (balanceNano === null) {
-    let allowFallback = true;
-    try {
-      allowFallback = await cache.add("bankster:rate:toncenter:balance", 1, { ttl: 1 });
-    } catch {
-      // The public fallback remains available if the optional global throttle cache is unavailable.
-    }
-    if (allowFallback) {
-      const fallback = await getJson(
-        TONCENTER + "/getAddressBalance?address=" + encoded,
-        "bankster:ton-account:toncenter-balance:" + address,
-        30
-      );
-      balanceNano = parseTonCenterBalance(fallback);
-    }
+    const fallback = await getJson(
+      TONCENTER + "/getAddressBalance?address=" + encoded,
+      "bankster:ton-account:toncenter-balance:" + address,
+      30
+    );
+    balanceNano = parseTonCenterBalance(fallback);
   }
   if (balanceNano === null) {
     fail("TON balance could not be verified by the available providers. Please retry later.", "TON_PROVIDER_UNAVAILABLE");
