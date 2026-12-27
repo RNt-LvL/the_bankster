@@ -1,9 +1,9 @@
 # Telegram Serverless — current migration state
 
-Last verified: 2026-12-27 11:35 Europe/Riga  
+Last verified: 2026-12-27 11:38 Europe/Riga  
 Repository: `RNt-LvL/the_bankster`  
 Migration branch: `migration/telegram-serverless`  
-Latest inspected migration branch head: `9beb482efb078234b2a7c02723ce8cf36c5b211f`  
+Latest inspected migration branch head: `e530c6ad41d1ca2c9802422dfb5fc5a11419718e`  
 Mainline sync merge commit: `d41b7a5f66a7274b4192c71121211d2781939682`  
 Deployment concurrency fix: `7dff57980494597af81861569dde23771948d24b`  
 PR: [#57](https://github.com/RNt-LvL/the_bankster/pull/57) — open, draft, not merged; GitHub currently reports mergeable=true. This does not constitute acceptance or authorization to merge.
@@ -89,3 +89,7 @@ Static workflow run `51308145967`:
 - Git compare confirms migration branch `ahead_by=812`, `behind_by=0`; no divergence from current `main` was reported.
 - Neon snapshot inventory currently contains one manual snapshot dated 2026-12-23. A new manual snapshot attempt was rejected because the project snapshot limit is exceeded. Setting a daily snapshot schedule was rejected because scheduled backup creation is not enabled for this project. These are platform/project constraints, not evidence that automatic backups are configured.
 - No authenticated Telegram launch or signed-initData request was observed during this refresh. Public HTTP availability must not be presented as Telegram login acceptance.
+
+- After correcting the pre-verifier SQL test ordering, Build The Bankster run `52082377174` passed all three jobs: PostgreSQL migration/RLS checks, Node tests, TypeScript/Next build, and TON verifier tests.
+- Static Mini App workflow run `52082371816` passed all five jobs: Go/Node/TypeScript/build validation, Telegram CLI access, Neon isolated-branch smoke, deployment, hosted Mini App smoke, and production Neon health/auth smoke. Production health returned `ok=true`, `databaseConfigured=true`, `databaseReady=true`; invalid initData remains rejected by the workflow's HTTP 401 probe.
+- New deployment commit `e530c6ad41d1ca2c9802422dfb5fc5a11419718e` is live. PR #57 remains open/draft/unmerged and mergeable.
