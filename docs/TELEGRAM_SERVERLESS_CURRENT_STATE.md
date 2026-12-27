@@ -1,9 +1,9 @@
 # Telegram Serverless — current migration state
 
-Last verified: 2026-12-27 10:05 Europe/Riga  
+Last verified: 2026-12-27 11:35 Europe/Riga  
 Repository: `RNt-LvL/the_bankster`  
 Migration branch: `migration/telegram-serverless`  
-Latest implementation commit: `d34a88f4f3109cf2db7f08c62351c041e5d0f2b8`  
+Latest inspected migration branch head: `9beb482efb078234b2a7c02723ce8cf36c5b211f`  
 Mainline sync merge commit: `d41b7a5f66a7274b4192c71121211d2781939682`  
 Deployment concurrency fix: `7dff57980494597af81861569dde23771948d24b`  
 PR: [#57](https://github.com/RNt-LvL/the_bankster/pull/57) — open, draft, not merged; GitHub currently reports mergeable=true. This does not constitute acceptance or authorization to merge.
@@ -26,7 +26,7 @@ This file is the current source of truth. Older stage documents are historical a
 - Production secrets `BANKSTER_DATABASE_URL` and `TELEGRAM_BOT_TOKEN` are configured as write-only Neon Function secrets.
 - Runtime backend mode is `neon_fallback`. Every B2B read/write routes to Neon regardless of legacy SQLite import markers. SQLite B2B routing is used only in explicit `sqlite_only` mode.
 - Business Workspace bootstrap does not copy organization data from Neon into Telegram SQLite.
-- The legacy `b2bMigrationImport` endpoint is now a safe no-op in Neon-primary mode (`source: neon_primary)); an automated test asserts it does not call the importer or write to SQLite. The obsolete owner-facing “Retry import” action was removed from the Mini App.
+- The legacy `b2bMigrationImport` endpoint is now a safe no-op in Neon-primary mode (`source: neon_primary`). an automated test asserts it does not call the importer or write to SQLite. The obsolete owner-facing “Retry import” action was removed from the Mini App.
 - The Mini App now waits up to six seconds for Telegram's Serverless bridge before declaring it unavailable. Business status text distinguishes missing Telegram login from an unavailable workspace. A visible “Retry connection” action now retries Telegram profile authentication or reloads Business Workspace data, depending on which stage failed. This change is deployed; it still needs confirmation through a real Telegram launch.
 - The production migration status task reports one legacy completed SQLite migration marker. That marker does not override Neon routing.
 - The latest inspected production counts were one organization, one customer, one membership, one invitation/audit record, and zero invoices. These are counts only; no customer records, balances, or payment data were modified by migration work.
@@ -71,8 +71,8 @@ Static workflow run `51308145967`:
 3. **TON production verifier:** pinned mainnet/testnet checkpoints are present, but a dedicated verifier login, running proof worker, real testnet proof fixtures/soak, proof-record ingestion, and audited ledger integration remain incomplete. Do not weaken cryptographic guarantees to force deployment.
 4. **Deposits and financial operations:** TON observations do not credit balances. Do not apply migration 0024 to production or enable mainnet credit, custody, or withdrawals.
 5. **Production write acceptance:** CI writes and tenant/role boundaries are tested against isolated Neon data. Do not use real customer records or financial transactions as smoke tests.
-6. **Branch integration:** PR #57 remains draft and currently reports mergeable=false. Resolve/review divergence and conflicts against `main` before merging.
-7. **Rollback and backups:** retain Render during the rollback window. A reviewed production backup/snapshot schedule still needs to be confirmed.
+6. **Branch integration:** GitHub currently reports PR #57 open, draft, unmerged, and mergeable=true. The migration branch is 812 commits ahead and zero behind `main`; this is not approval to merge. Keep draft until live Telegram, Russian-network, and TON gates are accepted.
+7. **Rollback and backups:** retain Render during the rollback window. Neon currently lists one manual production snapshot (`bankster-pre-migration-restore-test-2026-12-23`). Snapshot creation is at the project's current snapshot limit, and the Neon API reports that scheduled backup creation is not enabled for this project. An automatic backup schedule therefore remains unavailable and needs resolution through the Neon project plan/settings or an external backup process. No production restore was performed.
 
 ## Safety boundary
 
@@ -81,3 +81,11 @@ Static workflow run `51308145967`:
 - Do not grant the app runtime direct proof/deposit/ledger write privileges.
 - Do not enable mainnet credit, withdrawals, custody, or real-money processing as part of this migration.
 - Do not change BotFather settings or delete the Render rollback service without separate explicit approval.
+
+
+## Verification refresh — 2026-12-27 11:35 Europe/Riga
+
+- GitHub PR #57 was re-read: `open`, `draft`, `merged=false`, `mergeable=true`; head `9beb482efb078234b2a7c02723ce8cf36c5b211f`, base `039b6285605623e4335585254217258ef6cdd374`.
+- Git compare confirms migration branch `ahead_by=812`, `behind_by=0`; no divergence from current `main` was reported.
+- Neon snapshot inventory currently contains one manual snapshot dated 2026-12-23. A new manual snapshot attempt was rejected because the project snapshot limit is exceeded. Setting a daily snapshot schedule was rejected because scheduled backup creation is not enabled for this project. These are platform/project constraints, not evidence that automatic backups are configured.
+- No authenticated Telegram launch or signed-initData request was observed during this refresh. Public HTTP availability must not be presented as Telegram login acceptance.
