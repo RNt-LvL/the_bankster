@@ -116,6 +116,16 @@ export default function Home() {
   const [storageReady, setStorageReady] = useState(false);
   const [b2bSaving, setB2bSaving] = useState(false);
   const [invoiceVoidingId, setInvoiceVoidingId] = useState<string | null>(null);
+  const [comparison, setComparison] = useState<{ org: string; state: string } | null>(null);
+  async function checkReplica(org: string) {
+    setComparison({ org, state: "busy" });
+    try {
+      const res = await banksterApiFetch("/api/b2b/migrate", { method: "POST", body: JSON.stringify({ organizationId: org, verifyOnly: true }) });
+      const data = await res.json();
+      const matches = res.ok && data.matches === true && data.organizationId === org;
+      setComparison({ org, state: matches ? "match" : data.error === "replica_mismatch" ? "different" : "error" });
+    } catch { setComparison({ org, state: "error" }); }
+  }
   const [organizationId, setOrganizationId] = useState<string | null>(null);
   const [organizations, setOrganizations] = useState<UserOrganization[]>([]);
   const [selectedOrganizationId, setSelectedOrganizationId] = useState<string | null>(null);
@@ -1056,6 +1066,15 @@ export default function Home() {
         </section>}
         {mode === "business" && storageReady && active === "Overview" && <section className="business-overview">
           <div className="business-overview-heading"><div><p className="overline">{t("BUSINESS WORKSPACE")}</p><h2>{t("Company operations")}</h2>{organizations.length > 1 && <label className="organization-switcher">{t("Organization")}<select value={selectedOrganizationId ?? organizationId ?? ""} disabled={!storageReady} onChange={(event) => setSelectedOrganizationId(event.target.value)}>{organizations.map((organization) => <option key={organization.organizationId} value={organization.organizationId}>{organization.name} · {t(organization.role === "owner" ? "Owner" : organization.role === "admin" ? "Administrator" : organization.role === "accountant" ? "Accountant" : "Viewer")}</option>)}</select></label>}</div><div className="demo-heading-actions"><span className="setup-status">{storageWarning ? t(telegramUserId ? "WORKSPACE UNAVAILABLE" : "TELEGRAM LOGIN REQUIRED") : storageReady ? t("SERVER DATABASE") : t("Loading…")}</span><button type="button" className="export-button" onClick={exportWorkspaceBackup} disabled={!storageReady}>{t("Backup ↓")}</button></div></div>
+          {organizationId && organizations.some(o => o.organizationId === organizationId && o.role === "owner") && <div>
+            <button type="button" className="export-button" disabled={comparison?.state === "busy"} onClick={() => void checkReplica(organizationId)}>
+              {language === "ru" ? "Сверить данные с Telegram" : "Compare with Telegram"}
+            </button>
+            {comparison && comparison.org === organizationId && <p role="status">{({
+              busy: ["Сравниваем записи…", "Comparing records…"], match: ["Данные совпадают. Хранилище не изменено.", "Records match. Storage unchanged."],
+              different: ["Данные различаются. Хранилище не изменено.", "Records differ. Storage unchanged."], error: ["Сверка недоступна. Повторите через 30 секунд.", "Check unavailable. Retry in 30 seconds."]
+            } as Record<string, string[]>)[comparison.state][language === "ru" ? 0 : 1]}</p>}
+          </div>}
           <div className="business-metrics">
             <div><small>{t("DRAFT INVOICES")}</small><b>{demoInvoices.filter((invoice) => invoice.status === "Draft").length}</b><span>{t("Saved in organization database")}</span></div>
             <div><small>{t("CUSTOMERS")}</small><b>{demoCustomers.length}</b><span>{t("Server records")}</span></div>

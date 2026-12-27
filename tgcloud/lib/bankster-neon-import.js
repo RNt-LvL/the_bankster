@@ -230,3 +230,46 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
   }
   return { status: 200, payload: { imported: true, organizationId, digest, counts: actual } };
 }
+
+// Read both stores without performing an import or exposing source records to the client.
+export async function verifyOrganizationReplica({ organizationId, initData, telegramUserId, fetch, db }) {
+  const mismatch = { status: 409, payload: { error: "replica_mismatch" } };
+  if (typeof organizationId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(organizationId)) {
+    return { status: 400, payload: { error: "invalid_organization" } };
+  }
+  const reply = await fetch(BANKSTER_BACKEND.baseUrl + "/v1/b2b/dispatch", {
+    method: "POST", headers: { "content-type": "application/json" }, cache: "no-store",
+    body: JSON.stringify({ initData, route: "b2bMigrationExport", method: "GET", query: { organizationId }, body: {} })
+  });
+  if (!reply.ok) return { status: 403, payload: { error: "owner_export_required" } };
+  const result = await reply.json();
+  const source = result?.data;
+  const ownerId = source?.organization?.owner_user_id;
+  const users = source?.tables?.app_users;
+  const members = source?.tables?.organization_memberships;
+  if (result?.identity?.telegramUserId !== telegramUserId || source?.schemaVersion !== 1 ||
+      source.organization?.id !== organizationId || !ownerId || !Array.isArray(users) || !Array.isArray(members) ||
+      !users.some(u => u.id === ownerId && u.auth_subject === "telegram:" + telegramUserId) ||
+      !members.some(m => m.user_id === ownerId && m.role === "owner" && m.organization_id === organizationId)) {
+    return { status: 403, payload: { error: "owner_required" } };
+  }
+  const marker = await db.get("SELECT status FROM bankster_migration_runs WHERE id=:org", { ":org": organizationId });
+  if (marker?.status !== "complete" || !await verifyRow(db, "organizations",
+      ["id", "name", "owner_user_id", "updated_by_user_id", "created_at", "updated_at"], source.organization, ["id"])) return mismatch;
+  for (const user of users) {
+    if (!await verifyRow(db, "app_users", ["id", "auth_subject", "email", "display_name", "created_at", "updated_at"], user, ["id"])) return mismatch;
+  }
+  if (await countFor(db, "organization_memberships", organizationId) !== members.length) return mismatch;
+  for (const member of members) {
+    const row = { ...member, id: organizationId + ":" + member.user_id };
+    if (!await verifyRow(db, "organization_memberships", ["id", "organization_id", "user_id", "role", "invited_by_user_id", "joined_at", "updated_by_user_id", "deleted_at", "deleted_by_user_id", "created_at"], row, ["organization_id", "user_id"])) return mismatch;
+  }
+  for (const [table, columns] of Object.entries(SOURCE_TABLES)) {
+    const rows = source.tables[table];
+    if (!Array.isArray(rows) || await countFor(db, table, organizationId) !== rows.length) return mismatch;
+    for (const row of rows) {
+      if (row.organization_id !== organizationId || !await verifyRow(db, table, columns, row, ["id"])) return mismatch;
+    }
+  }
+  return { status: 200, payload: { matches: true, organizationId } };
+}

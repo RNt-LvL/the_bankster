@@ -29,3 +29,29 @@ test("Neon export digest changes when source rows change", async () => {
   };
   assert.notEqual(await digestBanksterExport(base), await digestBanksterExport(changed));
 });
+
+import { verifyOrganizationReplica } from "../tgcloud/lib/bankster-neon-import.js";
+test("owner check compares content, denies mismatched identity, never writes or returns records", async () => {
+  const organization = { id: "org", name: "Private", owner_user_id: "u" };
+  const user = { id: "u", auth_subject: "telegram:42" };
+  const membership = { organization_id: "org", user_id: "u", role: "owner" };
+  const tables = { app_users: [user], organization_memberships: [membership], business_customers: [{ id: "c", organization_id: "org", name: "Client" }] };
+  for (const name of ["business_invoices", "organization_audit_events", "organization_invitations", "asset_accounts", "asset_ledger_transactions", "asset_ledger_entries", "asset_chain_watch_addresses", "asset_chain_observations", "asset_chain_observation_checks", "asset_chain_verified_proofs", "asset_deposits", "asset_receive_addresses", "asset_staking_positions"]) tables[name] = [];
+  let local = "Client";
+  const db = { async get(query) {
+    assert.match(query, /^SELECT /);
+    if (query.includes("bankster_migration_runs")) return { status: "complete" };
+    if (query.includes("count(*)")) return { total: tables[query.split(" FROM ")[1].split(" ")[0]].length };
+    if (query.includes("FROM organizations ")) return organization;
+    if (query.includes("FROM app_users ")) return user;
+    if (query.includes("FROM organization_memberships ")) return { ...membership, id: "org:u" };
+    if (query.includes("FROM business_customers ")) return { ...tables.business_customers[0], name: local };
+    throw Error("unexpected read");
+  } };
+  const verify = telegramUserId => verifyOrganizationReplica({ organizationId: "org", initData: "signed", telegramUserId, db,
+    fetch: async () => ({ ok: true, json: async () => ({ identity: { telegramUserId: 42 }, data: { schemaVersion: 1, organization, tables } }) }) });
+  assert.equal((await verify(43)).status, 403);
+  assert.deepEqual((await verify(42)).payload, { matches: true, organizationId: "org" });
+  local = "Edited";
+  assert.deepEqual((await verify(42)).payload, { error: "replica_mismatch" });
+});

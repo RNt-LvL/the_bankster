@@ -5,6 +5,8 @@ import { readB2BFromSQLite } from "./bankster-sqlite-b2b.js";
 import { writeB2BToSQLite } from "./bankster-sqlite-b2b-write.js";
 import { handleTonTestnetSQLite } from "./ton-testnet-sqlite.js";
 
+import { verifyOrganizationReplica } from "./bankster-neon-import.js";
+
 const NEON_API = BANKSTER_BACKEND.baseUrl;
 const ALLOWED_METHODS = Object.freeze({
   b2bWorkspace: ["GET", "POST"],
@@ -48,6 +50,15 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
   ) : null;
   const sqliteOnly = backendMode?.config_value === "sqlite_only";
 
+  if (route === "b2bMigrationImport" && body.verifyOnly === true) {
+    if (sqliteOnly) return response(409, { error: "sqlite_already_active" });
+    if (!await cache.add("bankster:parity:" + verifiedUserId, "1", { ttl: 30 })) {
+      return response(429, { error: "retry_later" });
+    }
+    try {
+      return await verifyOrganizationReplica({ organizationId: body.organizationId, initData: input.initData, telegramUserId: verifiedUserId, fetch, db });
+    } catch { return response(503, { error: "verification_unavailable" }); }
+  }
   if (sqliteOnly && route === "b2bMigrationImport") {
     return response(200, { imported: false, alreadyCurrent: true, source: "telegram_sqlite" });
   }
