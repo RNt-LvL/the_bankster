@@ -23,7 +23,7 @@ export type TelegramWebAppBridge = {
  */
 export function createTelegramServerlessClient(api: TelegramServerlessApi) {
   return {
-    call<T>(name: string, input: Record<string, unknown> = {}): Promise<T> {
+    call<T>(name: string, input: Record<string, unknown> = {}, options: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<T> {
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
         return Promise.reject(new TypeError("Invalid Telegram Serverless endpoint name."));
       }
@@ -32,16 +32,27 @@ export function createTelegramServerlessClient(api: TelegramServerlessApi) {
       }
 
       return new Promise<T>((resolve, reject) => {
+        const { signal, timeoutMs } = options;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let settled = false;
+        function finish(error: unknown, result?: unknown) {
+          if (settled) return;
+          settled = true;
+          if (timer !== undefined) clearTimeout(timer);
+          signal?.removeEventListener("abort", abort);
+          if (error) reject(error);
+          else resolve(result as T);
+        }
+        function abort() { finish(new DOMException("Request cancelled", "AbortError")); }
+        if (signal?.aborted) return abort();
+        signal?.addEventListener("abort", abort, { once: true });
+        if (timeoutMs !== undefined) {
+          timer = setTimeout(() => finish(new DOMException("Telegram did not respond", "TimeoutError")), timeoutMs);
+        }
         try {
-          api.call<T>(name, input, (error, result) => {
-            if (error) {
-              reject(error);
-              return;
-            }
-            resolve(result as T);
-          });
+          api.call<T>(name, input, finish);
         } catch (error) {
-          reject(error);
+          finish(error);
         }
       });
     }

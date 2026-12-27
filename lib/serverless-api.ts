@@ -68,7 +68,7 @@ export async function banksterApiFetch(input: RequestInfo | URL, init: BanksterA
       initData: (window as Window & { Telegram?: { WebApp?: { initData?: string } } }).Telegram?.WebApp?.initData ?? "",
       query: Object.fromEntries(requestUrl.searchParams.entries()),
       body
-    });
+    }, { signal: init.signal, timeoutMs: method === "GET" || endpoint === "b2bWorkspace" ? 15_000 : undefined });
     if (init.signal?.aborted) return jsonResponse({ error: "request_aborted" }, 499);
     if (result && typeof result === "object" && !Array.isArray(result)) {
       const record = result as Record<string, unknown>;
@@ -88,6 +88,7 @@ export async function banksterApiFetch(input: RequestInfo | URL, init: BanksterA
     }
     return jsonResponse(result, 200);
   } catch (error) {
+    if (init.signal?.aborted) return jsonResponse({ error: "request_aborted" }, 499);
     const details = error && typeof error === "object"
       ? error as { type?: unknown; status?: unknown; parameters?: unknown; code?: unknown }
       : {};

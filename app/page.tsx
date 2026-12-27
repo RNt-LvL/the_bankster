@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react";
 
 import { buildCsv } from "../lib/csv.ts";
+import ReceiveRequest from "../components/ReceiveRequest";
 import BrandMark from "../components/BrandMark";
 import TonTestnetDeposits from "../components/TonTestnetDeposits";
+import { isCurrentTonWalletResponse } from "../lib/ton-wallet-response.ts";
 import { isTonAddress, parseTonAmountToNano } from "../lib/ton-transfer.ts";
 import { isOverdueInvoice } from "../lib/invoice-status.ts";
 import { getTelegramServerlessClient, getVerifiedTelegramUserId } from "../lib/telegram-serverless.ts";
@@ -72,8 +74,11 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {"en":{"Invitatio
 
 
 export default function Home() {
-  const address = useTonAddress();
+  const connectedAddress = useTonAddress();
   const [tonConnectUI] = useTonConnectUI();
+  const mainnet = tonConnectUI.account?.chain === "-239";
+  const address = mainnet ? connectedAddress : "";
+  const rawAddress = mainnet ? tonConnectUI.account?.address ?? "" : "";
   const [mode, setMode] = useState<Mode>("personal");
   const [language, setLanguage] = useState<Language>("en");
   const [languageLoaded, setLanguageLoaded] = useState(false);
@@ -101,7 +106,8 @@ export default function Home() {
   const [sendAmount, setSendAmount] = useState("");
   const [sendBusy, setSendBusy] = useState(false);
   const [sendMessage, setSendMessage] = useState("");
-  const [tonAccount, setTonAccount] = useState<TonAccount | null>(null);
+  const [walletSnapshot, setTonAccount] = useState<{ address: string; data: TonAccount } | null>(null);
+  const tonAccount = walletSnapshot?.address === address ? walletSnapshot.data : null;
   const [tonError, setTonError] = useState("");
   const [tonLoading, setTonLoading] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -189,6 +195,12 @@ export default function Home() {
       setStorageWarning("");
       setBackupMessage("");
       setB2bSaving(false);
+      setEditingCustomerId(null);
+      setCustomerDeletingId(null);
+      setSelectedInvoiceId(null);
+      setMemberTransferId(null);
+      setMemberRemovingId(null);
+      setInvitationRole("viewer");
       setCustomerName("");
       setCustomerEmail("");
       setInvoiceCustomer("");
@@ -223,7 +235,7 @@ export default function Home() {
         setOrganizations([]);
         setDemoCustomers([]);
         setDemoInvoices([]);
-        setStorageWarning(telegramAuthWarning || "Для доступа к общей базе откройте приложение через кнопку меню в Telegram.");
+        setStorageWarning(telegramAuthWarning);
         return;
       }
       if (revokedWorkspaceUserRef.current === telegramUserId) {
@@ -603,7 +615,7 @@ export default function Home() {
       setAcceptToken("");
       setInvitationMessage(t("Invitation accepted. Loading the joined organization…"));
       revokedWorkspaceUserRef.current = null;
-      setSelectedOrganizationId(null);
+      setSelectedOrganizationId(payload.data.organizationId);
       setWorkspaceReloadKey((key) => key + 1);
     } catch {
       if (workspaceEpochRef.current === requestEpoch) setInvitationMessage(t("Invitation is invalid, expired, or already used."));
@@ -788,7 +800,7 @@ export default function Home() {
         setTelegramAuthWarning("Telegram Serverless bridge не появился за 6 секунд. Откройте Mini App через Telegram и повторите запуск.");
         return;
       }
-      const profile: unknown = await serverlessClient.call("getTelegramProfile");
+      const profile: unknown = await serverlessClient.call("getTelegramProfile", {}, { signal: controller.signal, timeoutMs: 15_000 });
       if (controller.signal.aborted) return;
       const verifiedUserId = getVerifiedTelegramUserId(profile);
       if (verifiedUserId === null) {
@@ -821,6 +833,8 @@ export default function Home() {
 
   useEffect(() => {
     if (!address) {
+      setReceiveOpen(false);
+      setSendOpen(false);
       setTonAccount(null);
       setTonError("");
       setTonLoading(false);
@@ -834,9 +848,8 @@ export default function Home() {
     const serverlessClient = getTelegramServerlessClient();
     const loadTonAccount = async () => {
       if (serverlessClient) {
-        const data = await serverlessClient.call<TonAccount>("getTonAccount", { address });
-        if (!data || typeof data.balanceNano !== "string" || !/^\\d+$/.test(data.balanceNano) ||
-            !Array.isArray(data.transactions) || typeof data.fetchedAt !== "string") {
+        const data = await serverlessClient.call<TonAccount>("getTonAccount", { address }, { signal: controller.signal, timeoutMs: 15_000 });
+        if (!isCurrentTonWalletResponse(data, rawAddress)) {
           throw new Error("Telegram Serverless returned an invalid TON account response.");
         }
         return data;
@@ -844,7 +857,7 @@ export default function Home() {
       throw new Error("Telegram Serverless TON endpoint is unavailable.");
     };
     loadTonAccount()
-      .then(setTonAccount)
+      .then((data) => { if (!controller.signal.aborted) setTonAccount({ address, data }); })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
           setTonAccount(null);
@@ -853,7 +866,7 @@ export default function Home() {
       })
       .finally(() => { if (!controller.signal.aborted) setTonLoading(false); });
     return () => controller.abort();
-  }, [address, refreshKey]);
+  }, [address, rawAddress, refreshKey]);
 
   const tonAmount = tonAccount ? Number(tonAccount.balanceNano) / 1_000_000_000 : null;
   const tonBalance = tonAmount === null
@@ -937,6 +950,23 @@ export default function Home() {
 
 
 
+  function retryBusinessConnection() {
+    if (telegramUserId === null) {
+      setTelegramAuthWarning("");
+      setTelegramAuthRetryKey((value) => value + 1);
+    } else {
+      setWorkspaceReloadKey((value) => value + 1);
+    }
+  }
+
+  const acceptInvitationForm = <>
+          <div className="demo-form">
+            <label>{t("Accept an invitation")}<input value={acceptToken} onChange={(event) => setAcceptToken(event.target.value)} placeholder={t("Paste invitation code")} maxLength={64} /></label>
+            <button type="button" disabled={!acceptToken.trim() || acceptBusy} onClick={() => void acceptTeamInvitation()}>{t(acceptBusy ? "Joining…" : "Accept invitation")}</button>
+          </div>
+          {invitationMessage && <p className="demo-disclaimer" role="status">{invitationMessage}</p>}
+  </>;
+
   const nav = mode === "personal"
     ? ["Home", "Analytics", "Accounts", "Cards", "Activity", "Settings"]
     : ["Overview", "Analytics", "Invoices", "Deposits", "Customers", "Team", "Audit log", "Settings"];
@@ -977,7 +1007,6 @@ export default function Home() {
           <div className="mobile-header-tools">
             <label className="language-picker mobile-language-picker" aria-label={t("Language")}>{language === "tt" ? <span className="tatarstan-flag-wrap" role="img" aria-label="Флаг Татарстана с государственным гербом"><svg className="tatarstan-flag" viewBox="0 0 60 30" aria-hidden="true"><rect width="60" height="14" fill="#009A49" /><rect y="14" width="60" height="2" fill="#fff" /><rect y="16" width="60" height="14" fill="#E4181C" /></svg><img className="tatarstan-emblem" src="https://upload.wikimedia.org/wikipedia/commons/9/90/Coat_of_arms_of_Tatarstan.svg" alt="" /></span> : <span aria-hidden="true">🌐</span>}<select value={language} onChange={(event) => setLanguage(event.target.value as Language)} aria-label={t("Language")}>{(Object.keys(LANGUAGE_LABELS) as Language[]).map((code) => <option key={code} value={code}>{LANGUAGE_LABELS[code]}</option>)}</select></label>
             <span className="preview-tag">{mode === "business" ? (storageWarning ? t(telegramUserId ? "WORKSPACE UNAVAILABLE" : "TELEGRAM LOGIN REQUIRED") : storageReady ? t("SERVER DATABASE") : t("Loading…")) : t("DEMO MODE")}</span>
-            {mode === "business" && storageWarning && <button type="button" className="export-button" onClick={() => { if (telegramUserId === null) { setTelegramAuthWarning(""); setTelegramAuthRetryKey((value) => value + 1); } else { setWorkspaceReloadKey((value) => value + 1); } }}>{t("Retry connection")}</button>}
           </div>
         </header>
         <div className="mobile-workspace-controls">
@@ -992,6 +1021,7 @@ export default function Home() {
         {mode === "personal" && <div className="tabs"><button className={active !== "Activity" ? "tab-active" : ""} onClick={() => setActive("Accounts")}>{t("Balances")}</button><button className={active === "Activity" ? "tab-active" : ""} onClick={() => setActive("Activity")}>{t("History")}</button></div>}
         
 
+        {mode === "personal" && connectedAddress && !mainnet && <p role="alert">{t("Switch your connected wallet to TON mainnet before sending.")}</p>}
         {mode === "personal" && <section className="total-card">
           <div><p className="overline">{t("TOTAL WALLET ASSETS")}</p><div className="total-value">{tonBalance ?? "—"} <small>TON</small></div>{totalValueUsd !== null && <p className="usd-estimate">≈ {formatUsd(totalValueUsd)} {t("estimated portfolio value")}</p>}<p className="muted">{tonLoading ? t("Loading verified on-chain balance…") : tonError || (address ? t("Read-only data from TON mainnet.") : t("Connect a wallet to load your on-chain balance."))}</p></div>
           <div className="quick-actions">
@@ -1010,13 +1040,21 @@ export default function Home() {
           <p className="demo-disclaimer">{t("Keep at least 0.1 TON in your wallet for network fees. The connected wallet will show the final transaction for your approval. Sending is irreversible.")}</p>
         </section>}
         {receiveOpen && address && mode === "personal" && <section className="data-card wallet-action-panel">
-          <div className="card-heading"><div><span className="card-icon">＋</span><h2>{t("Receive TON")}</h2></div><button type="button" className="export-button" onClick={() => setReceiveOpen(false)}>{t("Close")}</button></div>
+          <div className="card-heading"><div><span className="card-icon">＋</span><h2>{t("Receive")}</h2></div><button type="button" className="export-button" onClick={() => setReceiveOpen(false)}>{t("Close")}</button></div>
           <p>{t("Share this public TON address to receive TON on TON mainnet. Only send assets supported by this wallet.")}</p>
-          <code className="wallet-address-value">{address}</code>
+          <code className="wallet-address-value" dir="ltr">{address}</code>
           <button type="button" className="export-button" onClick={copyAddress}>{copied ? t("Address copied") : t("Copy wallet address")}</button>
+          <ReceiveRequest key={address} address={address} chain={tonConnectUI.account?.chain} language={language} amountLabel={t("Amount")} />
           <p className="demo-disclaimer">{t("Always verify the network and address in the sending wallet. This app never needs your recovery phrase.")}</p>
         </section>}
-        {mode === "business" && active === "Overview" && <section className="business-overview">
+        {mode === "business" && !storageReady && <section className="data-card workspace-placeholder">
+          {storageWarning ? <>
+            <p className="demo-disclaimer" role="alert">{storageWarning}</p>
+            {telegramUserId && active === "Team" && acceptInvitationForm}
+            <button type="button" className="export-button" onClick={retryBusinessConnection}>{t("Retry connection")}</button>
+          </> : <p role="status">{t("Loading…")}</p>}
+        </section>}
+        {mode === "business" && storageReady && active === "Overview" && <section className="business-overview">
           <div className="business-overview-heading"><div><p className="overline">{t("BUSINESS WORKSPACE")}</p><h2>{t("Company operations")}</h2>{organizations.length > 1 && <label className="organization-switcher">{t("Organization")}<select value={selectedOrganizationId ?? organizationId ?? ""} disabled={!storageReady} onChange={(event) => setSelectedOrganizationId(event.target.value)}>{organizations.map((organization) => <option key={organization.organizationId} value={organization.organizationId}>{organization.name} · {t(organization.role === "owner" ? "Owner" : organization.role === "admin" ? "Administrator" : organization.role === "accountant" ? "Accountant" : "Viewer")}</option>)}</select></label>}</div><div className="demo-heading-actions"><span className="setup-status">{storageWarning ? t(telegramUserId ? "WORKSPACE UNAVAILABLE" : "TELEGRAM LOGIN REQUIRED") : storageReady ? t("SERVER DATABASE") : t("Loading…")}</span><button type="button" className="export-button" onClick={exportWorkspaceBackup} disabled={!storageReady}>{t("Backup ↓")}</button></div></div>
           <div className="business-metrics">
             <div><small>{t("DRAFT INVOICES")}</small><b>{demoInvoices.filter((invoice) => invoice.status === "Draft").length}</b><span>{t("Saved in organization database")}</span></div>
@@ -1025,7 +1063,7 @@ export default function Home() {
           </div>
           <p className="business-note">{t("Business data is stored in your organization’s server database. Customer records and draft invoices are loaded from PostgreSQL; payments are not collected.")}</p><div className="business-shortcuts" aria-label={t("Business sections")}><button type="button" onClick={() => setActive("Customers")}><span>♙</span><b>{t("Customers")}</b><small>{t("Manage customers")}</small></button><button type="button" onClick={() => setActive("Invoices")}><span>▧</span><b>{t("Invoices")}</b><small>{t("Create and review drafts")}</small></button><button type="button" onClick={() => setActive("Team")}><span>♧</span><b>{t("Team")}</b><small>{t("Members and invitations")}</small></button><button type="button" onClick={() => setActive("Audit log")}><span>≡</span><b>{t("Audit log")}</b><small>{t("Review organization activity")}</small></button></div>{(storageWarning || backupMessage) && <p className="demo-disclaimer" role={storageWarning ? "alert" : "status"}>{storageWarning || backupMessage}</p>}
         </section>}
-        {mode === "business" && active === "Analytics" && <section className="business-overview">
+        {mode === "business" && storageReady && active === "Analytics" && <section className="business-overview">
           <div className="business-overview-heading"><div><p className="overline">{t("BUSINESS WORKSPACE")}</p><h2>{t("Operational analytics")}</h2><p className="business-note">{t("These figures are calculated from this organization’s PostgreSQL records. Drafts are not payments or revenue.")}</p></div><span className="setup-status">{storageWarning ? t(telegramUserId ? "WORKSPACE UNAVAILABLE" : "TELEGRAM LOGIN REQUIRED") : storageReady ? t("SERVER DATABASE") : t("Loading…")}</span></div>
           {storageWarning ? <p className="demo-disclaimer" role="alert">{storageWarning}</p> : !storageReady ? <div className="empty-transactions"><b>{t("Loading business records…")}</b></div> : <>
             <div className="business-metrics">
@@ -1059,7 +1097,7 @@ export default function Home() {
           <div className="transaction-head"><span>{t("TYPE")}</span><span>{t("AMOUNT")}</span><span>{t("DATE")}</span></div>
           {tonAccount?.transactions.length ? <div className="live-transactions">{tonAccount.transactions.map((tx, index) => <div className="live-transaction" key={tx.hash ?? index}><span><b>{tx.outgoing.length ? t("Outgoing") : t("Incoming")}</b><small>{formatTransactionDate(tx.timestamp)}</small></span><span>{tx.outgoing.length ? `−${(Number(tx.outgoing.reduce((sum, item) => sum + BigInt(item.nano || "0"), 0n)) / 1_000_000_000).toLocaleString(locale, { maximumFractionDigits: 4 })} TON` : `+${(Number(BigInt(tx.incomingNano || "0")) / 1_000_000_000).toLocaleString(locale, { maximumFractionDigits: 4 })} TON`}</span><a href={tx.hash ? `https://tonviewer.com/transaction/${tx.hash}` : undefined} target="_blank" rel="noreferrer">{tx.hash ? "View ↗" : "—"}</a></div>)}</div> : <div className="empty-transactions"><span className="empty-mark">⌁</span><b>{tonLoading ? t("Loading activity") : t("No verified transactions")}</b><small>{tonError || (address ? t("No recent transactions returned by TON.") : t("Connect a wallet to view on-chain activity."))}</small></div>}
         </section>}
-        {mode === "business" && active === "Customers" && <section className="data-card workspace-placeholder">
+        {mode === "business" && storageReady && active === "Customers" && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">♙</span><h2>{t("Customers")}</h2></div><div className="demo-heading-actions"><span className="count">{t("SERVER DATABASE")}</span><button type="button" className="export-button" onClick={exportCustomers} disabled={!demoCustomers.length}>{t("Export CSV ↓")}</button></div></div>
           {canManageCustomers && <form className="demo-form" onSubmit={addDemoCustomer}>
             <label>{t("Customer name")}<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder={t("Company or person")} maxLength={80} required /></label>
@@ -1071,7 +1109,7 @@ export default function Home() {
           <div className="demo-records">{demoCustomers.length ? [...demoCustomers].sort((a, b) => a.name.localeCompare(b.name, locale)).map((customer) => <div className="demo-record" key={customer.id}><span><b>{customer.name}</b><small>{customer.email}</small></span>{canManageCustomers && <span className="member-role-controls"><button type="button" className="export-button" disabled={b2bSaving || customerDeletingId === customer.id} onClick={() => { setEditingCustomerId(customer.id); setCustomerName(customer.name); setCustomerEmail(customer.email); }}>{t("Edit")}</button><button type="button" className="export-button" disabled={customerDeletingId !== null || b2bSaving} onClick={() => void deleteDemoCustomer(customer.id)}>{t(customerDeletingId === customer.id ? "Deleting…" : "Delete")}</button></span>}</div>) : <div className="empty-transactions"><b>{t("No customers added")}</b><small>{t("No customers yet. Add the first customer to your organization.")}</small></div>}</div>
           <p className="demo-disclaimer">{t("Business data is stored in your organization’s server database.")}</p>
         </section>}
-        {mode === "business" && active === "Team" && <section className="data-card workspace-placeholder">
+        {mode === "business" && storageReady && active === "Team" && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">♧</span><h2>{t("Members and access roles")}</h2></div><span className="count">{organizationMembers.length}</span></div>
           {organizations.some((organization) => organization.organizationId === organizationId && (organization.role === "owner" || organization.role === "admin")) && <>
             <div className="demo-form">
@@ -1097,11 +1135,7 @@ export default function Home() {
             </div>
 
           </>}
-          <div className="demo-form">
-            <label>{t("Accept an invitation")}<input value={acceptToken} onChange={(event) => setAcceptToken(event.target.value)} placeholder={t("Paste invitation code")} maxLength={64} /></label>
-            <button type="button" disabled={!acceptToken.trim() || acceptBusy} onClick={() => void acceptTeamInvitation()}>{t(acceptBusy ? "Joining…" : "Accept invitation")}</button>
-          </div>
-          {invitationMessage && <p className="demo-disclaimer" role="status">{invitationMessage}</p>}
+          {acceptInvitationForm}
           {membersError && <p className="demo-disclaimer" role="alert">{membersError}</p>}
           {memberMessage && <p className="demo-disclaimer" role="status">{memberMessage}</p>}
           {membersLoading ? <div className="empty-transactions"><b>{t("Loading…")}</b></div> : organizationMembers.length ? <div className="demo-records">
@@ -1123,7 +1157,7 @@ export default function Home() {
             })}
           </div> : <div className="empty-transactions"><b>{t("No team members found")}</b></div>}
         </section>}
-        {mode === "business" && active === "Audit log" && <section className="data-card workspace-placeholder">
+        {mode === "business" && storageReady && active === "Audit log" && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">≡</span><h2>{t("Organization activity")}</h2></div><div className="demo-heading-actions"><span className="count">{filteredAuditEvents.length} / {auditEvents.length}</span><select aria-label={t("Filter audit events")} value={auditFilter} onChange={(event) => setAuditFilter(event.target.value as typeof auditFilter)}><option value="all">{t("All activity")}</option><option value="customers">{t("Customers")}</option><option value="invoices">{t("Invoices")}</option><option value="team">{t("Team")}</option></select><button type="button" className="export-button" onClick={exportAuditLog} disabled={!storageReady || !organizationId}>{t("Export audit CSV ↓")}</button></div></div>
           <p className="demo-disclaimer">{t("Audit log records organization changes. It does not include customer names or email addresses.")}</p>
           {auditError && <p className="demo-disclaimer" role="alert">{auditError}</p>}
@@ -1136,8 +1170,8 @@ export default function Home() {
             </div>)}
           </div> : <div className="empty-transactions"><b>{auditEvents.length ? t("No events match this filter.") : t("No audit events yet")}</b><small>{auditEvents.length ? t("Choose another filter.") : t("Customer created") + " / " + t("Invoice created")}</small></div>}
         </section>}
-        {mode === "business" && active === "Deposits" && <TonTestnetDeposits organizationId={organizationId} connectedAddress={address} language={language} enabled={storageReady} />}
-        {mode === "business" && active === "Invoices" && <section className="data-card workspace-placeholder">
+        {mode === "business" && storageReady && active === "Deposits" && <TonTestnetDeposits organizationId={organizationId} connectedAddress={address} language={language} enabled={storageReady} />}
+        {mode === "business" && storageReady && active === "Invoices" && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">▧</span><h2>{t("Invoices")}</h2></div><div className="demo-heading-actions"><span className="count">{t("DRAFTS ONLY")}</span><button type="button" className="export-button" onClick={exportInvoices} disabled={!demoInvoices.length}>{t("Export CSV ↓")}</button></div></div>
           <div className="demo-heading-actions invoice-filters" aria-label={t("Filter invoices")}><label>{t("Show")}<select value={invoiceFilter} onChange={(event) => setInvoiceFilter(event.target.value as InvoiceFilter)}><option value="all">{t("All invoices")}</option><option value="draft">{t("Draft")}</option><option value="overdue">{t("Overdue")}</option><option value="void">{t("Void")}</option></select></label><span className="count">{filteredInvoices.length} / {demoInvoices.length}</span></div>
 {canManageInvoices &&           <form className="demo-form" onSubmit={addDemoInvoice}>
@@ -1166,7 +1200,7 @@ export default function Home() {
             </section>
           </div>}
         </section>}
-        {active !== "Accounts" && active !== "Home" && active !== "Overview" && active !== "Activity" && !(mode === "business" && active === "Analytics") && active !== "Customers" && active !== "Invoices" && active !== "Deposits" && active !== "Audit log" && !(mode === "business" && active === "Team") && <section className="data-card workspace-placeholder">
+        {(mode === "personal" || storageReady) && active !== "Accounts" && active !== "Home" && active !== "Overview" && active !== "Activity" && !(mode === "business" && active === "Analytics") && active !== "Customers" && active !== "Invoices" && active !== "Deposits" && active !== "Audit log" && !(mode === "business" && active === "Team") && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">{active === "Analytics" ? "▥" : active === "Settings" ? "⚙" : "◇"}</span><h2>{active}</h2></div><span className="count">{t("NOT CONNECTED")}</span></div>
           <div className="placeholder-content"><span className="empty-mark">◇</span><b>{t(active)} {t("is not connected yet")}</b><p>{active === "Analytics" ? t("Verified reporting will appear here when the required account and transaction data sources are connected.") : active === "Cards" ? t("Card issuing and card transaction services are not integrated in this preview.") : active === "Invoices" ? t("Business invoicing is not connected. No invoices can be created or paid here.") : active === "Customers" ? t("Customer records and a secure business database have not been connected.") : active === "Team" ? t("Business users, invitations and role permissions are not configured yet.") : t("Account preferences and security controls will be added when the authenticated account service is available.")}</p></div>
         </section>}

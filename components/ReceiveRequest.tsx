@@ -1,0 +1,39 @@
+import { useState } from "react";
+import { receiveLink } from "../lib/receive-link.ts";
+
+const labels = {
+  en: ["Request payment", "Copy link", "Copied", "Check receipt in your wallet. This link is not proof of payment.", "Enter a positive amount with up to 6 decimals for USDT or 9 for TON.", "Select and copy the link manually."],
+  ru: ["Запросить перевод", "Скопировать ссылку", "Скопировано", "Проверьте поступление в кошельке. Ссылка не подтверждает оплату.", "Введите сумму больше нуля: до 6 знаков после запятой для USDT или до 9 для TON.", "Выделите и скопируйте ссылку вручную."],
+  tt: ["Күчерүне сорау", "Сылтаманы күчереп алу", "Күчерелде", "Акчаның керүен янчыктан тикшерегез. Сылтама түләүне расламый.", "Нульдән зур сумма кертегез: USDT өчен 6, TON өчен 9 билгегә кадәр.", "Сылтаманы сайлап, кулдан күчерегез."],
+  es: ["Solicitar pago", "Copiar enlace", "Copiado", "Comprueba el ingreso en tu cartera. El enlace no acredita el pago.", "Introduce un importe positivo, hasta 6 decimales para USDT o 9 para TON.", "Selecciona y copia el enlace manualmente."],
+  zh: ["请求付款", "复制链接", "已复制", "请在钱包中核实到账。链接不是付款凭证。", "请输入正数，USDT 最多 6 位小数，TON 最多 9 位。", "请手动选择并复制链接。"],
+  hi: ["भुगतान का अनुरोध", "लिंक कॉपी करें", "कॉपी हो गया", "अपने वॉलेट में राशि की पुष्टि करें। लिंक भुगतान का प्रमाण नहीं है।", "धनात्मक राशि दर्ज करें: USDT के लिए 6 और TON के लिए 9 दशमलव स्थान तक।", "लिंक चुनकर मैन्युअल रूप से कॉपी करें।"],
+  ar: ["طلب الدفع", "نسخ الرابط", "تم النسخ", "تحقق من وصول المبلغ في محفظتك. الرابط ليس إثباتًا للدفع.", "أدخل مبلغًا موجبًا حتى 6 منازل عشرية لـ USDT أو 9 لـ TON.", "حدد الرابط وانسخه يدويًا."],
+};
+
+export default function ReceiveRequest({ address, chain, language, amountLabel }: {
+  address: string; chain: string | undefined; language: keyof typeof labels; amountLabel: string;
+}) {
+  const [asset, setAsset] = useState<"TON" | "USDT">("TON");
+  const [amount, setAmount] = useState("");
+  const [status, setStatus] = useState("");
+  const [title, copy, copied, notice, invalid, manual] = labels[language];
+  const link = receiveLink(address, chain, asset, amount);
+  async function copyLink() {
+    if (!link) return;
+    try { await navigator.clipboard.writeText(link); setStatus(copied); }
+    catch { setStatus(manual); }
+  }
+  return <>
+    <h3>{title} · TON</h3>
+    <div className="demo-form">
+      <label>{amountLabel}<input inputMode="decimal" dir="ltr" value={amount} maxLength={30} onChange={(e) => { setAmount(e.target.value); setStatus(""); }} /></label>
+      <select aria-label="TON / USDT" value={asset} onChange={(e) => { setAsset(e.target.value === "USDT" ? "USDT" : "TON"); setStatus(""); }}><option>TON</option><option>USDT</option></select>
+      <button type="button" disabled={!link} onClick={copyLink}>{copy}</button>
+    </div>
+    {link && <code className="wallet-address-value" dir="ltr">{link}</code>}
+    {amount && !link && <p role="alert">{invalid}</p>}
+    {status && <p role="status">{status}</p>}
+    <p>{notice}</p>
+  </>;
+}
