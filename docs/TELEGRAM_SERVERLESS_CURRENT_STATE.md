@@ -1,12 +1,12 @@
 # Telegram Serverless — current migration state
 
-Last verified: 2026-12-23 10:30 UTC  
+Last verified: 2026-12-27 10:05 Europe/Riga  
 Repository: `RNt-LvL/the_bankster`  
 Migration branch: `migration/telegram-serverless`  
 Latest implementation commit: `d34a88f4f3109cf2db7f08c62351c041e5d0f2b8`  
 Mainline sync merge commit: `d41b7a5f66a7274b4192c71121211d2781939682`  
 Deployment concurrency fix: `7dff57980494597af81861569dde23771948d24b`  
-PR: [#57](https://github.com/RNt-LvL/the_bankster/pull/57) — open, draft, not merged; GitHub currently reports it is not mergeable.
+PR: [#57](https://github.com/RNt-LvL/the_bankster/pull/57) — open, draft, not merged; GitHub currently reports mergeable=true. This does not constitute acceptance or authorization to merge.
 
 This file is the current source of truth. Older stage documents are historical and may contain stale deployment, BotFather, or data-routing information.
 
