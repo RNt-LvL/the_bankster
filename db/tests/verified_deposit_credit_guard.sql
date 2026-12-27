@@ -53,23 +53,15 @@ BEGIN
     RAISE EXCEPTION 'Deposit credit must require both ledger transaction and proof';
   END IF;
 
-  IF pg_catalog.has_table_privilege('bankster_ton_verifier', 'public.asset_chain_verified_proofs', 'INSERT')
-     OR pg_catalog.has_table_privilege('bankster_ton_verifier', 'public.asset_deposits', 'UPDATE')
-     OR pg_catalog.has_table_privilege('bankster_ton_verifier', 'public.asset_ledger_transactions', 'INSERT')
-     OR pg_catalog.has_table_privilege('bankster_ton_verifier', 'public.asset_ledger_entries', 'INSERT') THEN
-    RAISE EXCEPTION 'TON verifier role must not have direct table write privileges';
-  END IF;
-
-  IF NOT pg_catalog.has_function_privilege(
-    'bankster_ton_verifier',
-    'public.credit_verified_ton_testnet_deposit(text,text,text,integer,text,text,numeric,text,text,bigint,text,text)',
-    'EXECUTE'
-  ) OR pg_catalog.has_function_privilege(
-    'bankster_runtime',
-    'public.credit_verified_ton_testnet_deposit(text,text,text,integer,text,text,numeric,text,text,bigint,text,text)',
-    'EXECUTE'
-  ) THEN
-    RAISE EXCEPTION 'Only the dedicated TON verifier role may execute the fixed-purpose credit function';
+  -- Migration 0018 is the fail-closed baseline. The dedicated verifier
+  -- role and the testnet credit function are introduced only by the later,
+  -- separately reviewed migration 0024. Do not assume either exists here.
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'bankster_ton_verifier'
+  ) OR pg_catalog.to_regprocedure(
+    'public.credit_verified_ton_testnet_deposit(text,text,text,integer,text,text,numeric,text,text,bigint,text,text)'
+  ) IS NOT NULL THEN
+    RAISE EXCEPTION 'Testnet credit path must remain absent before migration 0024';
   END IF;
 END;
 $$;
