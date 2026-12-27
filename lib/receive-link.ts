@@ -13,3 +13,11 @@ export function receiveLink(address: string, chain: string | undefined, asset: "
   const query = asset === "USDT" ? `jetton=${USDT_MASTER}&amount=${nano / 1000n}` : `amount=${nano}`;
   return `https://app.tonkeeper.com/transfer/${address}?${query}`;
 }
+
+// Derive the caption from the same validated inputs as the transfer URL.
+export function telegramRequest(address: string, chain: string | undefined, asset: "TON" | "USDT", amount: string, title: string) {
+  const url = receiveLink(address, chain, asset, amount);
+  if (!url) return null;
+  const text = `${title}: ${amount.trim().replace(",", ".")} ${asset} · TON mainnet`;
+  return `https://t.me/share/url?${new URLSearchParams({ url, text })}`;
+}

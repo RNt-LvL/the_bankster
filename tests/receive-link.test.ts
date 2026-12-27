@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { receiveLink } from "../lib/receive-link.ts";
+import { receiveLink, telegramRequest } from "../lib/receive-link.ts";
 
 const address = "UQDYzZmfsrGzhObKJUw4gzdeIxEai3jAFbiGKGwxvxHinf4K";
 const prefix = `https://app.tonkeeper.com/transfer/${address}?`;
@@ -14,4 +14,16 @@ test("rejects testnet, invalid recipients, zero and excess precision", () => {
   for (const amount of ["", "-1", "0", "1.0000001", "1e3", "1,2.3", "1&amount=4"]) {
     assert.equal(receiveLink(address, "-239", "USDT", amount), null);
   }
+});
+
+test("Telegram keeps the full nested URL and exact asset in the share dialog", () => {
+  for (const [asset, amount] of [["TON", "0.000000001"], ["USDT", "2,000001"]] as const) {
+    const share = new URL(telegramRequest(address, "-239", asset, amount, "Запросить перевод")!);
+    assert.equal(share.origin + share.pathname, "https://t.me/share/url");
+    assert.deepEqual([...share.searchParams.keys()], ["url", "text"]);
+    assert.equal(share.searchParams.get("url"), receiveLink(address, "-239", asset, amount));
+    assert.equal(share.searchParams.get("text"), `Запросить перевод: ${amount.replace(",", ".")} ${asset} · TON mainnet`);
+  }
+  assert.equal(telegramRequest(address, "-3", "TON", "1", "Request"), null);
+  assert.equal(telegramRequest(address, "-239", "USDT", "0.0000001", "Request"), null);
 });

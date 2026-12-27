@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { receiveLink } from "../lib/receive-link.ts";
+import { receiveLink, telegramRequest } from "../lib/receive-link.ts";
 
 const labels = {
   en: ["Request payment", "Copy link", "Copied", "Check receipt in your wallet. This link is not proof of payment.", "Enter a positive amount with up to 6 decimals for USDT or 9 for TON.", "Select and copy the link manually."],
@@ -19,18 +19,28 @@ export default function ReceiveRequest({ address, chain, language, amountLabel }
   const [status, setStatus] = useState("");
   const [title, copy, copied, notice, invalid, manual] = labels[language];
   const link = receiveLink(address, chain, asset, amount);
+  const share = telegramRequest(address, chain, asset, amount, title);
+  function shareRequest() {
+    if (!share) return;
+    const bridge = (window as unknown as { Telegram?: { WebApp?: { openTelegramLink?: (url: string) => void } } }).Telegram?.WebApp;
+    try {
+      if (bridge?.openTelegramLink) bridge.openTelegramLink(share);
+      else window.location.assign(share);
+    } catch { setStatus(manual); }
+  }
   async function copyLink() {
     if (!link) return;
     try { await navigator.clipboard.writeText(link); setStatus(copied); }
     catch { setStatus(manual); }
   }
   return <>
-    <h3>{title} · TON</h3>
+    <h3>{title} · {asset}</h3>
     <div className="demo-form">
       <label>{amountLabel}<input inputMode="decimal" dir="ltr" value={amount} maxLength={30} onChange={(e) => { setAmount(e.target.value); setStatus(""); }} /></label>
       <select aria-label="TON / USDT" value={asset} onChange={(e) => { setAsset(e.target.value === "USDT" ? "USDT" : "TON"); setStatus(""); }}><option>TON</option><option>USDT</option></select>
       <button type="button" disabled={!link} onClick={copyLink}>{copy}</button>
     </div>
+    {share && <button className="export-button" type="button" onClick={shareRequest}>{title} · Telegram ↗</button>}
     {link && <code className="wallet-address-value" dir="ltr">{link}</code>}
     {amount && !link && <p role="alert">{invalid}</p>}
     {status && <p role="status">{status}</p>}
