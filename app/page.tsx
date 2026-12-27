@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react";
 
 import { buildCsv } from "../lib/csv.ts";
+import ReceiveRequest from "../components/ReceiveRequest";
 import BrandMark from "../components/BrandMark";
 import TonTestnetDeposits from "../components/TonTestnetDeposits";
 import { isCurrentTonWalletResponse } from "../lib/ton-wallet-response.ts";
@@ -1039,10 +1040,11 @@ export default function Home() {
           <p className="demo-disclaimer">{t("Keep at least 0.1 TON in your wallet for network fees. The connected wallet will show the final transaction for your approval. Sending is irreversible.")}</p>
         </section>}
         {receiveOpen && address && mode === "personal" && <section className="data-card wallet-action-panel">
-          <div className="card-heading"><div><span className="card-icon">＋</span><h2>{t("Receive TON")}</h2></div><button type="button" className="export-button" onClick={() => setReceiveOpen(false)}>{t("Close")}</button></div>
+          <div className="card-heading"><div><span className="card-icon">＋</span><h2>{t("Receive")}</h2></div><button type="button" className="export-button" onClick={() => setReceiveOpen(false)}>{t("Close")}</button></div>
           <p>{t("Share this public TON address to receive TON on TON mainnet. Only send assets supported by this wallet.")}</p>
-          <code className="wallet-address-value">{address}</code>
+          <code className="wallet-address-value" dir="ltr">{address}</code>
           <button type="button" className="export-button" onClick={copyAddress}>{copied ? t("Address copied") : t("Copy wallet address")}</button>
+          <ReceiveRequest key={address} address={address} chain={tonConnectUI.account?.chain} language={language} amountLabel={t("Amount")} />
           <p className="demo-disclaimer">{t("Always verify the network and address in the sending wallet. This app never needs your recovery phrase.")}</p>
         </section>}
         {mode === "business" && !storageReady && <section className="data-card workspace-placeholder">
