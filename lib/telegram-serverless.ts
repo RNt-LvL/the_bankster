@@ -75,3 +75,20 @@ export function getVerifiedTelegramUserId(profile: unknown): number | null {
     ? userId
     : null;
 }
+
+/** A failed HTTP-200 envelope is not a login. Ask a second authenticated,
+ * read-only endpoint for its independently verified identity, never the URL user. */
+export async function loadVerifiedSession(client: ReturnType<typeof createTelegramServerlessClient>, initData: string, signal: AbortSignal) {
+  const options = { signal, timeoutMs: 15_000 };
+  try {
+    return await client.call<unknown>("getTelegramProfile", {}, options);
+  } catch (error) {
+    const failure = error as TelegramServerlessError | null;
+    if (signal.aborted || !initData || failure?.status !== 200 || failure.type) throw error;
+    const reply = await client.call<{status?: number; payload?: {identity?: unknown; data?: unknown}}>("b2bOrganizations", {
+      method: "GET", initData, query: {}, body: {}
+    }, options);
+    if (reply?.status !== 200 || !Array.isArray(reply.payload?.data) || !getVerifiedTelegramUserId(reply.payload?.identity)) throw error;
+    return reply.payload?.identity;
+  }
+}

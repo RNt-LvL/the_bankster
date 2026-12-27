@@ -10,7 +10,7 @@ import TonTestnetDeposits from "../components/TonTestnetDeposits";
 import { isCurrentTonWalletResponse } from "../lib/ton-wallet-response.ts";
 import { isTonAddress, parseTonAmountToNano } from "../lib/ton-transfer.ts";
 import { isOverdueInvoice } from "../lib/invoice-status.ts";
-import { getTelegramServerlessClient, getVerifiedTelegramUserId } from "../lib/telegram-serverless.ts";
+import { getTelegramServerlessClient, getVerifiedTelegramUserId, loadVerifiedSession } from "../lib/telegram-serverless.ts";
 import { banksterApiFetch } from "../lib/serverless-api.ts";
 
 type TelegramMiniApp = { ready: () => void; expand: () => void; initData?: string };
@@ -810,7 +810,7 @@ export default function Home() {
         setTelegramAuthWarning("Telegram Serverless bridge не появился за 6 секунд. Откройте Mini App через Telegram и повторите запуск.");
         return;
       }
-      const profile: unknown = await serverlessClient.call("getTelegramProfile", {}, { signal: controller.signal, timeoutMs: 15_000 });
+      const profile: unknown = await loadVerifiedSession(serverlessClient, getTelegramWebApp()?.initData ?? "", controller.signal);
       if (controller.signal.aborted) return;
       const verifiedUserId = getVerifiedTelegramUserId(profile);
       if (verifiedUserId === null) {

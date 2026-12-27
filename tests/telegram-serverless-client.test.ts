@@ -77,3 +77,27 @@ test("aborting a pending call releases the caller and skips already cancelled ca
   await assert.rejects(client.call("b2bCustomers", {}, { signal: controller.signal }), { name: "AbortError" });
   assert.equal(calls, 1);
 });
+
+import { loadVerifiedSession } from "../lib/telegram-serverless.ts";
+test("HTTP 200 without a usable profile needs a second signed server identity", async () => {
+  const signal = new AbortController().signal;
+  const err = Object.assign(new Error("Unexpected response"), { status: 200 });
+  let calls = 0;
+  let body: unknown = { status: 200, payload: { identity: { telegramUserId: 123 }, data: [] } };
+  const client = createTelegramServerlessClient({ call(name, input, cb) {
+    calls++;
+    if (name === "getTelegramProfile") return cb(err);
+    assert.equal(name, "b2bOrganizations");
+    assert.equal(input.method, "GET");
+    assert.equal(input.initData, "signed");
+    cb(null, body);
+  } });
+  await assert.rejects(loadVerifiedSession(client, "", signal), err);
+  assert.equal(calls, 1);
+  assert.equal(getVerifiedTelegramUserId(await loadVerifiedSession(client, "signed", signal)), 123);
+  body = { status: 401, payload: { identity: { telegramUserId: 123 }, data: [] } };
+  await assert.rejects(loadVerifiedSession(client, "signed", signal), err);
+  err.status = 401;
+  await assert.rejects(loadVerifiedSession(client, "signed", signal), err);
+  assert.equal(calls, 6);
+});
