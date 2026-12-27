@@ -40,7 +40,11 @@ export function createTelegramServerlessClient(api: TelegramServerlessApi) {
           settled = true;
           if (timer !== undefined) clearTimeout(timer);
           signal?.removeEventListener("abort", abort);
-          if (error) reject(error);
+          if (error && (error as TelegramServerlessError).status === 200 && !(error as TelegramServerlessError).type &&
+              (name === "getTelegramProfile" || (input.method === "GET" && name.startsWith("b2b"))) &&
+              typeof window !== "undefined") {
+            freshServerlessRead(name, input, signal).then(value => resolve(value as T), reject);
+          } else if (error) reject(error);
           else resolve(result as T);
         }
         function abort() { finish(new DOMException("Request cancelled", "AbortError")); }
@@ -91,4 +95,34 @@ export async function loadVerifiedSession(client: ReturnType<typeof createTelegr
     if (reply?.status !== 200 || !Array.isArray(reply.payload?.data) || !getVerifiedTelegramUserId(reply.payload?.identity)) throw error;
     return reply.payload?.identity;
   }
+}
+
+
+// A WebView can serve the SPA shell for a cached API path. Re-fetch reads only,
+// keeping the Telegram SDK's Authorization protocol, fixed origin and strict envelope.
+export async function freshServerlessRead(name: string, input: Record<string, unknown>, signal?: AbortSignal) {
+  const origin = "https://app8830868593.tgcloud.ai";
+  const signed = (window as Window & { Telegram?: { WebApp?: { initData?: string } } }).Telegram?.WebApp?.initData;
+  if (window.location.origin !== origin || !signed || !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(name) ||
+      (name !== "getTelegramProfile" && !(name.startsWith("b2b") && input.method === "GET"))) throw new Error("Unavailable");
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
+  signal?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, 10000);
+  try {
+    const response = await fetch(`${origin}/api/${name}?v=${Date.now()}`, {
+      method: "POST", cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal,
+      headers: { Authorization: "TMA " + window.btoa(signed), "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(input)
+    });
+    const fail = (type: string) => Object.assign(new Error("Telegram response unavailable"), { type, status: response.status });
+    if (!response.ok) throw fail("TG_HTTP");
+    const text = await response.text();
+    if (text.trimStart().startsWith("<")) throw fail("TG_HTML");
+    let envelope;
+    try { envelope = JSON.parse(text); } catch { throw fail("TG_NOT_JSON"); }
+    if (envelope?.ok !== true || !Object.hasOwn(envelope, "result")) throw fail("TG_ENVELOPE");
+    return envelope.result;
+  } finally { clearTimeout(timer); signal?.removeEventListener("abort", abort); }
 }

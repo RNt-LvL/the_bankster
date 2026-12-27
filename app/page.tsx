@@ -835,7 +835,7 @@ export default function Home() {
           : {};
         const code = typeof parameters.code === "string" ? ` · ${parameters.code}` : "";
         console.warn("[telegram-auth] session initialization failed", { type: errorType, status: details.status, code: parameters.code });
-        setTelegramAuthWarning(`Ошибка авторизации Telegram Serverless: ${errorType}${status}${code}. Это диагностический код; секретные данные не отображаются.`);
+        setTelegramAuthWarning(`Ошибка авторизации Telegram Serverless: ${errorType}${status}${code}. Версия TG-03; секретные данные не отображаются.`);
       }
     });
     return () => controller.abort();
