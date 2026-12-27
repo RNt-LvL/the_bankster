@@ -57,3 +57,23 @@ test("accepts only positive safe Telegram user IDs from Serverless profiles", ()
   assert.equal(getVerifiedTelegramUserId(null), null);
   assert.equal(getVerifiedTelegramUserId([]), null);
 });
+
+test("a missing callback times out; a late response cannot restore a stale profile", async () => {
+  let callback!: Parameters<TelegramServerlessApi["call"]>[2];
+  const client = createTelegramServerlessClient({ call(_name, _input, cb) { callback = cb; } });
+  const profile = client.call("getTelegramProfile", {}, { timeoutMs: 5 });
+  await assert.rejects(profile, { name: "TimeoutError" });
+  callback(null, { telegramUserId: 42 });
+  await assert.rejects(profile, { name: "TimeoutError" });
+});
+
+test("aborting a pending call releases the caller and skips already cancelled calls", async () => {
+  let calls = 0;
+  const client = createTelegramServerlessClient({ call() { calls++; } });
+  const controller = new AbortController();
+  const pending = client.call("b2bCustomers", {}, { signal: controller.signal });
+  controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  await assert.rejects(client.call("b2bCustomers", {}, { signal: controller.signal }), { name: "AbortError" });
+  assert.equal(calls, 1);
+});
