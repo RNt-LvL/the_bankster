@@ -162,3 +162,30 @@ Do not override either gate until both stores are frozen and a tested reverse
 reconciliation preserves edits, soft deletions, identities, roles and audit
 records. The automated test `tests/storage-rehearsal.test.mjs` verifies the
 refusals on a disposable SQLite database with a simulated Neon endpoint.
+
+### Isolated reverse-replay experiment (not a migration)
+
+From the repository root, with Node 22.23.2, run:
+
+```sh
+sandbox=$(mktemp -d)
+npm install --prefix "$sandbox" --no-audit --no-fund @electric-sql/pglite@0.3.14
+node tests/rehearsals/reverse-b2b.mjs "$sandbox/node_modules/@electric-sql/pglite/dist/index.js"
+```
+
+This test only uses fresh in-memory SQLite and PGlite databases. It exercises
+actual SQLite B2B writes and the PostgreSQL migrations 0001–0010 (including
+both 0008 files) and 0022, with tenant policies and the runtime role. The
+experiment adds SQLite triggers to the fixture, not to Telegram. Only a
+single owner and five events are supported: customer create, edit, soft-delete,
+invoice create and void. A soft deletion becomes a PostgreSQL deletion plus an
+audit event. It compares the visible customer/invoice fields and audit identities,
+not timestamps or raw row equivalence. The test checks a rolled-back source
+write, foreign actor and tenant rejection, target drift with equal counts,
+partial failure, read-back and retry without duplication.
+
+This does not prove that the hosted SDK supports the triggers, that all writes
+are captured, or that a production replay would be safe. There is no durable
+cross-store handoff, write freeze, multi-user replay, full audit history or
+coverage of changes to identities, access, invitations and assets. It must not
+be used to switch production storage.
