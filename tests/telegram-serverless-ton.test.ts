@@ -92,13 +92,14 @@ test("maps TonAPI transactions into the UI contract with bounded messages", () =
     in_msg: { value: "500", source: { address: "0:source" } },
     out_msgs: Array.from({ length: 15 }, (_, i) => ({ value: String(i), destination: { address: "0:dest" } }))
   }] });
+  assert.ok(tx);
   assert.equal(tx.length, 1);
   assert.equal(tx[0].hash, "abc");
   assert.equal(tx[0].logicalTime, "123");
   assert.equal(tx[0].incomingNano, "500");
   assert.equal(tx[0].incomingFrom, "0:source");
   assert.equal(tx[0].outgoing.length, 10);
-  assert.equal(parseTonApiTransactions(null).length, 0);
+  assert.equal(parseTonApiTransactions(null), null);
 });
 
 test("accepts only USDT jetton balances matching the configured master", () => {
@@ -200,4 +201,15 @@ test("reads an iterable Telegram SDK response and stops at the byte limit", asyn
   assert.deepEqual(await readBoundedJson({ body: (async function* () {
     yield new TextEncoder().encode('{"balance":'); yield new TextEncoder().encode('1234}');
   })() }, 64), { balance: 1234 });
+});
+
+
+test('malformed provider traffic cannot be displayed as zero TON or USDT', () => {
+  for (const tx of [null, {}, {in_msg: {value: -1}}, {in_msg: {value: Number.MAX_SAFE_INTEGER + 1}},
+    {in_msg: {value: '1'}, out_msgs: [null]}, {out_msgs: [{value: '1.2'}]}]) {
+    assert.equal(parseTonApiTransactions({transactions:[tx]}), null);
+    assert.equal(parseTonCenterTransactions({ok:true,result:[tx]}), null);
+  }
+  assert.equal(parseTonApiUsdtBalance({balances: [{}]}, USDT_MASTER), null);
+  assert.equal(parseTonCenterJettonBalance({jetton_wallets: [null]}, USDT_MASTER), null);
 });
