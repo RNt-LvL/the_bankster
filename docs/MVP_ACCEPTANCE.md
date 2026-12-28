@@ -88,3 +88,20 @@ validated request shape to Telegram; authorization and endpoint permissions
 are unchanged. Never log the body or credentials. Verify the browser does not
 need an OPTIONS request and that fake launch data is rejected by Telegram.
 The menu URL stays `https://bankster-cdn.onrender.com/` without query parameters.
+
+### TG-09 direct Telegram fallback
+
+On Render, a network failure, timeout, or 5xx during the read-only profile
+check can trigger a direct Telegram transport in an isolated frame. The frame
+is fixed to this project's `tgcloud.ai` origin and accepts messages only from
+the Render frontend. A handshake checks exact origin and frame before any
+credentials are sent. There are no wildcard recipients, credential-bearing
+URLs, ambient cookies, or storage. The direct Telegram endpoint verifies the
+same original launch credential; a successful profile pins the transport for
+this launch. A rejected login or a failed write is never replayed.
+
+This path helps only where the Telegram hostname itself is reachable. If both
+API hosts are inaccessible, the Render page can still load but cannot log in.
+The browser fixtures can force Neon to be unreachable, and then check the
+profile, personal wallet, and B2B on the Telegram frame path without production
+data. Set `BANKSTER_WEBKIT=1` to exercise the same cases in Playwright WebKit.

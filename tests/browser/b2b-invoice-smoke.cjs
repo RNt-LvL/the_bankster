@@ -1,4 +1,4 @@
-const { chromium, devices } = require('playwright');
+const { chromium, webkit, devices } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,9 +11,9 @@ const relay = 'https://br-little-pond-bg08380j-banksterrelay.compute.c-9.eu-cent
 const build = path.resolve(__dirname, '../../dist');
 const types = {'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.svg':'image/svg+xml'};
 (async()=>{
-const browser=await chromium.launch();
+const browser=await (process.env.BANKSTER_WEBKIT === "1" ? webkit : chromium).launch();
 try {
-for (const base of [canonical,legacy]) for (const config of [{...devices['iPhone 13']},{viewport:{width:320,height:680}},{viewport:{width:1440,height:900}}]) {
+for (const [mode, base] of [['direct', canonical], ['relay', legacy], ['frame', legacy]]) for (const config of [{...devices['iPhone 13']},{viewport:{width:320,height:680}},{viewport:{width:1440,height:900}}]) {
   const context = await browser.newContext({...config,ignoreHTTPSErrors:true});
   const page = await context.newPage();
   const errors = [];
@@ -22,11 +22,15 @@ for (const base of [canonical,legacy]) for (const config of [{...devices['iPhone
     const u=new URL(r.request().url());
     if(u.href === 'https://config.ton.org/wallets-v2.json') return r.fulfill({json:[{app_name:'tonkeeper',name:'Tonkeeper fixture',image:base+'/bankster-icon.svg',about_url:'https://example.test',platforms:['ios','browser'],bridge:[{type:'js',key:'tonkeeper'}]}]});
     if(u.pathname.startsWith('/api/')) {
-      assert.equal(u.origin,base===legacy?relay:canonical);
+      if (mode === 'frame' && u.origin === relay) {
+        assert.equal(u.pathname,'/api/getTelegramProfile','non-login requests must use the selected transport');
+        return r.abort('failed');
+      }
+      assert.equal(u.origin,mode==='relay'?relay:canonical);
       const cors={'access-control-allow-origin':base,'access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'authorization,content-type'};
       assert.notEqual(r.request().method(),'OPTIONS','relay must avoid CORS preflight');
       const body=JSON.parse(r.request().postData());
-      const auth=base===legacy?JSON.parse(r.request().postData()).authorization:r.request().headers().authorization;
+      const auth=mode==='relay'?body.authorization:r.request().headers().authorization;
       assert.equal(auth, 'TMA ' + Buffer.from('synthetic-no-credentials').toString('base64'));
       const name = u.pathname.slice(5);
       if (name === 'getTelegramProfile') {
@@ -35,10 +39,10 @@ for (const base of [canonical,legacy]) for (const config of [{...devices['iPhone
         await page.getByRole('button',{name:'Wallet connected',exact:true}).waitFor();
         assert.equal(await page.evaluate(()=>window.fixture.calls.some(x=>x.name==='getTonAccount')),false);
       }
-      const result = await page.evaluate(({name,input}) => window.fixture.call(name,input), {name,input:base===legacy?JSON.parse(r.request().postData()).input:body});
+      const result = await page.evaluate(({name,input}) => window.fixture.call(name,input), {name,input:mode==='relay'?body.input:body});
       return r.fulfill({json:{ok:true,result},headers:cors});
     }
-    if(u.origin !== base) return r.abort();
+    if(u.origin !== base && !(mode === 'frame' && u.origin === canonical && /^\/telegram-bridge\.(html|js)$/.test(u.pathname))) return r.abort();
     const file = path.join(build,u.pathname==='/'?'index.html':u.pathname);
     if(!fs.existsSync(file)) return r.fulfill({status:404,body:''});
     return r.fulfill({path:file,contentType:types[path.extname(file)]||'application/octet-stream'});
@@ -112,7 +116,7 @@ for (const base of [canonical,legacy]) for (const config of [{...devices['iPhone
   assert.equal(await dialog.getByText('Draft',{exact:true}).count(),1);
   const b2b = await widths(); assert.equal(b2b[0],b2b[1]);
   assert.deepEqual(errors,[]);
-  console.log(`${base===legacy?"relay":"direct"} ${personal[0]}px: personal + B2B + exact USDT + simulated Telegram share and receipt, no horizontal overflow`);
+  console.log(`${mode} ${personal[0]}px: personal + B2B + exact USDT + simulated Telegram share and receipt, no horizontal overflow`);
   await context.close();
 }
 } finally { await browser.close(); }

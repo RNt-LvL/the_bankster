@@ -152,3 +152,36 @@ test("legacy origin uses only the pinned project relay, without automatic mutati
   await assert.rejects(client.call("b2bCustomers", {method:"POST",body:{name:"synthetic"}}));
   assert.equal(calls, 1);
 });
+
+import { createRenderTelegramClient } from "../lib/telegram-serverless.ts";
+const render = "https://bankster-cdn.onrender.com";
+test("Render tries direct Telegram only on login connectivity failure and pins the verified transport", async () => {
+  const trace: string[] = [];
+  const primary = createDirectTelegramServerlessClient(render, "synthetic", async () => {
+    trace.push("primary"); throw new Error("Unavailable");
+  });
+  const fallback = createDirectTelegramServerlessClient(origin, "synthetic", async (target) => {
+    trace.push(new URL(String(target)).pathname);
+    if (new URL(String(target)).pathname === '/api/getTelegramProfile') return Response.json({ok:true,result:{telegramUserId:42}});
+    return new Response("", {status:502});
+  });
+  const client = createRenderTelegramClient(primary, fallback);
+  assert.equal(getVerifiedTelegramUserId(await client.call("getTelegramProfile")), 42);
+  await assert.rejects(client.call("b2bCustomers", {method:"POST",body:{name:"synthetic"}}));
+  assert.deepEqual(trace,["primary","/api/getTelegramProfile","/api/b2bCustomers"]);
+});
+
+test("Render never tries the alternate path after rejected credentials or a failed mutation", async () => {
+  const primary = createDirectTelegramServerlessClient(render, "synthetic", async (target) => {
+    if (new URL(String(target)).pathname.endsWith("getTelegramProfile")) return new Response("", {status:401});
+    throw new Error("Unavailable");
+  });
+  let fallbackCalls = 0;
+  const fallback = createDirectTelegramServerlessClient(origin, "synthetic", async () => {
+    fallbackCalls++; return Response.json({ok:true,result:{telegramUserId:42}});
+  });
+  const client = createRenderTelegramClient(primary, fallback);
+  await assert.rejects(client.call("getTelegramProfile"), {type:"TG_REJECTED",status:401});
+  await assert.rejects(client.call("b2bCustomers", {method:"POST"}), {type:"TG_NETWORK"});
+  assert.equal(fallbackCalls,0);
+});

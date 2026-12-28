@@ -1,3 +1,5 @@
+import { fetchThroughTelegramFrame } from "./telegram-frame.ts";
+
 export type TelegramServerlessError = Error & {
   type?: string;
   status?: number;
@@ -63,7 +65,7 @@ const SERVERLESS_ORIGIN = "https://app8830868593.tgcloud.ai";
 export const TELEGRAM_REOPEN_URL = "https://t.me/bankster_cardbot?startapp=bankster";
 const LEGACY_ORIGIN = "https://bankster-cdn.onrender.com";
 const RELAY_ORIGIN = "https://br-little-pond-bg08380j-banksterrelay.compute.c-9.eu-central-1.aws.neon.tech";
-export const TELEGRAM_AUTH_REVISION = "TG-08";
+export const TELEGRAM_AUTH_REVISION = "TG-09";
 
 type LaunchContext = {
   location: { origin: string; hash: string };
@@ -98,10 +100,50 @@ export function getTelegramServerlessClient() {
   // or initialized before launch data became available. No identity is local.
   if (window.location.origin === SERVERLESS_ORIGIN || window.location.origin === LEGACY_ORIGIN) {
     const signed = getTelegramLaunchData();
-    return signed ? createDirectTelegramServerlessClient(window.location.origin, signed, window.fetch.bind(window)) : null;
+    if (!signed) return null;
+    if (window.location.origin === LEGACY_ORIGIN) return getRenderTelegramClient(signed);
+    return createDirectTelegramServerlessClient(SERVERLESS_ORIGIN, signed, window.fetch.bind(window));
   }
   const api = (window as Window & LaunchContext).Telegram?.WebApp?.Serverless;
   return api ? createTelegramServerlessClient(api) : null;
+}
+
+type DirectClient = ReturnType<typeof createDirectTelegramServerlessClient>;
+
+// Only the read-only profile call can switch routes. A rejected login is
+// never retried elsewhere, and an ambiguous write is never replayed.
+export function createRenderTelegramClient(primary: DirectClient, fallback: DirectClient) {
+  let pinned: DirectClient = primary;
+  return {
+    async call<T>(name: string, input: Record<string, unknown> = {}, options: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<T> {
+      if (name !== "getTelegramProfile" || pinned === fallback) return pinned.call<T>(name, input, options);
+      const budget = options.timeoutMs ?? 20_000;
+      const started = Date.now();
+      try {
+        return await primary.call<T>(name, input, {...options, timeoutMs: Math.min(budget, 8_000)});
+      } catch (error) {
+        const failure = error as TelegramServerlessError | null;
+        const remaining = budget - (Date.now() - started);
+        if (options.signal?.aborted || remaining <= 0 || !(
+          failure?.type === "TG_NETWORK" || failure?.type === "TG_TIMEOUT" || (failure?.status ?? 0) >= 500
+        )) throw error;
+        const profile = await fallback.call<T>(name, input, {...options, timeoutMs: remaining});
+        if (getVerifiedTelegramUserId(profile) !== null) pinned = fallback;
+        return profile;
+      }
+    }
+  };
+}
+
+let renderSession: { signed: string; client: DirectClient } | undefined;
+function getRenderTelegramClient(signed: string) {
+  if (renderSession?.signed !== signed) {
+    renderSession = { signed, client: createRenderTelegramClient(
+      createDirectTelegramServerlessClient(LEGACY_ORIGIN, signed, window.fetch.bind(window)),
+      createDirectTelegramServerlessClient(SERVERLESS_ORIGIN, signed, fetchThroughTelegramFrame)
+    ) };
+  }
+  return renderSession.client;
 }
 
 function serverlessFailure(type: string, status?: number, parameters?: { code: string }): TelegramServerlessError {
