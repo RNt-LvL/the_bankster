@@ -19,3 +19,13 @@ test('no links for void invoices, nonowners, other networks, rounding or invalid
   const ton = invoiceRequest({...draft,currency:'TON',amount:'0.000000001'},wallet,'-239','owner','test')!;
   assert.equal(new URL(ton.link).search, '?amount=1');
 });
+import { paymentReference } from '../lib/invoice-request.ts';
+test('invoice references are stable, isolated and embedded in the wallet link', async()=>{
+ const ref=await paymentReference('business','secret-id',wallet);
+ assert.equal(ref,await paymentReference('business','secret-id',wallet));
+ assert.notEqual(ref,await paymentReference('business','second',wallet));
+ const r=invoiceRequest(draft,wallet,'-239','owner','test',ref)!;
+ assert.equal(new URL(r.link).searchParams.get('text'),ref);
+ assert.equal(new URL(r.share).searchParams.get('url'),r.link);
+ assert.ok(!r.share.includes('secret-id'));
+});

@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { invoiceRequest, type InvoiceRequestInput } from "../lib/invoice-request.ts";
+import { useEffect, useState } from "react";
+import { getTelegramServerlessClient } from "../lib/telegram-serverless.ts";
+import { invoiceRequest, paymentReference, type InvoiceRequestInput } from "../lib/invoice-request.ts";
 
 const messages = {
   ru: ["Запросить перевод", "Подключите кошелёк получателя в разделе личных счетов (основная сеть TON).", "Сумма недоступна для перевода. У USDT не более 6 знаков после запятой.", "Подтверждаю, что это кошелёк организации", "Копировать ссылку", "Скопировано", "Скопируйте ссылку вручную", "Проверьте поступление в кошельке. Отправленная ссылка продолжит действовать даже после отмены черновика."],
@@ -11,16 +12,50 @@ const messages = {
   tt: ["Күчерү сорарга", "Шәхси хисапта TON төп челтәре капчыгын тоташтырыгыз.", "Сумма яраксыз. USDT өчен 6 урынга кадәр.", "Бу оешма капчыгы булуын раслыйм", "Сылтаманы күчерү", "Күчерелде", "Кулдан күчерегез", "Акча керүен капчыкта тикшерегез. Караламаны бетерү сылтаманы гамәлдән чыгармый."]
 };
 
-export default function InvoiceRequest({ invoice, address, chain, role, language }: {
-  invoice: InvoiceRequestInput; address: string; chain?: string; role?: string; language: keyof typeof messages;
+export default function InvoiceRequest({ workspace, invoice, address, chain, role, language }: {
+  workspace: string; invoice: InvoiceRequestInput & { id: string }; address: string; chain?: string; role?: string; language: keyof typeof messages;
 }) {
   const [approved, setApproved] = useState(false);
   const [message, setMessage] = useState("");
+  const [reference, setReference] = useState("");
+  const [result, setResult] = useState("");
+  const [busy, setBusy] = useState(false);
+  const ru = language === "ru";
+  useEffect(() => {
+    let live = true;
+    if (address && role === "owner" && invoice.status === "Draft") {
+      paymentReference(workspace, invoice.id, address).then(ref => { if (live) setReference(ref); })
+        .catch(() => { if (live) setReference("error"); });
+    }
+    return () => { live = false; };
+  }, [workspace, invoice.id, address, role, invoice.status]);
   if (role !== "owner" || invoice.status !== "Draft") return null;
   const [title, connect, invalid, confirm, copy, copied, manual, note] = messages[language];
-  const request = invoiceRequest(invoice, address, chain, role, title);
+  if (address && !reference) return <p role="status">…</p>;
+  if (reference === "error") return <p role="alert">{ru ? "Не удалось подготовить запрос. Откройте счёт заново." : "Could not prepare request. Reopen this draft."}</p>;
+  const request = invoiceRequest(invoice, address, chain, role, title, reference);
   if (!request) return <p className="invoice-transfer">{!address || chain !== "-239" ? connect : invalid}</p>;
   const { link, share, amount } = request;
+  async function checkReceipt() {
+    if (!approved || busy || !reference) return;
+    setBusy(true); setResult("");
+    try {
+      const client = getTelegramServerlessClient();
+      if (!client) throw new Error();
+      const data = await client.call<{matches: {eventId:string; timestamp:number}[]; scanned:number}>("checkInvoiceTransfer", {
+        address, currency: invoice.currency, amount: new URL(link).searchParams.get("amount"), reference
+      }, {timeoutMs: 15000});
+      if (!Array.isArray(data?.matches)) throw new Error();
+      if (data.matches.length > 1) setResult(ru ? "Несколько совпадений. Проверьте вручную." : "Multiple matches. Review manually.");
+      else if (!data.matches.length) setResult(ru ? `Среди последних событий (${data.scanned}) совпадений нет. Проверьте историю кошелька.` : `No match in recent events (${data.scanned}). Check wallet history.`);
+      else {
+        const item = data.matches[0];
+        if (!/^[a-f0-9]{64}$/i.test(item.eventId)) throw new Error();
+        setResult((ru ? "Найден входящий перевод. Сверьте в кошельке: " : "Incoming transfer found. Review in wallet: ") + new Date(item.timestamp*1000).toLocaleString(language) + " · " + item.eventId);
+      }
+    } catch { setResult(ru ? "Проверка недоступна. Повторите через 15 секунд." : "Check unavailable. Retry in 15 seconds."); }
+    finally { setBusy(false); }
+  }
   function openChat() {
     if (!approved) return;
     const bridge = (window as unknown as { Telegram?: { WebApp?: { openTelegramLink?: (url: string) => void } } }).Telegram?.WebApp;
@@ -38,6 +73,9 @@ export default function InvoiceRequest({ invoice, address, chain, role, language
       <button type="button" className="export-button" onClick={async () => {
         try { await navigator.clipboard.writeText(link); setMessage(copied); } catch { setMessage(manual); }
       }}>{copy}</button></div>
+      <p>{ru ? "Сохраните комментарий в переводе. По нему проверяются последние 20 событий TON:" : "Keep this transfer comment for matching the last 20 TON events:"} <bdi>{reference}</bdi></p>
+      <button type="button" className="export-button" disabled={busy} onClick={checkReceipt}>{busy ? "…" : ru ? "Проверить поступление" : "Check transfer"}</button>
+      {result && <p role="status">{result}</p>}
       {message && <p role="status">{message}</p>}
       {message === manual && <code className="wallet-address-value" dir="ltr">{link}</code>}
     </>}
