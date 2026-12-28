@@ -287,3 +287,9 @@ are example rules, not a policy for merging real data. Local configuration and
 migration markers are compared separately; sessions and replay records are not
 copied. Neither the projection nor the source baseline coordinates concurrent
 writers or establishes production parity. Keep both cutover guards in place.
+
+The import rehearsal now includes rows in all ten organization-scoped asset
+tables, with a balanced synthetic ledger and a 78-digit atomic amount. The
+owner check catches a changed observation amount, but ignores a changed
+SQLite-only creation timestamp. Checkpoints are global, not imported by the
+organization handler. This is not a proof of real deposits or crediting.

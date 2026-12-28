@@ -56,6 +56,7 @@ function context(organizationId,telegramUserId){
   params.set('hash',createHmac('sha256',hmac).update([...params].map(([k,v])=>k+'='+v).join('\n')).digest('hex'));
   return {organizationId,telegramUserId,initData:params.toString(),db,sql,fetch:async(_url,options)=>api.fetch(new Request('https://fixture.invalid/v1/b2b/dispatch',options))};
 }
+const addr='0:'+'a'.repeat(64), hash='b'.repeat(64), amount='9'.repeat(78);
 try {
   for(const file of readdirSync('db/migrations').sort().filter(f=>f.endsWith('.sql'))) await pg.exec(readFileSync('db/migrations/'+file,'utf8'));
   await pg.exec(`BEGIN; INSERT INTO app_users(id,auth_subject) VALUES ('owner-a','telegram:42'),('owner-b','telegram:43');
@@ -63,11 +64,22 @@ try {
     INSERT INTO organization_memberships(organization_id,user_id,role) VALUES ('org-a','owner-a','owner'),('org-b','owner-b','owner');
     INSERT INTO business_customers(id,organization_id,name,email,created_by_user_id) VALUES ('client-a','org-a','A','a@example.test','owner-a'),('client-b','org-b','B','b@example.test','owner-b');
     INSERT INTO business_invoices(id,organization_id,customer_id,amount,currency,created_by_user_id) VALUES ('invoice-a','org-a','client-a',1.000000001,'TON','owner-a');
-    INSERT INTO organization_audit_events(id,organization_id,actor_user_id,event_type,subject_type) VALUES ('audit-a','org-a','owner-a','customer.created','customer'); COMMIT; SET ROLE bankster_runtime;`);
+    INSERT INTO organization_audit_events(id,organization_id,actor_user_id,event_type,subject_type) VALUES ('audit-a','org-a','owner-a','customer.created','customer');
+ INSERT INTO asset_accounts(id,organization_id,owner_user_id,asset_code,network,account_kind) VALUES ('a','org-a','owner-a','TON','ton-testnet','available'),('b','org-a','owner-a','TON','ton-testnet','platform_suspense');
+ INSERT INTO asset_ledger_transactions(id,organization_id,idempotency_key,operation_type) VALUES ('l','org-a','fixture-key','internal_transfer');
+ INSERT INTO asset_ledger_entries(id,organization_id,transaction_id,account_id,asset_code,network,direction,amount_atomic) VALUES ('d','org-a','l','a','TON','ton-testnet','debit',${amount}),('r','org-a','l','b','TON','ton-testnet','credit',${amount});
+ INSERT INTO asset_chain_watch_addresses(id,organization_id,network,address) VALUES ('w','org-a','ton-testnet','${addr}');
+ INSERT INTO asset_chain_observations(id,organization_id,watch_address_id,network,transaction_hash,destination_address,amount_atomic) VALUES ('o','org-a','w','ton-testnet','${hash}','${addr}',${amount});
+ INSERT INTO asset_chain_observation_checks(id,organization_id,observation_id,provider,check_result) VALUES ('k','org-a','o','toncenter-v2-testnet','provider_seen');
+ INSERT INTO asset_chain_verified_proofs(id,organization_id,asset_code,network,transaction_hash,logical_time,destination_address,amount_atomic,shard_block_root_hash,masterchain_root_hash,masterchain_seqno,proof_digest,verifier_version) VALUES ('p','org-a','TON','ton-testnet','${hash}','1','${addr}',${amount},'${hash}','${hash}',1,'${hash}','fixture');
+ INSERT INTO asset_deposits(id,organization_id,account_id,asset_code,network,deposit_address,transaction_hash,amount_atomic) VALUES ('z','org-a','a','TON','ton-testnet','${addr}','${hash}',${amount});
+ INSERT INTO asset_receive_addresses(id,organization_id,account_id,network,address) VALUES ('x','org-a','a','ton-testnet','${addr}');
+ INSERT INTO asset_staking_positions(id,organization_id,account_id,asset_code,network,principal_atomic) VALUES ('s','org-a','a','TON','ton-testnet',${amount});
+ COMMIT; SET ROLE bankster_runtime;`);
   const schema=readFileSync('tgcloud/schema.js','utf8');
   for(const [,name,fields] of schema.matchAll(/table\("([^"]+)", \{([\s\S]*?)\n\}/g)){
     const cols=[...fields.matchAll(/: (text|integer|json)\("([^"]+)"|: (createdAt|updatedAt)\(\)/g)].map(m=>m[2]??(m[3]==='createdAt'?'created_at':'updated_at'));
-    local.exec(`CREATE TABLE ${name} (${cols.map(c=>c+(c==='id'?' TEXT PRIMARY KEY':'')).join(',')})`);
+    local.exec(`CREATE TABLE ${name} (${cols.map(c=>c+(c==='id'?' TEXT PRIMARY KEY': /^(created_at|updated_at)$/.test(c)?' INTEGER NOT NULL DEFAULT (unixepoch())': '')).join(',')})`);
   }
   local.exec('CREATE UNIQUE INDEX fixture_identity ON app_users(auth_subject)');
   const a=context('org-a',42), b=context('org-b',43);
@@ -97,6 +109,18 @@ try {
   assert.equal((await load(b)).payload.imported,true);
   assert.equal((await load(a)).payload.alreadyCurrent,true);
   for(const ctx of [a,b]) assert.equal((await verify(ctx)).payload.matches,true);
+  const assets = [...schema.matchAll(/table\("(asset_[^"]+)"/g)].map(m=>m[1]);
+  assert.equal(assets.length,10);
+  for(const name of assets) assert.ok(local.prepare(`SELECT count(*) AS total FROM ${name}`).get().total>0,name);
+  assert.equal(local.prepare('SELECT amount_atomic FROM asset_ledger_entries LIMIT 1').get().amount_atomic,amount);
+  assert.equal(local.prepare('SELECT count(*) AS total FROM ton_keyblock_checkpoints').get().total,0);
+  local.exec("BEGIN; UPDATE asset_chain_observations SET amount_atomic='1'");
+  assert.equal((await verify(a)).payload.error,'replica_mismatch');
+  local.exec('ROLLBACK');
+  local.exec('BEGIN; UPDATE asset_chain_observations SET created_at=created_at+1');
+  assert.equal((await verify(a)).payload.matches,true);
+  local.exec('ROLLBACK');
+  console.log('PASS 10 populated asset tables, 78-digit atomic amount; checkpoint and SQLite-only creation time outside owner comparison');
   assert.equal(local.prepare('SELECT amount FROM business_invoices').get().amount,'1.000000001');
   local.exec("UPDATE business_customers SET name='Different' WHERE organization_id='org-b'");
   assert.equal((await verify(a)).payload.matches,true);
