@@ -145,6 +145,14 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   await page.evaluate(()=>{window.fixture.receiptMatches=[{eventId:'a'.repeat(64),timestamp:1770000000}];});
   await receive.getByRole('button',{name:'Check transfer'}).click();
   await receive.getByText(/Incoming transfer found/).waitFor();
+  await page.evaluate(()=>{window.fixture.receiptMatches=[{eventId:'A'.repeat(64),timestamp:1770000000}];});
+  await receive.getByRole('button',{name:'Check earlier events'}).click();
+  await receive.getByRole('button',{name:'Check earlier events'}).waitFor({state:'hidden'});
+  assert.equal(await receive.getByText(/Incoming transfer found/).count(),1);
+  assert.equal(await receive.getByText(/Multiple matches/).count(),0);
+  await page.evaluate(()=>{window.fixture.receiptMatches=[{eventId:'a'.repeat(64),timestamp:1770000000},{eventId:'a'.repeat(64),timestamp:1770000000}];});
+  await receive.getByRole('button',{name:'Check transfer'}).click();
+  await receive.getByText(/Multiple matches/).waitFor();
   const receiptQuery = await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='checkInvoiceTransfer').at(-1).input);
   assert.equal(receiptQuery.reference,reference);
   assert.equal(receiptQuery.currency,'USDT');
@@ -152,7 +160,7 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   assert.deepEqual(await widths(),[width,width]);
   assert.ok(await receive.evaluate(node=>node.scrollWidth<=node.clientWidth),'receipt panel must not be clipped');
   await receive.getByRole('textbox',{name:'Amount',exact:true}).fill('2,000002');
-  assert.equal(await receive.getByText(/Incoming transfer found/).count(),0);
+  assert.equal(await receive.getByText(/Multiple matches/).count(),0);
   await page.evaluate(()=>{window.fixture.receiptMatches=[];});
   await receive.getByRole('button',{name:'Close',exact:true}).click();
   await page.locator('.quick-actions button').filter({hasText:'Withdraw'}).click();
@@ -232,7 +240,7 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   await page.evaluate(()=>{window.fixture.receiptMatches=[{eventId:'f'.repeat(64),timestamp:1770000000}];});
   await dialog.getByRole('button',{name:'Check earlier events'}).click();
   await dialog.getByText(/Incoming transfer found/).waitFor();
-  assert.equal(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='checkInvoiceTransfer'&&x.input.beforeLt==='25713146000001').length),1);
+  assert.equal(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='checkInvoiceTransfer'&&x.input.beforeLt==='25713146000001').length),2);
   assert.equal(await dialog.getByText('Draft',{exact:true}).count(),1);
   const b2b = await widths(); assert.equal(b2b[0],b2b[1]);
   assert.deepEqual(errors,[]);

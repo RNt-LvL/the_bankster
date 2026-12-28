@@ -40,7 +40,13 @@ export default function ReceiptLookup({ address, currency, amount, reference, la
       if (!isPage(data, beforeLt)) throw new Error("Invalid activity page");
       if (request.signal.aborted) return;
       setNextCursor(data.nextCursor);
-      setMatches(previous => [...(beforeLt ? previous : []), ...data.matches].slice(0, 2));
+      setMatches(previous => {
+        if (!beforeLt) return data.matches.slice(0, 2);
+        // A provider can repeat a boundary event on the next page. Suppress
+        // only earlier pages' IDs; two actions in one event remain ambiguous.
+        const seen = new Set(previous.map(m => m.eventId.toLowerCase()));
+        return [...previous, ...data.matches.filter(m => !seen.has(m.eventId.toLowerCase()))].slice(0, 2);
+      });
       setScanned(data.scanned);
     } catch { if (!request.signal.aborted) setError(true); }
     finally {
@@ -52,8 +58,8 @@ export default function ReceiptLookup({ address, currency, amount, reference, la
     <button type="button" className="export-button" disabled={busy} onClick={() => checkReceipt()}>{busy ? "…" : ru ? "Проверить поступление" : "Check transfer"}</button>
     {nextCursor && <button type="button" className="export-button" disabled={busy} onClick={() => checkReceipt(nextCursor)}>{ru ? "Проверить более ранние события" : "Check earlier events"}</button>}
     {error && <p role="status">{ru ? "Проверка недоступна. Повторите через 15 секунд." : "Check unavailable. Retry in 15 seconds."}</p>}
-    {matches.length > 1 && <p role="status">{ru ? "Несколько совпадений. Проверьте вручную." : "Multiple matches. Review manually."}</p>}
-    {matches.length === 1 && <p role="status">{ru ? "Найден входящий перевод. Сверьте в кошельке: " : "Incoming transfer found. Review in wallet: "}
+    {!error && matches.length > 1 && <p role="status">{ru ? "Несколько совпадений. Проверьте вручную." : "Multiple matches. Review manually."}</p>}
+    {!error && matches.length === 1 && <p role="status">{ru ? "Найден входящий перевод. Сверьте в кошельке: " : "Incoming transfer found. Review in wallet: "}
       {new Date(matches[0].timestamp * 1000).toLocaleString(language)} · <bdi>{matches[0].eventId}</bdi></p>}
     {!busy && !error && scanned !== undefined && matches.length === 0 && <p role="status">{ru ? `На этой странице событий (${scanned}) совпадений нет. Проверьте историю кошелька.` : `No match in recent events (${scanned} on this page). Check wallet history.`}</p>}
   </>;
