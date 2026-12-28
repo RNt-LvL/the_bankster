@@ -45,7 +45,7 @@ type TonTransaction = {
 };
 type TonAccount = { balanceNano: string; priceUsd: number | null; usdtBalance: string | null; usdtPriceUsd: number | null; transactions: TonTransaction[]; fetchedAt: string };
 type DemoCustomer = { id: string; name: string; email: string };
-type DemoInvoice = { id: string; customer: string; amount: string; currency: "USDT" | "TON"; description: string | null; dueDate: string | null; createdAt: string; status: "Draft" | "Void" };
+type DemoInvoice = { id: string; customerId: string; customer: string; amount: string; currency: "USDT" | "TON"; description: string | null; dueDate: string | null; createdAt: string; status: "Draft" | "Void" };
 type InvoiceFilter = "all" | "draft" | "overdue" | "void";
 function formatInvoiceAmount(amount: string, locale: string) {
   const [whole, fraction = ""] = amount.split(".");
@@ -143,7 +143,7 @@ export default function Home() {
   const [invoiceFilter, setInvoiceFilter] = useState<InvoiceFilter>("all");
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
   const selectedInvoice = selectedInvoiceId ? demoInvoices.find((invoice) => invoice.id === selectedInvoiceId) ?? null : null;
-  const selectedInvoiceCustomer = selectedInvoice ? demoCustomers.find((customer) => customer.name === selectedInvoice.customer) ?? null : null;
+  const selectedInvoiceCustomer = selectedInvoice ? demoCustomers.find((customer) => customer.id === selectedInvoice.customerId) ?? null : null;
   const [auditEvents, setAuditEvents] = useState<OrganizationAuditEvent[]>([]);
   const [auditFilter, setAuditFilter] = useState<"all" | "customers" | "invoices" | "team">("all");
   const [auditLoading, setAuditLoading] = useState(false);
@@ -322,7 +322,7 @@ export default function Home() {
         const invoices = (invoicesData.data as Array<{id:string;customerId:string;amount:string;currency:"USDT"|"TON";status:"draft"|"void";description:string|null;dueDate:string|null;createdAt:string}>)
           .filter((item) => customerNames.has(item.customerId))
           .map((item) => ({
-            id: item.id, customer: customerNames.get(item.customerId)!, amount: item.amount,
+            id: item.id, customerId: item.customerId, customer: customerNames.get(item.customerId)!, amount: item.amount,
             currency: item.currency, description: item.description, dueDate: item.dueDate ?? null, createdAt: item.createdAt, status: item.status === "void" ? "Void" as const : "Draft" as const
           }));
         setDemoCustomers(customers.map(({id,name,email}) => ({id,name,email})));
@@ -724,6 +724,7 @@ export default function Home() {
       }
       if (editingCustomerId) {
         setDemoCustomers((items) => items.map((item) => item.id === editingCustomerId ? { id: result.data.id, name: result.data.name, email: result.data.email } : item));
+        setDemoInvoices((items) => items.map((item) => item.customerId === editingCustomerId ? { ...item, customer: result.data.name } : item));
       } else {
         setDemoCustomers((items) => [...items, { id: result.data.id, name: result.data.name, email: result.data.email }]);
       }
@@ -757,7 +758,7 @@ export default function Home() {
       if (workspaceEpochRef.current !== requestEpoch || organizationId !== requestOrganizationId) return;
       if (!response.ok || !result.data) throw new Error("Не удалось сохранить черновик счёта в базе.");
       setDemoInvoices((items) => [...items, {
-        id: result.data.id, customer: customer.name, amount: String(result.data.amount),
+        id: result.data.id, customerId: customer.id, customer: customer.name, amount: String(result.data.amount),
         currency: result.data.currency, description: result.data.description ?? null, dueDate: result.data.dueDate ?? null, createdAt: result.data.createdAt,
         status: result.data.status === "void" ? "Void" : "Draft"
       }]);
@@ -1000,7 +1001,7 @@ export default function Home() {
         <nav className="nav-list">
           {nav.map((item) => (
             <button key={item} className={active === item ? "nav-item active" : "nav-item"} onClick={() => setActive(item)}>
-              <span className="nav-icon">{({Home:"⌂",Overview:"⌂",Analytics:"▥",Accounts:"◎",Cards:"▤",Activity:"↔",Invoices:"▧",Deposits:"↧",Customers:"♙",Team:"♧","Audit log":"≡",Settings:"⚙"} as Record<string,string>)[item]}</span>{t(item)}
+              <span className="nav-icon">{({Home:"⌂",Overview:"⌂",Analytics:"▥",Accounts:"◎",Activity:"↔",Invoices:"▧",Deposits:"↧",Customers:"♙",Team:"♧","Audit log":"≡",} as Record<string,string>)[item]}</span>{t(item)}
             </button>
           ))}
         </nav>

@@ -1,0 +1,53 @@
+# Bankster — Telegram Serverless MVP acceptance
+
+## Supported scope
+
+- Open **Open BANKSTER** in [@bankster_cardbot](https://t.me/bankster_cardbot). The
+  hosted Mini App is [on Telegram Serverless](https://app8830868593.tgcloud.ai/).
+- Personal: connect a TON mainnet wallet to read balances; TON and USDT requests
+  send funds directly to that wallet. The payer approves in their wallet.
+  Bankster never receives private keys, holds funds, or debits a payer.
+- Business: manage an organization and its customers, draft invoices, members
+  and audit log subject to the backend’s role checks. Neon remains authoritative.
+- On a draft, the owner can confirm the connected organization wallet, share
+  a TON or USDT request, and look for the matching incoming transfer by its
+  comment. The check is on demand, uses public TON API, ignores pending or
+  unsuccessful events, and examines at most 20 recent wallet events. A match
+  is provider evidence, not a balance credit, paid status, or finality proof.
+  Keep the comment intact and check the wallet for older, unmatched or ambiguous
+  transfers. A shared Tonkeeper link is not revoked when a draft is voided.
+- No card, fiat, custody, accounting ledger credits or paid dependencies are
+  required for the above. Wallet transactions may incur a network fee.
+
+## Checks and boundaries
+
+- `npm test` and `npm run build --prefix miniapp-vite` cover the automated checks
+  and production bundle. The deploy workflow validates the hosted shell and API,
+  SQLite schema and triggers, isolated data import, and the isolated Neon API.
+- The optional UI smoke test (below) uses synthetic Telegram/wallet callbacks and
+  blocks external traffic. It verifies at 320, 390 and 1440 px that a draft selects
+  the exact customer even if names coincide, shares the exact USDT amount and
+  comment, and reports a simulated receipt without changing the draft status.
+  It is not approval to move money or proof of a real Telegram session.
+- Live acceptance uses a genuine Telegram owner session. Open Business and
+  verify read access; use **Business → Overview → Compare with Telegram** for
+  a read-only comparison. Do not copy Telegram session data or customer records
+  into chat or logs. No real transfer is needed for routine release checks.
+- A completed SQLite import marker or matching counts are not permission to
+  switch storage. The existing switch and rollback functions do not replay writes
+  between stores. Keep Neon in place unless a current content comparison, a write
+  freeze and a rollback drill establish that changes cannot be lost.
+
+## Optional local browser smoke test
+
+With dependencies installed and Node 22+, build the Vite app first. Install
+Playwright separately (not a production dependency) and Chromium; then run the
+fixture test with that module on the search path:
+
+```sh
+npm run build --prefix miniapp-vite
+fixture_deps=$(mktemp -d)
+npm --prefix "$fixture_deps" install --no-audit --no-fund playwright@1.58.2
+"$fixture_deps/node_modules/.bin/playwright" install chromium --only-shell
+NODE_PATH="$fixture_deps/node_modules" node tests/browser/b2b-invoice-smoke.cjs
+```
