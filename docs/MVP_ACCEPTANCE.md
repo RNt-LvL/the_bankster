@@ -237,6 +237,20 @@ foreign receipt or delete a receipt. The fixtures are disposable and the
 receipt contains sensitive fields, so it is not a deployable migration design.
 This does not test a live cutover, a server crash, or loss of both stores.
 
+### Overlapping barriers on disposable PostgreSQL 17 and SQLite
+
+The local runner uses a private socket, a fresh fixture_dual database and a
+file-backed SQLite projection. Four processes exercise three interruption
+points: after the PostgreSQL barrier, after both barriers and the comparison,
+and after reopening only PostgreSQL. The barriers are sequential, not a
+cross-database atomic operation. No shared snapshot is accepted until both
+are present. The test compares all 18 shared tables, both SQLite controls,
+exact PostgreSQL timestamps and the stored fingerprints. It tests blocked
+writes, missing triggers and drift hidden by the seconds projection. The two
+PostgreSQL authentication tables stay writable and are not copied. The final
+write goes only to PostgreSQL; SQLite remains blocked. The local receipt is
+not a production recovery protocol. No hosted storage or traffic is involved.
+
 ### Two-store write barrier and restart (isolated only)
 
 ```sh

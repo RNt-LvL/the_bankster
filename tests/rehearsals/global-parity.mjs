@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
-const { PGlite } = await import(process.argv[2]);
-const pg = new PGlite(), local = new DatabaseSync(':memory:');
+const dual=process.argv[2]==='--dual' ? await import('./dual-freeze.mjs') : null;
+const pg=dual?.pg ?? new (await import(process.argv[2])).PGlite(), local=dual?.local ?? new DatabaseSync(':memory:');
+const setup=!dual || dual.phase==='seed';
 import { seed, amount } from './restore-fixture.mjs';
 const extra = {
   organizations:['updated_by_user_id'],
@@ -15,9 +16,11 @@ const extra = {
   asset_deposits:['created_at'],ton_keyblock_checkpoints:['trust_source','trust_reference']
 };
 try {
+ if(setup){
  for(const file of readdirSync('db/migrations').sort().filter(f=>f.endsWith('.sql'))) await pg.exec(readFileSync('db/migrations/'+file,'utf8'));
  await pg.exec(seed);
  await pg.exec("UPDATE business_customers SET updated_at=date_trunc('second',updated_at) WHERE id='c'");
+ }
  const cols=(await pg.query("SELECT table_name,column_name,data_type FROM information_schema.columns WHERE table_schema='public' ORDER BY table_name,ordinal_position")).rows;
  const schema=Object.fromEntries([...readFileSync('tgcloud/schema.js','utf8').matchAll(/table\("([^"]+)", \{([\s\S]*?)\n\}/g)].map(([,name,fields])=>[name,[...fields.matchAll(/: (text|integer|json)\("([^"]+)"|: (createdAt|updatedAt)\(\)/g)].map(m=>m[2]??(m[3]==='createdAt'?'created_at':'updated_at'))]));
  const names=[...new Set(cols.map(c=>c.table_name))];
@@ -60,6 +63,9 @@ try {
    const actual=local.prepare(`SELECT * FROM ${name} ORDER BY ${order}`).all().map(row=>Object.values(row));
    assert.deepEqual(actual,rows,`drift: ${name}`);
  };
+ const controls={bankster_migration_runs:['org','1','a'.repeat(64),'complete','{}','1','2'],bankster_runtime_config:['backend_mode','neon_fallback','1']};
+ let count=0;
+ if(setup){
  for(const name of shared){
    assert.deepEqual([...schema[name]].sort(),[...cols.filter(c=>c.table_name===name).map(c=>c.column_name),...(extra[name]??[])].sort());
    local.exec(`CREATE TABLE ${name} (${schema[name].map(c=>c+' TEXT').join(',')})`);
@@ -76,7 +82,6 @@ try {
  await pg.exec('ROLLBACK');
  assert.equal(await sourceSnapshot(),sourceBaseline);
  console.log('PASS source-only timestamp drift detected outside the seconds projection');
- let count=0;
  for(const name of shared){
    for(const column of schema[name]){
      local.exec(`BEGIN; UPDATE ${name} SET ${column}='drift' WHERE rowid=1`);
@@ -95,7 +100,6 @@ try {
  await assert.rejects(compare('app_users'),/drift:/);
  local.exec('ROLLBACK');
  assert.equal(await sourceSnapshot(),sourceBaseline);
- const controls={bankster_migration_runs:['org','1','a'.repeat(64),'complete','{}','1','2'],bankster_runtime_config:['backend_mode','neon_fallback','1']};
  for(const [name,values] of Object.entries(controls)){
    assert.equal(schema[name].length,values.length);
    local.exec(`CREATE TABLE ${name} (${schema[name].map(c=>c+' TEXT').join(',')})`);
@@ -108,6 +112,10 @@ try {
    }
    check();
  }
+ }
+ if(dual) await dual.exercise({shared,schema,compare,sourceSnapshot,controls});
+ if(setup) {
  console.log('PASS 10 control field changes detected separately; PostgreSQL sessions and replays never copied');
  console.log(`PASS ${shared.length} populated tables; ${count} individual field changes including ${Object.values(extra).flat().length} additional fields, 36 missing or duplicate rows and an unrelated identity rejected`);
+ }
 } finally {local.close();await pg.close()}

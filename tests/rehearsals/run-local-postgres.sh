@@ -9,6 +9,12 @@ pg_ctl -D "$root/db" -l "$root/log" -o "-k $root -h ''" start >/dev/null
 unset PGPORT PGSERVICE PGOPTIONS PGHOSTADDR PGSSLMODE
 export PGHOST=$root PGUSER=postgres PGDATABASE=postgres
 export BANKSTER_RUN_POSTGRES_INTEGRATION=1 DATABASE_URL=postgresql:///postgres
+createdb fixture_dual
+for phase in seed recover resume verify; do
+  code=0
+  node tests/rehearsals/global-parity.mjs --dual "$phase" || code=$?
+  case $phase:$code in seed:76|recover:74|resume:75|verify:0) ;; *) exit 1;; esac
+done
 createdb fixture_team
 node tests/rehearsals/team-b2b.mjs --local-postgres
 createdb fixture_restart
