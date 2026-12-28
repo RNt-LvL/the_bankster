@@ -85,3 +85,9 @@ test('receipt check separates provider failure from a valid empty result', async
   stub(() => body({ events: [] }));
   assert.deepEqual(await checkInvoiceTransfer(query, ctx), { matches: [], scanned: 0 });
 });
+
+test('receipt pagination makes one bounded request and rejects malformed cursors before provider access',async()=>{
+ const {calls}=stub(url=>{assert.equal(url.searchParams.get('limit'),'20');assert.equal(url.searchParams.get('before_lt'),'25713146000001');return body({events:[]});});
+ await assert.rejects(checkInvoiceTransfer({...query,beforeLt:'1&limit=100'},ctx),{code:'INVALID_REQUEST'});assert.equal(calls.length,0);
+ const result=await checkInvoiceTransfer({...query,beforeLt:'25713146000001'},ctx);assert.deepEqual(result,{matches:[],scanned:0});assert.equal(calls.length,1);
+});

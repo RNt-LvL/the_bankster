@@ -44,7 +44,7 @@ for (const base of [canonical,legacy]) for (const config of [{...devices['iPhone
     const invoice={id:'synthetic-invoice',customerId:'sample2',amount:'1.234567',currency:'USDT',status:'draft',description:'Synthetic UI test',dueDate:null,createdAt:'2026-03-01T00:00:00Z'};
     window.fixture={calls:[],shared:null,receiptMatches:[],role:'owner'};
     window.Telegram={WebApp:{ready(){},expand(){},initData:'stale-synthetic',openTelegramLink(u){window.fixture.shared=u;}}};
-    window.fixture.call=(name,input)=>{window.fixture.calls.push({name,input});const result={getTelegramProfile:{telegramUserId:42},b2bWorkspace:org,b2bOrganizations:{data:[{...org,role:window.fixture.role}]},b2bCustomers:{data:customers},b2bInvoices:{data:[invoice]},b2bMigrationImport:{matches:true,organizationId:org.organizationId},getTonAccount:{address,balanceNano:'0',usdtBalance:'0',priceUsd:null,usdtPriceUsd:null,transactions:[],fetchedAt:new Date().toISOString()},checkInvoiceTransfer:{matches:window.fixture.receiptMatches,scanned:6}}; return result[name];};
+    window.fixture.call=(name,input)=>{window.fixture.calls.push({name,input});const result={getTelegramProfile:{telegramUserId:42},b2bWorkspace:org,b2bOrganizations:{data:[{...org,role:window.fixture.role}]},b2bCustomers:{data:customers},b2bInvoices:{data:[invoice]},b2bMigrationImport:{matches:true,organizationId:org.organizationId},getTonAccount:{address,balanceNano:'0',usdtBalance:'0',priceUsd:null,usdtPriceUsd:null,transactions:[],fetchedAt:new Date().toISOString()},checkInvoiceTransfer:{matches:window.fixture.receiptMatches,scanned:input.beforeLt?6:20,...(input.beforeLt?{}:{nextCursor:"25713146000001"})}}; return result[name];};
     window.tonkeeper={tonconnect:{deviceInfo:{appName:'tonkeeper'},isWalletBrowser:true,walletInfo:{name:'Synthetic Wallet',app_name:'tonkeeper',image:'',about_url:'https://example.test',platforms:['browser'],features:['SendTransaction']},restoreConnection: async()=>{return ({event:'connect',id:1,payload:{device:{platform:'browser',appName:'synthetic',appVersion:'1.0',maxProtocolVersion:2,features:['SendTransaction']},items:[{name:'ton_addr',address,network:'-239',publicKey:'0'.repeat(64),walletStateInit:''}]}});},listen(){return ()=>{};},send(){throw Error('Synthetic test cannot send funds');}}};
     localStorage.setItem('ton-connect-storage_bridge-connection',JSON.stringify({type:'injected',jsBridgeKey:'tonkeeper'}));
   });
@@ -75,8 +75,9 @@ for (const base of [canonical,legacy]) for (const config of [{...devices['iPhone
   await dialog.getByRole('button',{name:'Check transfer'}).click();
   await dialog.getByText(/No match in recent events/).waitFor();
   await page.evaluate(()=>{window.fixture.receiptMatches=[{eventId:'f'.repeat(64),timestamp:1770000000}];});
-  await dialog.getByRole('button',{name:'Check transfer'}).click();
+  await dialog.getByRole('button',{name:'Check earlier events'}).click();
   await dialog.getByText(/Incoming transfer found/).waitFor();
+  assert.equal(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='checkInvoiceTransfer'&&x.input.beforeLt==='25713146000001').length),1);
   assert.equal(await dialog.getByText('Draft',{exact:true}).count(),1);
   const b2b = await widths(); assert.equal(b2b[0],b2b[1]);
   assert.deepEqual(errors,[]);

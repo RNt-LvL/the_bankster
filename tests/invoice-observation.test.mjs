@@ -20,3 +20,12 @@ test('TON retains exact integer and rejects ambiguous precision',()=>{
  assert.equal(ton(1234500),1);assert.equal(ton(Number.MAX_SAFE_INTEGER+1),0);
  assert.equal(observeInvoice({events:[event,event]},query).matches.length,2);
 });
+
+test('receipt page cursor is exact and must move backwards; invalid cursors cannot reach provider',()=>{
+ const events=Array(20).fill(event);
+ assert.equal(observeInvoice({events,next_from:25713146000001},query).nextCursor,'25713146000001');
+ assert.equal(observeInvoice({events,next_from:25713146000001},{...query,beforeLt:'25713146000001'}).nextCursor,undefined);
+ for(const next_from of [0,-5,1.5,Number.MAX_SAFE_INTEGER+1,'1e9','1&limit=100']) assert.equal(observeInvoice({events,next_from},query).nextCursor,undefined);
+ assert.equal(observeInvoice({events:[]},{...query,beforeLt:'2&limit=100'}),null);
+ assert.equal(observeInvoice({events:[event],next_from:10},query).nextCursor,undefined);
+});

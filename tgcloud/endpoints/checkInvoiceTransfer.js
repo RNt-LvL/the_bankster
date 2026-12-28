@@ -7,7 +7,7 @@ export default async function (input, ctx) {
   const user = ctx?.initData?.user?.id;
   if (!Number.isSafeInteger(user) || user <= 0) throw new EndpointError('Telegram required', { code: 'TELEGRAM_USER_REQUIRED' });
   const address = normalizeTonAddress(input?.address);
-  const query = {address, amount: input?.amount, currency: input?.currency, reference: input?.reference};
+  const query = {address, amount: input?.amount, currency: input?.currency, reference: input?.reference, beforeLt: input?.beforeLt};
   if (!address || typeof query.amount !== 'string' || typeof query.reference !== 'string' || !observeInvoice({ events: [] }, query)) {
     throw new EndpointError('Invalid request', { code: 'INVALID_REQUEST' });
   }
@@ -15,7 +15,7 @@ export default async function (input, ctx) {
     throw new EndpointError('Retry later', { code: 'TOO_MANY_REQUESTS' });
   }
   try {
-    const response = await fetch('https://tonapi.io/v2/accounts/' + encodeURIComponent(address) + '/events?limit=20', {
+    const response = await fetch('https://tonapi.io/v2/accounts/' + encodeURIComponent(address) + '/events?limit=20' + (query.beforeLt === undefined ? '' : '&before_lt=' + encodeURIComponent(query.beforeLt)), {
       headers: { accept: 'application/json' },
       ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(7_000) } : {})
     });
