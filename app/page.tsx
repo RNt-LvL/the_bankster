@@ -1343,7 +1343,7 @@ export default function Home() {
             </div>)}
           </div> : <div className="empty-transactions"><b>{auditEvents.length ? t("No events match this filter.") : t("No audit events yet")}</b><small>{auditEvents.length ? t("Choose another filter.") : t("Customer created") + " / " + t("Invoice created")}</small></div>}
         </section>}
-        {mode === "business" && storageReady && active === "Deposits" && <TonTestnetDeposits organizationId={organizationId} connectedAddress={address} language={language} enabled={storageReady} />}
+        {mode === "business" && storageReady && active === "Deposits" && <TonTestnetDeposits key={JSON.stringify([telegramUserId, organizationId, selectedOrganizationId, currentOrganization?.role])} organizationId={organizationId} connectedAddress={address} language={language} enabled={storageReady} />}
         {mode === "business" && storageReady && active === "Invoices" && <section className="data-card workspace-placeholder">
           {listNotice}
           <div className="card-heading"><div><span className="card-icon">▧</span><h2>{t("Invoices")}</h2></div><div className="demo-heading-actions"><span className="count">{t("DRAFTS ONLY")}</span><button type="button" className="export-button" onClick={exportInvoices} disabled={!demoInvoices.length}>{t("Export CSV ↓")}</button></div></div>

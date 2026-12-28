@@ -27,6 +27,8 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   page.setDefaultTimeout(9_000);
   try {
   const errors = [];
+  const testnet = process.env.BANKSTER_SMOKE_TESTNET === "1";
+  let denied=false, delay=false, release, late=false;
   let gatewayProbes = 0;
   const checkNew = process.env.BANKSTER_SMOKE_NEW_WORKSPACE === '1';
   const ambiguousCreate = checkNew && process.env.BANKSTER_SMOKE_CREATE_RESPONSE_LOST === '1';
@@ -76,6 +78,19 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
       if (name === 'checkInvoiceTransfer' && await page.evaluate(()=>window.fixture.receiptUnavailable === true)) {
         return r.fulfill({status:503,headers:cors,json:{ok:false,error_type:'PROVIDER_UNAVAILABLE'}});
       }
+      if (name.startsWith('tonTestnet')) {
+        if (delay && name==='tonTestnetObservationCheck') { await new Promise(resolve=>{release=resolve}); late=true; }
+        if (denied) return r.fulfill({json:{ok:true,result:{status:404,payload:{error:'organization_not_found'}}},headers:cors});
+        const {dispatchBanksterApiCore}=await import('../../tgcloud/lib/bankster-api-core.js');
+        const identity={telegramUserId:42};
+        const data={network:'ton-testnet',observationOnly:true,ledgerCredited:false,finalityStatus:'unverified'};
+        const orgId=(relayed?body.input:body).query?.organizationId;
+        if(name==='tonTestnetObservations') data.observations=[{transactionHash:(orgId==='second-org'?'c':'a').repeat(64),amountNano:'1000000000',observedAt:'2026-01-01T00:00:00.000Z',destination:'0:'+'b'.repeat(64),finalityStatus:'unverified'}];
+        if(name==='tonTestnetDeposits') Object.assign(data,{newlyStored:1,observed:1,pageTransactions:1,historyPageComplete:true});
+        if(name==='tonTestnetObservationCheck') data.checkResult='provider_seen';
+        const result=await dispatchBanksterApiCore(name,relayed?body.input:body,{initData:{user:{id:42}}},{db:{get:async()=>({config_value:'neon_fallback'})},cache:{add:async()=>true},fetch:async()=>({ok:true,status:200,json:async()=>({identity,data})})});
+        return r.fulfill({json:{ok:true,result},headers:cors});
+      }
       const result = await page.evaluate(({name,input}) => window.fixture.call(name,input), {name,input:relayed?body.input:body});
       if (name==='b2bInvitations' && (relayed?body.input:body).method==='GET' && await page.evaluate(()=>window.fixture.inviteListUnavailable)) {
         return r.fulfill({status:503,headers:cors,json:{ok:false,error_type:'TG_RELAY'}});
@@ -94,7 +109,7 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
     return r.fulfill({path:file,contentType:types[path.extname(file)]||'application/octet-stream'});
   });
   const testLimit = process.env.BANKSTER_SMOKE_LIMIT === "1";
-  await context.addInitScript(({checkNew,testLimit})=>{
+  await context.addInitScript(({checkNew,testLimit,testnet})=>{
     const customers=[{id:'sample1',name:'Example Customer',email:'first@example.test',createdAt:'2026-03-01T00:00:00Z'},{id:'sample2',name:'Example Customer',email:'second@example.test',createdAt:'2026-03-01T00:00:00Z'}];
     const org={organizationId:'synthetic-org',name:'Example organization',role:'owner'};
     const members=[
@@ -104,7 +119,7 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
     ];
     const address='0:'+'1'.repeat(64);
     const invoice={id:'synthetic-invoice',customerId:'sample2',amount:'1.234567',currency:'USDT',status:'draft',description:'Synthetic UI test',dueDate:null,createdAt:'2026-03-01T00:00:00Z'};
-    window.fixture={calls:[],shared:null,receiptMatches:[],role:'owner',walletRequests:[],hasWorkspace:!checkNew};
+    window.fixture={testnet,calls:[],shared:null,receiptMatches:[],role:'owner',walletRequests:[],hasWorkspace:!checkNew};
     window.Telegram={WebApp:{ready(){},expand(){},initData:'stale-synthetic',openTelegramLink(u){window.fixture.shared=u;}}};
     window.fixture.call=(name,input)=>{window.fixture.calls.push({name,input});
       if(name==='b2bInvitations' && input.method==='POST') {
@@ -117,13 +132,13 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
         window.fixture.role='admin';
         return {data:{transferred:true,newOwnerUserId:input.body.targetUserId}};
       }
-      if(name==='b2bWorkspace'&&input.method==='POST')window.fixture.hasWorkspace=true; const result={getTelegramProfile:{telegramUserId:42},b2bWorkspace:{...org,role:window.fixture.role},b2bMembers:{data:members},b2bInvitations:{data:[]},b2bOrganizations:{data:window.fixture.hasWorkspace?[{...org,role:window.fixture.role}]:[]},b2bCustomers:{data:customers},b2bInvoices:{data:testLimit?[invoice,{...invoice,id:"older-invoice",customerId:"older-customer"}]:[invoice]},b2bMigrationImport:window.fixture.replicaFailure ?? {matches:true,organizationId:org.organizationId},getTonAccount:{address,balanceNano:window.fixture.partial?null:'1100000001',usdtBalance:'2000001',priceUsd:null,usdtPriceUsd:null,transactions:window.fixture.txRows ?? [],transactionsAvailable:window.fixture.historyAvailable === true,fetchedAt:window.fixture.partial?null:new Date().toISOString()},checkInvoiceTransfer:{matches:window.fixture.receiptMatches,scanned:input.beforeLt?6:20,...(input.beforeLt?{}:{nextCursor:"25713146000001"})}}; return result[name];};
+      if(name==='b2bWorkspace'&&input.method==='POST')window.fixture.hasWorkspace=true; const result={getTelegramProfile:{telegramUserId:42},b2bWorkspace:{...org,organizationId:input.query?.organizationId||org.organizationId,role:window.fixture.role},b2bMembers:{data:members},b2bInvitations:{data:[]},b2bOrganizations:{data:window.fixture.hasWorkspace?[{...org,role:window.fixture.role},...(window.fixture.testnet?[{...org,organizationId:"second-org",name:"Second organization"}]:[])]:[]},b2bCustomers:{data:customers},b2bInvoices:{data:testLimit?[invoice,{...invoice,id:"older-invoice",customerId:"older-customer"}]:[invoice]},b2bMigrationImport:window.fixture.replicaFailure ?? {matches:true,organizationId:org.organizationId},getTonAccount:{address,balanceNano:window.fixture.partial?null:'1100000001',usdtBalance:'2000001',priceUsd:null,usdtPriceUsd:null,transactions:window.fixture.txRows ?? [],transactionsAvailable:window.fixture.historyAvailable === true,fetchedAt:window.fixture.partial?null:new Date().toISOString()},checkInvoiceTransfer:{matches:window.fixture.receiptMatches,scanned:input.beforeLt?6:20,...(input.beforeLt?{}:{nextCursor:"25713146000001"})}}; return result[name];};
     window.tonkeeper={tonconnect:{deviceInfo:{appName:'tonkeeper'},isWalletBrowser:true,walletInfo:{name:'Synthetic Wallet',app_name:'tonkeeper',image:'',about_url:'https://example.test',platforms:['browser'],features:['SendTransaction']},restoreConnection: async()=>{return ({event:'connect',id:1,payload:{device:{platform:'browser',appName:'synthetic',appVersion:'1.0',maxProtocolVersion:2,features:['SendTransaction']},items:[{name:'ton_addr',address,network:'-239',publicKey:'0'.repeat(64),walletStateInit:''}]}});},listen(){return ()=>{};},send(request){window.fixture.walletRequests.push(request);return {id:request.id,error:{code:300,message:'Synthetic wallet rejects all transfers'}};}}};
     localStorage.setItem('ton-connect-storage_bridge-connection',JSON.stringify({type:'injected',jsBridgeKey:'tonkeeper'}));
-  }, {checkNew,testLimit});
+  }, {checkNew,testLimit,testnet});
   await page.goto(base + '/#tgWebAppData=synthetic-no-credentials'); await page.locator('main').waitFor();
   const widths=async()=>await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
-  const exportOnly = process.env.BANKSTER_SMOKE_EXPORT_ONLY === '1';
+  const exportOnly = testnet || process.env.BANKSTER_SMOKE_EXPORT_ONLY === '1';
   let personal;
   if (exportOnly) await page.getByText("Toncoin",{exact:true}).waitFor();
   if (!exportOnly) {
@@ -331,6 +346,46 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
       assert.match(csv,/Customer ID/);
       assert.match(csv,/Customer not loaded.*older-customer/);
     }
+  }
+  if (testnet) {
+    const go = tab => mobile ? page.locator('.mobile-workspace-controls select').last().selectOption(tab) : page.getByRole('button',{name:new RegExp(tab+'$')}).click();
+    await go('Deposits');
+    await page.getByText('TON testnet deposits',{exact:true}).waitFor();
+    await page.getByText('a'.repeat(18)+'…',{exact:true}).waitFor();
+    await page.getByLabel('TON testnet address').fill('0:'+'b'.repeat(64));
+    await page.getByRole('button',{name:'Sync next page'}).click();
+    await page.getByText(/New observations saved: 1/).waitFor();
+    await page.getByRole('button',{name:'Re-check provider'}).click();
+    await page.getByText(/Provider returned the exact transaction/).waitFor();
+    console.log('PASS testnet observations, sync, recheck, no credit');
+    denied=true;
+    await page.getByRole('button',{name:'Refresh history'}).click();
+    await page.getByText('Could not load saved observations.').waitFor();
+    assert.equal(await page.getByText('a'.repeat(18)+'…',{exact:true}).count(),0);
+    assert.equal(await page.getByText('No testnet observations saved yet.').count(),0);
+    console.log('PASS revoked history cleared, not reported empty');
+    denied=false;
+    await page.getByRole('button',{name:'Refresh history'}).click();
+    await page.getByText('a'.repeat(18)+'…',{exact:true}).waitFor();
+    delay=true;
+    await page.getByRole('button',{name:'Re-check provider'}).click();
+    await page.getByText('Checking…',{exact:true}).waitFor();
+    await go('Overview');
+    await page.locator('.organization-switcher select').selectOption('second-org');
+    await page.locator('.organization-switcher select:enabled').waitFor();
+    await go('Deposits');
+    await page.getByText('c'.repeat(18)+'…',{exact:true}).waitFor();
+    assert.equal(await page.getByText('a'.repeat(18)+'…',{exact:true}).count(),0);
+    release();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await page.waitForFunction(()=>window.fixture.calls.some(c=>c.name==='b2bWorkspace' && c.input.query?.organizationId==='second-org'));
+    assert.ok(late);
+    assert.equal(await page.getByText(/Provider returned the exact transaction/).count(),0);
+    assert.deepEqual(errors,[]);
+    const [viewport,content] = await widths();
+    assert.equal(viewport,content);
+    console.log('PASS late check ignored after switching organizations');
+    continue;
   }
   if (exportOnly) {
     assert.deepEqual(errors,[]);
