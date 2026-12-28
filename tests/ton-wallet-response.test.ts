@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isCurrentTonWalletResponse } from "../lib/ton-wallet-response.ts";
+import { isCurrentTonWalletResponse, transactionExplorerLink } from "../lib/ton-wallet-response.ts";
 
 const address = "0:" + "a".repeat(64);
 const account = { address, balanceNano: "123456789", usdtBalance: null, transactions: [], fetchedAt: "2026-12-27T00:00:00Z" };
@@ -41,4 +41,16 @@ test('partial snapshots distinguish unavailable balances from zero and never imp
   assert.equal(isCurrentTonWalletResponse({...partial, fetchedAt:account.fetchedAt},address),false);
   assert.equal(isCurrentTonWalletResponse({...partial, balanceNano:'0'},address),false);
   assert.equal(isCurrentTonWalletResponse({...partial, transactions:[{incomingNano:'0',timestamp:null,outgoing:[]}]},address),false);
+});
+
+test('explorer links use only canonical 32-byte hashes from either provider', () => {
+  const bytes = Buffer.from(Array.from({length:32}, (_,i) => 255-i));
+  const hex = bytes.toString('hex');
+  const base64 = bytes.toString('base64');
+  const expected = 'https://tonviewer.com/transaction/' + hex;
+  assert.equal(transactionExplorerLink(hex.toUpperCase()), expected);
+  assert.equal(transactionExplorerLink(base64), expected);
+  for (const bad of [null, 1, 'abc', '../account', hex + '?a=1', base64.slice(0,-1), 'A'.repeat(42)+'B=']) {
+    assert.equal(transactionExplorerLink(bad), undefined);
+  }
 });

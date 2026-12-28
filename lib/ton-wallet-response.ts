@@ -36,3 +36,18 @@ export function formatAtomicAmount(atomic: string | bigint, decimals: 6 | 9, loc
   const digits = new Intl.NumberFormat(locale, {useGrouping:false,minimumIntegerDigits:fraction.length}).format(Number(fraction));
   return whole + separator + digits;
 }
+
+/** TonAPI uses hex; TON Center v2 returns the same 32 bytes as base64. */
+export function transactionExplorerLink(hash: unknown): string | undefined {
+  if (typeof hash !== 'string') return undefined;
+  let hex: string;
+  if (/^[0-9a-f]{64}$/i.test(hash)) {
+    hex = hash.toLowerCase();
+  } else {
+    if (!/^[A-Za-z0-9+/]{43}=$/.test(hash)) return undefined;
+    const bytes = atob(hash);
+    if (bytes.length !== 32 || btoa(bytes) !== hash) return undefined;
+    hex = Array.from(bytes, c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+  }
+  return `https://tonviewer.com/transaction/${hex}`;
+}

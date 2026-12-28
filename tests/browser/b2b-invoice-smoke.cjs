@@ -156,9 +156,10 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   await page.evaluate(()=>{window.fixture.historyAvailable=true;});
   await activity.getByRole('button',{name:'Refresh ↻',exact:true}).click();
   await activity.getByText('No recent transactions returned by TON.',{exact:true}).waitFor();
-  await page.evaluate(()=>{window.fixture.txRows=[{hash:'a'.repeat(64),timestamp:1770000000,incomingNano:'1000000001',outgoing:[]},{hash:'b'.repeat(64),timestamp:1770000000,incomingNano:'0',outgoing:[{nano:'999999999'}]}];});
+  await page.evaluate(()=>{window.fixture.txRows=[{hash:'a'.repeat(64),timestamp:1770000000,incomingNano:'1000000001',outgoing:[]},{hash:window.btoa('\xbb'.repeat(32)),timestamp:1770000000,incomingNano:'0',outgoing:[{nano:'999999999'}]}];});
   await activity.locator('.refresh-button').evaluate(button=>button.click());
   await activity.locator('.live-transaction').first().waitFor();
+  assert.deepEqual(await activity.locator('.live-transaction a').evaluateAll(links=>links.map(a=>a.href)), ['a','b'].map(x=>'https://tonviewer.com/transaction/'+x.repeat(64)));
   assert.deepEqual(await activity.locator('.transaction-head span').allInnerTexts(),['TYPE / DATE','AMOUNT','LINK']);
   assert.ok(await activity.evaluate(el=>{const head=el.querySelector('.transaction-head');return [...el.querySelectorAll('.live-transaction')].every(row=>row.scrollWidth<=row.clientWidth && [...row.children].every((c,i)=>Math.abs(c.getBoundingClientRect().right-head.children[i].getBoundingClientRect().right)<1));}));
   if (isMobile) await page.locator('.mobile-workspace-controls select').last().selectOption('Accounts');
