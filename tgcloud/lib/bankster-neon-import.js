@@ -133,7 +133,7 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
   }
   const ownerUser = exported.tables.app_users.find((row) => row.id === exported.organization.owner_user_id);
   const ownerMembership = exported.tables.organization_memberships.find((row) =>
-    row.user_id === exported.organization.owner_user_id && row.role === "owner" && row.deleted_at == null);
+    row.organization_id === organizationId && row.user_id === exported.organization.owner_user_id && row.role === "owner" && row.deleted_at == null);
   const userSubjects = exported.tables.app_users.map((row) => row.auth_subject);
   if (!ownerUser || ownerUser.auth_subject !== "telegram:" + telegramUserId || !ownerMembership ||
       new Set(userSubjects).size !== userSubjects.length) {
@@ -142,6 +142,10 @@ export async function importBanksterOrganizationFromNeon({ organizationId, initD
   const digest = await digestBanksterExport(exported);
   const existing = await db.get(sql`SELECT source_digest, status FROM bankster_migration_runs WHERE id = ${organizationId}`);
   if (existing?.source_digest === digest && existing.status === "complete") {
+    // A marker authenticates the old export, not the current local rows.
+    if (!await matchesReplica(db, organizationId, exported)) {
+      return { status: 409, payload: { error: "replica_mismatch" } };
+    }
     return { status: 200, payload: { imported: false, alreadyCurrent: true, organizationId, counts: exported.counts } };
   }
   if (existing?.status === "complete" && existing.source_digest !== digest) {
@@ -265,22 +269,28 @@ export async function verifyOrganizationReplica({ organizationId, initData, tele
   }
   const marker = await db.get("SELECT status FROM bankster_migration_runs WHERE id=:org", { ":org": organizationId });
   if (marker?.status !== "complete") return { status: 409, payload: { error: "replica_not_ready" } };
+  if (!await matchesReplica(db, organizationId, source)) return mismatch;
+  return { status: 200, payload: { matches: true, organizationId } };
+}
+
+async function matchesReplica(db, organizationId, source) {
+  const {app_users: users, organization_memberships: members} = source.tables;
   if (!await verifyRow(db, "organizations",
-      ["id", "name", "owner_user_id", "updated_by_user_id", "created_at", "updated_at"], source.organization, ["id"])) return mismatch;
+      ["id", "name", "owner_user_id", "updated_by_user_id", "created_at", "updated_at"], source.organization, ["id"])) return false;
   for (const user of users) {
-    if (!await verifyRow(db, "app_users", ["id", "auth_subject", "email", "display_name", "created_at", "updated_at"], user, ["id"])) return mismatch;
+    if (!await verifyRow(db, "app_users", ["id", "auth_subject", "email", "display_name", "created_at", "updated_at"], user, ["id"])) return false;
   }
-  if (await countFor(db, "organization_memberships", organizationId) !== members.length) return mismatch;
+  if (await countFor(db, "organization_memberships", organizationId) !== members.length) return false;
   for (const member of members) {
     const row = { ...member, id: organizationId + ":" + member.user_id };
-    if (!await verifyRow(db, "organization_memberships", ["id", "organization_id", "user_id", "role", "invited_by_user_id", "joined_at", "updated_by_user_id", "deleted_at", "deleted_by_user_id", "created_at"], row, ["organization_id", "user_id"])) return mismatch;
+    if (!await verifyRow(db, "organization_memberships", ["id", "organization_id", "user_id", "role", "invited_by_user_id", "joined_at", "updated_by_user_id", "deleted_at", "deleted_by_user_id", "created_at"], row, ["organization_id", "user_id"])) return false;
   }
   for (const [table, columns] of Object.entries(SOURCE_TABLES)) {
     const rows = source.tables[table];
-    if (!Array.isArray(rows) || await countFor(db, table, organizationId) !== rows.length) return mismatch;
+    if (!Array.isArray(rows) || await countFor(db, table, organizationId) !== rows.length) return false;
     for (const row of rows) {
-      if (row.organization_id !== organizationId || !await verifyRow(db, table, columns, row, ["id"])) return mismatch;
+      if (row.organization_id !== organizationId || !await verifyRow(db, table, columns, row, ["id"])) return false;
     }
   }
-  return { status: 200, payload: { matches: true, organizationId } };
+  return true;
 }

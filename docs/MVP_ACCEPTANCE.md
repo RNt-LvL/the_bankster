@@ -259,6 +259,6 @@ runtime role, simplified SQLite tables, in-process requests and ephemeral
 synthetic launch data. No network or production credentials are used. It checks
 foreign-owner rejection, interruption, refusal on changed source data, retry,
 exact invoice amount, and read-only detection of drift isolated to one tenant.
-A completed marker with an unchanged source digest can return `alreadyCurrent`
-even when verification detects a local edit. An unrelated local user is outside
+A completed marker with an unchanged source digest now requires a fresh row
+comparison before returning `alreadyCurrent`. An unrelated local user is outside
 the scope of the owner check. Neither response proves global equivalence.

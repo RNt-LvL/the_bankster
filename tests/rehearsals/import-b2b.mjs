@@ -60,13 +60,20 @@ try {
   local.exec("UPDATE business_customers SET name='Different' WHERE organization_id='org-b'");
   assert.equal((await verify(a)).payload.matches,true);
   assert.equal((await verify(b)).payload.error,'replica_mismatch');
-  assert.equal((await load(b)).payload.alreadyCurrent,true);
+  const before = local.prepare('SELECT total_changes() AS n').get().n;
+  assert.equal((await load(b)).payload.error,'replica_mismatch');
+  assert.equal(local.prepare('SELECT total_changes() AS n').get().n,before);
   assert.equal((await verify(b)).payload.error,'replica_mismatch');
   await pg.exec("RESET ROLE; UPDATE business_customers SET name='Changed' WHERE organization_id='org-b'; SET ROLE bankster_runtime");
   assert.equal((await load(b)).payload.error,'source_changed_after_migration');
   local.exec("INSERT INTO app_users(id,auth_subject) VALUES ('extra','telegram:99')");
   assert.equal((await verify(a)).payload.matches,true);
   assert.equal(local.prepare('SELECT count(*) AS total FROM app_users').get().total,3);
-  console.log('PASS source drift during and after import rejected; alreadyCurrent does not imply parity; owner check ignores unrelated identities');
+  local.exec("UPDATE business_invoices SET amount='1.000000002' WHERE organization_id='org-a'");
+  assert.equal((await load(a)).payload.error,'replica_mismatch');
+  local.exec("UPDATE business_invoices SET amount='1.000000001' WHERE organization_id='org-a'");
+  local.exec("INSERT INTO business_customers(id,organization_id,name) VALUES ('extra-client','org-a','Extra')");
+  assert.equal((await load(a)).payload.error,'replica_mismatch');
+  console.log('PASS source drift during and after import rejected; stale marker rejected without writes; owner check ignores unrelated identities');
   console.log('PASS real export handler and importer: two tenants, denied foreign owner, interrupted import, retry, exact amount and isolated drift');
 } finally {local.close();await pg.close()}
