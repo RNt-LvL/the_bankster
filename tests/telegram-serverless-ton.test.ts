@@ -75,9 +75,11 @@ test("accepts TON Center USDT only for the configured jetton master", () => {
   assert.equal(parseTonCenterJettonBalance(null, USDT_MASTER), null);
 });
 
-test("parses TON balance only from an integer nanoTON string", () => {
+test("parses exact TON balances from decimal strings and safe numeric integers", () => {
   assert.equal(parseTonApiBalance({ balance: "123456789" }), "123456789");
-  assert.equal(parseTonApiBalance({ balance: 12 }), null);
+  assert.equal(parseTonApiBalance({ balance: 12 }), "12");
+  assert.equal(parseTonApiBalance({ balance: 9007199254740992 }), null);
+  assert.equal(parseTonApiBalance({ balance: 1.5 }), null);
   assert.equal(parseTonApiBalance({ balance: "-1" }), null);
   assert.equal(parseTonApiBalance(null), null);
 });
@@ -184,4 +186,18 @@ test("rejects oversized JSON provider responses", async () => {
 test("rejects malformed JSON provider responses", async () => {
   const response = new Response("{invalid");
   await assert.rejects(readBoundedJson(response, 128), SyntaxError);
+});
+
+
+test("reads an iterable Telegram SDK response and stops at the byte limit", async () => {
+  let closed = false;
+  const response = { body: (async function* () {
+    try { yield new TextEncoder().encode('{"balance":'); yield new TextEncoder().encode('1234}'); }
+    finally { closed = true; }
+  })() };
+  await assert.rejects(() => readBoundedJson(response, 12), /byte limit/);
+  assert.equal(closed, true);
+  assert.deepEqual(await readBoundedJson({ body: (async function* () {
+    yield new TextEncoder().encode('{"balance":'); yield new TextEncoder().encode('1234}');
+  })() }, 64), { balance: 1234 });
 });

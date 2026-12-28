@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+
+// Only this test process substitutes the Telegram SDK. No live identity,
+// network calls, wallet signing, or production writes take place.
+let fixture;
+const sdk = {
+  cache: {
+    get: (...args) => fixture.get(...args),
+    set: (...args) => fixture.set(...args),
+    add: (...args) => fixture.add(...args)
+  },
+  tasks: { enqueue: async () => {} },
+  fetch: (url) => fixture.fetch(new URL(url)),
+  EndpointError: class extends Error {
+    constructor(message, data) { super(message); this.code = data.code; }
+  }
+};
+const moduleKey = Symbol.for('bankster.ton.sdk-fixture');
+globalThis[moduleKey] = sdk;
+const hooks = registerHooks({ resolve(specifier, context, next) {
+  if (specifier === 'sdk') {
+    return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(
+      'export const {cache, tasks, fetch, EndpointError} = globalThis[Symbol.for("bankster.ton.sdk-fixture")];'
+    ) };
+  }
+  return next(specifier, context);
+} });
+const { default: getTonAccount } = await import('../tgcloud/endpoints/getTonAccount.js');
+const { default: checkInvoiceTransfer } = await import('../tgcloud/endpoints/checkInvoiceTransfer.js');
+hooks.deregister();
+const ctx = { initData: { user: { id: 12345 } } };
+const address = '0:' + 'a'.repeat(64);
+const query = { address, amount: '123', currency: 'TON', reference: 'BK-' + 'b'.repeat(32) };
+const body = (value) => Response.json(value);
+function stub(fetch) {
+  const calls = [];
+  const cache = new Map();
+  fixture = {
+    get: async (key) => cache.get(key),
+    set: async (key, value) => cache.set(key, value),
+    add: async (key, value) => {
+      if (cache.has(key)) return false;
+      cache.set(key, value);
+      return true;
+    },
+    fetch: async (url) => { calls.push(url.origin + url.pathname); return fetch(url); }
+  };
+  return { calls, cache };
+}
+
+test('loads the native balance from TonAPI if no-key TON Center is unavailable', async () => {
+  const { calls } = stub((url) => url.hostname === 'toncenter.com'
+    ? new Response(null, { status: 429 }) : body({ balance: 12345 }));
+  const result = await getTonAccount({ address }, ctx);
+  assert.equal(result.balanceNano, '12345');
+  assert.equal(result.usdtBalance, null);
+  assert.equal(result.transactionsAvailable, false);
+  assert.deepEqual(calls, ['https://toncenter.com/api/v2/getAddressBalance', 'https://tonapi.io/v2/accounts/' + encodeURIComponent(address)]);
+});
+
+test('first load prioritizes TON and USDT; refresh with cached balances can load activity', async () => {
+  const { calls, cache } = stub((url) => {
+    if (url.pathname.endsWith('/getAddressBalance')) return body({ ok: true, result: '12345' });
+    if (url.pathname.endsWith('/jettons')) return body({ balances: [] });
+    assert.ok(url.pathname.endsWith('/transactions'));
+    return body({ transactions: [] });
+  });
+  assert.equal((await getTonAccount({ address }, ctx)).transactionsAvailable, false);
+  for (const key of cache.keys()) {
+    if (key.startsWith('bankster:provider-rate:') || key.startsWith('bankster:rate:')) cache.delete(key);
+  }
+  const result = await getTonAccount({ address }, ctx);
+  assert.equal(result.usdtBalance, '0');
+  assert.equal(result.transactionsAvailable, true);
+  assert.equal(calls.length, 3);
+});
+
+test('receipt check separates provider failure from a valid empty result', async () => {
+  const { calls } = stub(() => new Response(null, { status: 429 }));
+  await assert.rejects(checkInvoiceTransfer(query, {}), { code: 'TELEGRAM_USER_REQUIRED' });
+  assert.equal(calls.length, 0);
+  await assert.rejects(checkInvoiceTransfer(query, ctx), { code: 'PROVIDER_UNAVAILABLE' });
+  stub(() => body({ events: [] }));
+  assert.deepEqual(await checkInvoiceTransfer(query, ctx), { matches: [], scanned: 0 });
+});

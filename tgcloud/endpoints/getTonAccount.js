@@ -33,13 +33,13 @@ async function getJson(url, cacheKey, ttlSeconds) {
   }
   const host = new URL(url).hostname;
   const intervalSeconds = host === "tonapi.io" ? 5 : host === "toncenter.com" ? 2 : 0;
-  if (intervalSeconds > 0 && !await acquireProviderSlot(cache, host, intervalSeconds, 15_000)) {
+  if (intervalSeconds > 0 && !await acquireProviderSlot(cache, host, intervalSeconds)) {
     return null;
   }
   try {
     const response = await fetch(url, {
       headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(10_000)
+      ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(5_000) } : {})
     });
     if (!response.ok) return null;
     const payload = await readBoundedJson(response, 1_048_576);
@@ -93,45 +93,36 @@ export default async function (input, ctx) {
   if (!address) fail("A valid TON wallet address is required.", "INVALID_TON_ADDRESS");
 
   const encoded = encodeURIComponent(address);
-  const [account, transactionPayload, jettonPayload, prices] = await Promise.all([
-    getJson(TONAPI + "/accounts/" + encoded, "bankster:ton-account:balance:" + address, 30),
-    getJson(TONAPI + "/blockchain/accounts/" + encoded + "/transactions?limit=" + MAX_TRANSACTIONS, "bankster:ton-account:transactions:" + address, 30),
-    getJson(TONAPI + "/accounts/" + encoded + "/jettons", "bankster:ton-account:jettons:" + address, 300),
+  // Reserve the first slot on each provider for the native balance. Without
+  // this ordering, the parallel jetton request can starve the balance fallback.
+  const [tonCenterBalance, prices] = await Promise.all([
+    getJson(TONCENTER + "/getAddressBalance?address=" + encoded, "bankster:ton-account:toncenter-balance:" + address, 30),
     getMarketPrices()
   ]);
-
-  let balanceNano = parseTonApiBalance(account);
+  let balanceNano = parseTonCenterBalance(tonCenterBalance);
   if (balanceNano === null) {
-    const fallback = await getJson(
-      TONCENTER + "/getAddressBalance?address=" + encoded,
-      "bankster:ton-account:toncenter-balance:" + address,
-      30
-    );
-    balanceNano = parseTonCenterBalance(fallback);
+    const account = await getJson(TONAPI + "/accounts/" + encoded, "bankster:ton-account:balance:" + address, 30);
+    balanceNano = parseTonApiBalance(account);
   }
-  if (balanceNano === null) {
-    fail("TON balance could not be verified by the available providers. Please retry later.", "TON_PROVIDER_UNAVAILABLE");
-  }
+  if (balanceNano === null) fail("TON balance could not be verified by the available providers. Please retry later.", "TON_PROVIDER_UNAVAILABLE");
 
-  let transactions = parseTonApiTransactions(transactionPayload);
-  if (!Array.isArray(transactionPayload?.transactions)) {
-    const fallback = await getJson(
-      TONCENTER + "/getTransactions?address=" + encoded + "&limit=" + MAX_TRANSACTIONS,
-      "bankster:ton-account:toncenter-transactions:" + address,
-      30
-    );
-    transactions = parseTonCenterTransactions(fallback) ?? [];
-  }
-
+  const jettonPayload = await getJson(TONAPI + "/accounts/" + encoded + "/jettons", "bankster:ton-account:jettons:" + address, 60);
   let usdtBalance = parseTonApiUsdtBalance(jettonPayload, USDT_MASTER);
   if (usdtBalance === null) {
     const fallback = await getJson(
       "https://toncenter.com/api/v3/jetton/wallets?owner_address=" + encoded +
         "&jetton_address=" + encodeURIComponent(USDT_MASTER) + "&limit=1",
-      "bankster:ton-account:toncenter-jettons:" + address,
-      300
+      "bankster:ton-account:toncenter-jettons:" + address, 60
     );
     usdtBalance = parseTonCenterJettonBalance(fallback, USDT_MASTER);
+  }
+  const transactionPayload = await getJson(TONAPI + "/blockchain/accounts/" + encoded + "/transactions?limit=" + MAX_TRANSACTIONS,
+    "bankster:ton-account:transactions:" + address, 30);
+  let transactions = Array.isArray(transactionPayload?.transactions) ? parseTonApiTransactions(transactionPayload) : null;
+  if (transactions === null) {
+    const fallback = await getJson(TONCENTER + "/getTransactions?address=" + encoded + "&limit=" + MAX_TRANSACTIONS,
+      "bankster:ton-account:toncenter-transactions:" + address, 30);
+    transactions = parseTonCenterTransactions(fallback);
   }
 
   return {
@@ -140,7 +131,8 @@ export default async function (input, ctx) {
     priceUsd: prices.ton,
     usdtBalance,
     usdtPriceUsd: prices.usdt,
-    transactions,
+    transactions: transactions ?? [],
+    transactionsAvailable: transactions !== null,
     fetchedAt: new Date().toISOString()
   };
 }

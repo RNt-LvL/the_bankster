@@ -14,10 +14,13 @@ export default async function (input, ctx) {
   if (!await cache.add('bankster:receipt:' + user, 1, {ttl: 8}) || !await acquireProviderSlot(cache, 'tonapi.io', 5)) {
     throw new EndpointError('Retry later', { code: 'TOO_MANY_REQUESTS' });
   }
-  const response = await fetch('https://tonapi.io/v2/accounts/' + encodeURIComponent(address) + '/events?limit=20', {
-    headers: {accept: 'application/json'}, signal: AbortSignal.timeout(10000)
-  });
-  const observation = response.ok && observeInvoice(await readBoundedJson(response), query);
-  if (!observation) throw new EndpointError('Unavailable', { code: 'PROVIDER_UNAVAILABLE' });
-  return observation;
+  try {
+    const response = await fetch('https://tonapi.io/v2/accounts/' + encodeURIComponent(address) + '/events?limit=20', {
+      headers: { accept: 'application/json' },
+      ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(7_000) } : {})
+    });
+    const observation = response.ok && observeInvoice(await readBoundedJson(response), query);
+    if (observation) return observation;
+  } catch { /* do not expose upstream details or turn provider failures into misses */ }
+  throw new EndpointError('Unavailable', { code: 'PROVIDER_UNAVAILABLE' });
 }

@@ -13,7 +13,7 @@ export default async function () {
     "https://api.coingecko.com/api/v3/simple/price?ids=the-open-network,tether&vs_currencies=usd",
     {
       headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(5_000)
+      ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(5_000) } : {})
     }
   );
   if (!response.ok) throw new Error("MARKET_PRICE_PROVIDER_UNAVAILABLE");

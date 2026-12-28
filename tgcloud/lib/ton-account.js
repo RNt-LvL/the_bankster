@@ -12,9 +12,8 @@ export async function consumeTonAccountRateLimit(cache, telegramUserId) {
 }
 
 
-export async function acquireProviderSlot(cache, host, intervalSeconds, maxWaitMs = 15_000) {
-  if (!host || !Number.isSafeInteger(intervalSeconds) || intervalSeconds < 1 ||
-      !Number.isSafeInteger(maxWaitMs) || maxWaitMs < 0) return false;
+export async function acquireProviderSlot(cache, host, intervalSeconds) {
+  if (!host || !Number.isSafeInteger(intervalSeconds) || intervalSeconds < 1) return false;
   const key = "bankster:provider-rate:" + host;
   try {
     return await cache.add(key, 1, { ttl: intervalSeconds });
@@ -33,26 +32,31 @@ export async function readBoundedJson(response, maxBytes = 1_048_576) {
     await response.body?.cancel?.();
     throw new RangeError("JSON response exceeds the configured byte limit.");
   }
-  if (!response?.body || typeof response.body.getReader !== "function") {
-    throw new TypeError("JSON response has no readable body.");
-  }
-  const reader = response.body.getReader();
+  const body = response?.body;
+  if (!body) throw new TypeError("JSON response has no readable body.");
   const chunks = [];
   let totalBytes = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      totalBytes += value.byteLength;
-      if (totalBytes > maxBytes) {
-        await reader.cancel();
-        throw new RangeError("JSON response exceeds the configured byte limit.");
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
+  function collect(value) {
+    if (!(value instanceof Uint8Array)) throw new TypeError("Invalid upstream response chunk.");
+    totalBytes += value.byteLength;
+    if (totalBytes > maxBytes) throw new RangeError("JSON response exceeds the configured byte limit.");
+    chunks.push(value);
   }
+  if (typeof body[Symbol.asyncIterator] === "function") {
+    for await (const value of body) collect(value);
+  } else if (typeof body.getReader === "function") {
+    const reader = body.getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        collect(value);
+      }
+    } catch (error) {
+      try { await reader.cancel(); } catch { /* preserve the original error */ }
+      throw error;
+    } finally { reader.releaseLock(); }
+  } else throw new TypeError("JSON response has no readable body.");
   const bytes = new Uint8Array(totalBytes);
   let offset = 0;
   for (const chunk of chunks) {
@@ -69,9 +73,7 @@ export function parseTonCenterBalance(payload) {
 }
 
 export function parseTonApiBalance(payload) {
-  return payload && typeof payload.balance === "string" && /^\d+$/.test(payload.balance)
-    ? payload.balance
-    : null;
+  return parseNanoAtomic(payload?.balance);
 }
 
 export function parseTonApiTransactions(payload) {
@@ -85,7 +87,7 @@ export function parseTonApiTransactions(payload) {
       ? transaction.out_msgs.slice(0, 10).map((message) => {
           const destination = message?.destination;
           return {
-            nano: typeof message?.value === "string" && /^\d+$/.test(message.value) ? message.value : "0",
+            nano: parseNanoAtomic(message?.value) ?? "0",
             destination: typeof destination === "string"
               ? destination
               : typeof destination?.address === "string" ? destination.address : null
@@ -97,9 +99,7 @@ export function parseTonApiTransactions(payload) {
       hash: typeof transaction?.hash === "string" ? transaction.hash : null,
       logicalTime: typeof lt === "string" || typeof lt === "number" ? String(lt) : null,
       timestamp: Number.isSafeInteger(transaction?.utime) && transaction.utime > 0 ? transaction.utime : null,
-      incomingNano: typeof transaction?.in_msg?.value === "string" && /^\d+$/.test(transaction.in_msg.value)
-        ? transaction.in_msg.value
-        : "0",
+      incomingNano: parseNanoAtomic(transaction?.in_msg?.value) ?? "0",
       incomingFrom,
       outgoing
     };
@@ -127,11 +127,13 @@ function isValidNano(value) {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
-function safeNano(value) {
+function parseNanoAtomic(value) {
   if (typeof value === "string" && /^\d+$/.test(value)) return value;
   if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return String(value);
-  return "0";
+  return null;
 }
+
+function safeNano(value) { return parseNanoAtomic(value) ?? "0"; }
 
 export function parseTonCenterTransactions(payload) {
   if (!payload || payload.ok !== true || !Array.isArray(payload.result)) return null;
