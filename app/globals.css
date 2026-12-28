@@ -368,3 +368,10 @@ body{
   .invoice-detail-actions{display:none!important}
   .invoice-print-sheet{max-width:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important}
 }
+.invoice-transfer{padding:16px;margin-top:12px;background:#101318;color:#fff;border-radius:16px;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.invoice-transfer label{display:flex;align-items:center;gap:10px;padding-block:12px;cursor:pointer}
+.invoice-transfer input{width:20px;height:20px;flex-shrink:0;accent-color:#54b58b}
+.invoice-transfer>div{display:flex;gap:8px;flex-wrap:wrap}
+.invoice-transfer p{font-size:13px;color:#d4d7da;margin:10px 0 0}
+.invoice-transfer code{user-select:all;white-space:normal;color:#17191c;background:white}
+@media print{.invoice-transfer{display:none!important}}
