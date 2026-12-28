@@ -1,4 +1,4 @@
-import { receiveLink, telegramRequest } from "./receive-link.ts";
+import { paymentRequestDetails, receiveLink, telegramRequest } from "./receive-link.ts";
 
 export type InvoiceRequestInput = {
   amount: string; currency: "TON" | "USDT"; status: string;
@@ -11,13 +11,15 @@ export function invoiceRequest(invoice: InvoiceRequestInput, address: string, ch
   const link = receiveLink(address, chain, invoice.currency, amount);
   const share = telegramRequest(address, chain, invoice.currency, amount, title);
   if (!link || !share) return null;
-  if (!reference) return { amount, link, share };
+  if (!reference) return { amount, link, share, details: paymentRequestDetails(address, invoice.currency, amount, title) };
   if (!/^BK-[a-f0-9]{32}$/.test(reference)) return null;
   const target = new URL(link);
   target.searchParams.set("text", reference);
   const caption = new URL(share);
   caption.searchParams.set("url", target.href);
-  return { amount, link: target.href, share: caption.href };
+  const details = paymentRequestDetails(address, invoice.currency, amount, title, reference);
+  caption.searchParams.set("text", details);
+  return { amount, link: target.href, share: caption.href, details };
 }
 
 // The public transfer reference is opaque and reveals no customer data or internal ID.

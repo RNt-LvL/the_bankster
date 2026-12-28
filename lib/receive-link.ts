@@ -14,10 +14,17 @@ export function receiveLink(address: string, chain: string | undefined, asset: "
   return `https://app.tonkeeper.com/transfer/${address}?${query}`;
 }
 
+// Keep manual payment details usable when the recipient cannot open Tonkeeper.
+export function paymentRequestDetails(address: string, asset: "TON" | "USDT", amount: string, title: string, comment?: string): string {
+  const lines = [`${title}: ${amount.trim().replace(",", ".")} ${asset} · TON mainnet`, `→ ${address}`];
+  if (comment) lines.push(`💬 ${comment}`);
+  return lines.join("\n");
+}
+
 // Derive the caption from the same validated inputs as the transfer URL.
 export function telegramRequest(address: string, chain: string | undefined, asset: "TON" | "USDT", amount: string, title: string) {
   const url = receiveLink(address, chain, asset, amount);
   if (!url) return null;
-  const text = `${title}: ${amount.trim().replace(",", ".")} ${asset} · TON mainnet`;
+  const text = paymentRequestDetails(address, asset, amount, title);
   return `https://t.me/share/url?${new URLSearchParams({ url, text })}`;
 }

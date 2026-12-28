@@ -129,6 +129,14 @@ for (const [mode, base] of [['direct', canonical], ['relay', legacy], ['frame', 
   const link=new URL(new URL(share).searchParams.get('url'));
   assert.equal(link.searchParams.get('amount'),'1234567');
   assert.match(link.searchParams.get('text'),/^BK-[0-9a-f]{32}$/);
+  const caption = new URL(share).searchParams.get('text');
+  assert.ok(caption.includes('1.234567 USDT · TON mainnet'));
+  assert.ok(caption.includes(link.pathname.split('/').at(-1)));
+  assert.ok(caption.includes(link.searchParams.get('text')));
+  assert.ok(!caption.includes('second@example.test'));
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw Error('Synthetic clipboard unavailable');}},configurable:true}));
+  await dialog.getByRole('button',{name:'Copy payment details'}).click();
+  assert.equal(await dialog.locator('.payment-details').textContent({timeout:4000}),caption);
   await dialog.getByRole('button',{name:'Check transfer'}).click();
   await dialog.getByText(/No match in recent events/).waitFor();
   await page.evaluate(()=>{window.fixture.receiptMatches=[{eventId:'f'.repeat(64),timestamp:1770000000}];});

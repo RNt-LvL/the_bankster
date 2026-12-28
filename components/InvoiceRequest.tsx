@@ -36,7 +36,7 @@ export default function InvoiceRequest({ workspace, invoice, address, chain, rol
   if (reference === "error") return <p role="alert">{ru ? "Не удалось подготовить запрос. Откройте счёт заново." : "Could not prepare request. Reopen this draft."}</p>;
   const request = invoiceRequest(invoice, address, chain, role, title, reference);
   if (!request) return <p className="invoice-transfer">{!address || chain !== "-239" ? connect : invalid}</p>;
-  const { link, share, amount } = request;
+  const { link, share, amount, details } = request;
   async function checkReceipt(beforeLt?: string) {
     if (!approved || busy || !reference) return;
     setBusy(true); setResult("");
@@ -74,13 +74,17 @@ export default function InvoiceRequest({ workspace, invoice, address, chain, rol
       <div><button type="button" className="export-button" onClick={openChat}>Telegram ↗</button>
       <button type="button" className="export-button" onClick={async () => {
         try { await navigator.clipboard.writeText(link); setMessage(copied); } catch { setMessage(manual); }
-      }}>{copy}</button></div>
+      }}>{copy}</button>
+      <button type="button" className="export-button" onClick={async () => {
+        try { await navigator.clipboard.writeText(details); setMessage(ru ? "Реквизиты скопированы" : "Payment details copied"); }
+        catch { setMessage(manual); }
+      }}>{ru ? "Скопировать реквизиты" : "Copy payment details"}</button></div>
       <p>{ru ? "Сохраните комментарий в переводе. По нему проверяется до 20 событий TON за запрос:" : "Keep this transfer comment to search up to 20 TON events per request:"} <bdi>{reference}</bdi></p>
       <button type="button" className="export-button" disabled={busy} onClick={() => checkReceipt()}>{busy ? "…" : ru ? "Проверить поступление" : "Check transfer"}</button>
       {nextCursor && <button type="button" className="export-button" disabled={busy} onClick={() => checkReceipt(nextCursor)}>{ru ? "Проверить более ранние события" : "Check earlier events"}</button>}
       {result && <p role="status">{result}</p>}
       {message && <p role="status">{message}</p>}
-      {message === manual && <code className="wallet-address-value" dir="ltr">{link}</code>}
+      {message === manual && <><code className="wallet-address-value" dir="ltr">{link}</code><code className="wallet-address-value payment-details" dir="ltr">{details}</code></>}
     </>}
     <p>{note}</p>
   </section>;

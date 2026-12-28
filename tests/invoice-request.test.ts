@@ -27,5 +27,8 @@ test('invoice references are stable, isolated and embedded in the wallet link', 
  const r=invoiceRequest(draft,wallet,'-239','owner','test',ref)!;
  assert.equal(new URL(r.link).searchParams.get('text'),ref);
  assert.equal(new URL(r.share).searchParams.get('url'),r.link);
+ assert.equal(new URL(r.share).searchParams.get('text'), `test: 100.000001 USDT · TON mainnet\n→ ${wallet}\n💬 ${ref}`);
+ assert.equal(r.details, new URL(r.share).searchParams.get('text'));
  assert.ok(!r.share.includes('secret-id'));
+ assert.ok(!r.details.includes('confidential'));
 });

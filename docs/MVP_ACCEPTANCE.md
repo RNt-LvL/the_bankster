@@ -14,7 +14,9 @@
   and audit log subject to the backend’s role checks. Neon remains authoritative.
 - On a draft, the owner can confirm the connected organization wallet, share
   a TON or USDT request, and look for the matching incoming transfer by its
-  comment. The check is on demand, uses public TON API, ignores pending or
+  comment. The shared message and copyable details include the exact amount,
+  network, destination and public comment so customers can use a compatible
+  wallet manually if the Tonkeeper link is unavailable. The check is on demand, uses public TON API, ignores pending or
   unsuccessful events, and examines at most 20 events per request. Earlier pages can be requested one at a time when the provider supplies a valid backwards cursor. A match
   is provider evidence, not a balance credit, paid status, or finality proof.
   Keep the comment intact and check the wallet for unmatched or ambiguous

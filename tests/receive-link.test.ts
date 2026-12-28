@@ -22,7 +22,7 @@ test("Telegram keeps the full nested URL and exact asset in the share dialog", (
     assert.equal(share.origin + share.pathname, "https://t.me/share/url");
     assert.deepEqual([...share.searchParams.keys()], ["url", "text"]);
     assert.equal(share.searchParams.get("url"), receiveLink(address, "-239", asset, amount));
-    assert.equal(share.searchParams.get("text"), `Запросить перевод: ${amount.replace(",", ".")} ${asset} · TON mainnet`);
+    assert.equal(share.searchParams.get("text"), `Запросить перевод: ${amount.replace(",", ".")} ${asset} · TON mainnet\n→ ${address}`);
   }
   assert.equal(telegramRequest(address, "-3", "TON", "1", "Request"), null);
   assert.equal(telegramRequest(address, "-239", "USDT", "0.0000001", "Request"), null);

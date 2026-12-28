@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { receiveLink, telegramRequest } from "../lib/receive-link.ts";
+import { paymentRequestDetails, receiveLink, telegramRequest } from "../lib/receive-link.ts";
 
 const labels = {
   en: ["Request payment", "Copy link", "Copied", "Check receipt in your wallet. This link is not proof of payment.", "Enter a positive amount with up to 6 decimals for USDT or 9 for TON.", "Select and copy the link manually."],
@@ -11,6 +11,16 @@ const labels = {
   ar: ["طلب الدفع", "نسخ الرابط", "تم النسخ", "تحقق من وصول المبلغ في محفظتك. الرابط ليس إثباتًا للدفع.", "أدخل مبلغًا موجبًا حتى 6 منازل عشرية لـ USDT أو 9 لـ TON.", "حدد الرابط وانسخه يدويًا."],
 };
 
+const detailsLabels = {
+  en: ["Copy payment details", "Payment details copied"],
+  ru: ["Скопировать реквизиты", "Реквизиты скопированы"],
+  tt: ["Реквизитларны күчереп алу", "Реквизитлар күчерелде"],
+  es: ["Copiar datos del pago", "Datos del pago copiados"],
+  zh: ["复制付款信息", "已复制付款信息"],
+  hi: ["भुगतान विवरण कॉपी करें", "भुगतान विवरण कॉपी हो गया"],
+  ar: ["انسخ تفاصيل الدفع", "نُسخت تفاصيل الدفع"],
+};
+
 export default function ReceiveRequest({ address, chain, language, amountLabel }: {
   address: string; chain: string | undefined; language: keyof typeof labels; amountLabel: string;
 }) {
@@ -20,6 +30,8 @@ export default function ReceiveRequest({ address, chain, language, amountLabel }
   const [title, copy, copied, notice, invalid, manual] = labels[language];
   const link = receiveLink(address, chain, asset, amount);
   const share = telegramRequest(address, chain, asset, amount, title);
+  const details = link ? paymentRequestDetails(address, asset, amount, title) : null;
+  const [copyDetails, detailsCopied] = detailsLabels[language];
   function shareRequest() {
     if (!share) return;
     const bridge = (window as unknown as { Telegram?: { WebApp?: { openTelegramLink?: (url: string) => void } } }).Telegram?.WebApp;
@@ -33,6 +45,11 @@ export default function ReceiveRequest({ address, chain, language, amountLabel }
     try { await navigator.clipboard.writeText(link); setStatus(copied); }
     catch { setStatus(manual); }
   }
+  async function copyPaymentDetails() {
+    if (!details) return;
+    try { await navigator.clipboard.writeText(details); setStatus(detailsCopied); }
+    catch { setStatus(manual); }
+  }
   return <>
     <h3>{title} · {asset}</h3>
     <div className="demo-form">
@@ -41,6 +58,8 @@ export default function ReceiveRequest({ address, chain, language, amountLabel }
       <button type="button" disabled={!link} onClick={copyLink}>{copy}</button>
     </div>
     {share && <button className="export-button" type="button" onClick={shareRequest}>{title} · Telegram ↗</button>}
+    {details && <button className="export-button" type="button" onClick={copyPaymentDetails}>{copyDetails}</button>}
+    {details && status === manual && <code className="wallet-address-value payment-details" dir="ltr">{details}</code>}
     {link && <code className="wallet-address-value" dir="ltr">{link}</code>}
     {amount && !link && <p role="alert">{invalid}</p>}
     {status && <p role="status">{status}</p>}
