@@ -77,8 +77,10 @@ export function parseTonApiBalance(payload) {
 }
 
 export function parseTonApiTransactions(payload) {
-  if (!payload || typeof payload !== "object" || !Array.isArray(payload.transactions)) return [];
-  return payload.transactions.slice(0, 10).map((transaction) => {
+  if (!payload || typeof payload !== "object" || !Array.isArray(payload.transactions)) return null;
+  const transactions = payload.transactions.slice(0, 10).map((transaction) => {
+    if (!transaction || typeof transaction !== 'object' || Array.isArray(transaction) ||
+        !validMessages(transaction)) return null;
     const source = transaction?.in_msg?.source;
     const incomingFrom = typeof source === "string"
       ? source
@@ -104,12 +106,14 @@ export function parseTonApiTransactions(payload) {
       outgoing
     };
   });
+  return transactions.some(transaction => transaction === null) ? null : transactions;
 }
 
 export function parseTonApiUsdtBalance(payload, masterAddress) {
   if (!payload || typeof payload !== "object" || !Array.isArray(payload.balances)) return null;
   const expected = normalizeTonAddress(masterAddress);
   if (!expected) return null;
+  if (payload.balances.some(item => !normalizeTonAddress(item?.jetton?.address))) return null;
   const wallet = payload.balances.find((item) =>
     item && typeof item === "object" && item.jetton &&
     normalizeTonAddress(item.jetton.address) === expected
@@ -121,10 +125,13 @@ export function parseTonApiUsdtBalance(payload, masterAddress) {
 }
 
 
-function isValidNano(value) {
-  if (value === undefined || value === null) return true;
-  if (typeof value === "string") return /^\d+$/.test(value);
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+function validMessages(tx) {
+  const incoming = tx.in_msg;
+  const outgoing = tx.out_msgs;
+  const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  if (incoming != null && (!record(incoming) || (incoming.value != null && parseNanoAtomic(incoming.value) === null))) return false;
+  if (outgoing != null && (!Array.isArray(outgoing) || outgoing.some(msg => !record(msg) || parseNanoAtomic(msg.value) === null))) return false;
+  return incoming?.value != null || (outgoing?.length ?? 0) > 0;
 }
 
 function parseNanoAtomic(value) {
@@ -142,9 +149,7 @@ export function parseTonCenterTransactions(payload) {
     const transactionId = tx.transaction_id && typeof tx.transaction_id === "object" ? tx.transaction_id : {};
     const inMessage = tx.in_msg && typeof tx.in_msg === "object" ? tx.in_msg : {};
     const outMessages = Array.isArray(tx.out_msgs) ? tx.out_msgs.slice(0, 10) : [];
-    if (!isValidNano(inMessage.value) || outMessages.some((message) =>
-      message && typeof message === "object" && !Array.isArray(message) && !isValidNano(message.value)
-    )) return null;
+    if (!validMessages(tx)) return null;
     return {
       hash: typeof transactionId.hash === "string" ? transactionId.hash : null,
       logicalTime: typeof transactionId.lt === "string" ? transactionId.lt : null,
@@ -168,6 +173,7 @@ export function parseTonCenterJettonBalance(payload, masterAddress) {
   const expected = normalizeTonAddress(masterAddress);
   if (!expected) return null;
   if (payload.jetton_wallets.length === 0) return "0";
+  if (payload.jetton_wallets.some(item => !normalizeTonAddress(item?.jetton))) return null;
   const wallet = payload.jetton_wallets.find((item) =>
     item && typeof item === "object" && normalizeTonAddress(item.jetton) === expected
   );

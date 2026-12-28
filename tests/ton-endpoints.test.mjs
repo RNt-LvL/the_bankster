@@ -91,3 +91,19 @@ test('receipt pagination makes one bounded request and rejects malformed cursors
  await assert.rejects(checkInvoiceTransfer({...query,beforeLt:'1&limit=100'},ctx),{code:'INVALID_REQUEST'});assert.equal(calls.length,0);
  const result=await checkInvoiceTransfer({...query,beforeLt:'25713146000001'},ctx);assert.deepEqual(result,{matches:[],scanned:0});assert.equal(calls.length,1);
 });
+
+
+test('invalid history triggers fallback rather than a fictitious zero transfer', async () => {
+  const { calls, cache } = stub(url => {
+    if (url.pathname.endsWith('/getAddressBalance')) return body({ ok: true, result: '12345' });
+    if (url.pathname.endsWith('/jettons')) return body({balances:[]});
+    if (url.pathname.endsWith('/transactions')) return body({transactions:[{in_msg:{value:'broken'}}]});
+    return body({ ok: true, result: [{in_msg:{value:'25'}}] });
+  });
+  await getTonAccount({address}, ctx);
+  for (const key of cache.keys()) if (key.startsWith('bankster:provider-rate:') || key.startsWith('bankster:rate:')) cache.delete(key);
+  const result = await getTonAccount({address}, ctx);
+  assert.equal(result.transactionsAvailable, true);
+  assert.equal(result.transactions[0].incomingNano, '25');
+  assert.equal(calls.length, 4);
+});
