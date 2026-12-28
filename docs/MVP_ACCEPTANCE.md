@@ -271,3 +271,19 @@ from the repository root as an unprivileged user. The script starts a private,
 Unix-socket-only cluster, runs the same import suite plus a second-connection
 update between export reads, runs the five RLS concurrency tests and removes
 its temporary directory. The change must appear only in the next export.
+
+### Full offline content comparison (not a migration)
+
+```sh
+node tests/rehearsals/global-parity.mjs "$sandbox/node_modules/@electric-sql/pglite/dist/index.js"
+```
+
+This builds disposable populated PostgreSQL fixtures and a synthetic SQLite
+projection, not the result of a production import. It tests every shared and
+SQLite-only column, missing and duplicate rows, and an unrelated identity.
+Timestamps are projected to whole seconds. A separate exact PostgreSQL baseline
+catches changes below one second. The derived SQLite-only values in the fixture
+are example rules, not a policy for merging real data. Local configuration and
+migration markers are compared separately; sessions and replay records are not
+copied. Neither the projection nor the source baseline coordinates concurrent
+writers or establishes production parity. Keep both cutover guards in place.
