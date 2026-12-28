@@ -315,3 +315,11 @@ contention, rollback and 60 denied writes. PostgreSQL waits for a concurrent
 write before installing 18 barriers in one transaction. A lock timeout leaves
 no partial barriers. Session and replay data stay separate. These are separate
 local drills, not a simultaneous freeze or a live cutover procedure.
+
+The local PostgreSQL runner now exercises reverse replay in a separate
+`fixture_reverse` database. A second connection changes a customer after
+baseline comparison. The serializable replay must fail with SQLSTATE 40001,
+leave the concurrent edit intact and reject a stale retry. The audit comparison
+also rejects an altered timestamp (one microsecond) or metadata on retry.
+These probes cover the five fixture events, not arbitrary business or asset
+writes. They do not replace a durable journal or a coordinated write barrier.

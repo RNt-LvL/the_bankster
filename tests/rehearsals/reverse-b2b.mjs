@@ -6,8 +6,20 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { writeB2BToSQLite } from '../../tgcloud/lib/bankster-sqlite-b2b-write.js';
-const { PGlite } = await import(process.argv[2]);
-const pg = new PGlite();
+async function openFixture() {
+  if (process.argv[2] !== '--local-postgres') {
+    const { PGlite } = await import(process.argv[2]);
+    return new PGlite();
+  }
+  const host=process.env.PGHOST;
+  assert.match(host,/^\/tmp\/bankster-pg\.[A-Za-z0-9]{8}$/);
+  const {default: postgres}=await import('postgres');
+  const connect=()=>postgres({host,database:'fixture_reverse',user:'postgres',ssl:false,max:1,prepare:false});
+  const sql=connect(), other=connect();
+  const adapter=conn=>({query:async(q,p=[])=>({rows:[...await conn.unsafe(q,p)]}),exec:q=>conn.unsafe(q)});
+  return {...adapter(sql),transaction:fn=>sql.begin('isolation level serializable',tx=>fn(adapter(tx))),other:adapter(other),close:()=>Promise.all([sql.end(),other.end()])};
+}
+const pg = await openFixture();
 const local = new DatabaseSync(':memory:');
 const db = Object.fromEntries(['get','all','run'].map(op => [op, (sql, args={}) => sql.includes("RETURNING") && op==="run" ? {rows:local.prepare(sql).all(args)} : local.prepare(sql)[op](args)]));
 globalThis.fixtureDB = db;
@@ -24,7 +36,7 @@ const scoped = fn => pg.transaction(async tx => {
 async function snapshot(tx) {
   const customers = await read(tx, 'SELECT id,name,email,created_by_user_id FROM business_customers WHERE organization_id=$1 ORDER BY id COLLATE "C"', [org]);
   const invoices = await read(tx, `SELECT id,customer_id,trim_scale(amount)::text AS amount,currency,status,description,due_date::text AS due_date,created_by_user_id FROM business_invoices WHERE organization_id=$1 ORDER BY id COLLATE "C"`, [org]);
-  const audit = await read(tx, 'SELECT id,actor_user_id,event_type,subject_type,subject_id FROM organization_audit_events WHERE organization_id=$1 ORDER BY id COLLATE "C"', [org]);
+  const audit = await read(tx, 'SELECT id,actor_user_id,event_type,subject_type,subject_id,(extract(epoch FROM created_at)*1000000)::bigint::text AS time_us,metadata FROM organization_audit_events WHERE organization_id=$1 ORDER BY id COLLATE "C"', [org]);
   return { customers, invoices, audit };
 }
 function expected() {
@@ -69,7 +81,7 @@ async function write(route, method, body, event, subject) {
   assert.deepEqual([last.id,last.event,last.subject],[id,event,subject]);
   return id;
 }
-async function replay(baseline, target, failAt) {
+async function replay(baseline, target, failAt, afterRead) {
   return scoped(async tx => {
     const [owner] = await read(tx, `SELECT o.owner_user_id,m.role,u.auth_subject FROM organizations o JOIN organization_memberships m ON m.organization_id=o.id AND m.user_id=o.owner_user_id JOIN app_users u ON u.id=m.user_id WHERE o.id=$1`, [org]);
     assert.deepEqual(owner,{owner_user_id:actor,role:'owner',auth_subject:'telegram:42'});
@@ -80,6 +92,7 @@ async function replay(baseline, target, failAt) {
     const current = await snapshot(tx);
     if (JSON.stringify(current) === JSON.stringify(target)) return 'already-applied';
     assert.deepEqual(current,baseline,'target diverged');
+    await afterRead?.();
     for (const [i,{id,body,event,subject,auditId,time}] of entries.entries()) {
       const args = [org,id];
       let sql;
@@ -138,9 +151,7 @@ try {
   await write('b2bInvoices','PATCH',{invoiceId:invoice},'invoice.voided','invoice');
   journal = changes();
   assert.equal(journal.length,5);
-  const native = local.prepare('SELECT id,actor_user_id,event_type,subject_type,subject_id,created_at,metadata FROM organization_audit_events ORDER BY rowid').all();
-  assert.equal(native.length,journal.length);
-  const target = {...expected(),audit:journal.map(({id,auditId,event,subject})=>({id:auditId,actor_user_id:actor,event_type:event,subject_type:subject,subject_id:id})).sort((a,b)=>a.id<b.id?-1:1)};
+  const target = {...expected(),audit:journal.map(({id,auditId,event,subject,time})=>({id:auditId,actor_user_id:actor,event_type:event,subject_type:subject,subject_id:id,time_us:String(BigInt(time)*1000000n),metadata:{}})).sort((a,b)=>a.id<b.id?-1:1)};
   local.exec("BEGIN; UPDATE changes SET actor='owner-b' WHERE seq=2");
   await assert.rejects(replay(baseline,target),/unexpected actor or tenant|audit mismatch/);
   local.exec("ROLLBACK; BEGIN; UPDATE changes SET org='fixture-b' WHERE seq=2");
@@ -164,13 +175,29 @@ try {
   assert.deepEqual(await scoped(snapshot),conflict);
   console.log('PASS same-count content conflict rejected');
   await pg.exec("UPDATE business_customers SET name='Old' WHERE organization_id='fixture-a'");
+  if (pg.other) {
+    await assert.rejects(replay(baseline,target,undefined,()=>pg.other.exec("UPDATE business_customers SET name='Concurrent' WHERE organization_id='fixture-a' AND id='old'")),e=>e.code==='40001');
+    const after=await scoped(snapshot);
+    assert.deepEqual(after,{...baseline,customers:baseline.customers.map(c=>({...c,name:'Concurrent'}))});
+    await assert.rejects(replay(baseline,target),/target diverged/);
+    await pg.exec("UPDATE business_customers SET name='Old' WHERE organization_id='fixture-a'");
+    console.log('PASS concurrent customer update preserved, partial replay rolled back, stale retry rejected');
+  }
   assert.equal(await replay(baseline,target),'applied');
   assert.deepEqual(await scoped(snapshot),target);
   assert.equal(await replay(baseline,target),'already-applied');
   assert.deepEqual(await scoped(snapshot),target);
   assert.deepEqual(await read(pg,"SELECT name FROM business_customers WHERE organization_id='fixture-b'"),[{name:'Other'}]);
-  const restored=await scoped(tx=>read(tx,'SELECT id,extract(epoch from created_at)::bigint::text AS time,metadata FROM organization_audit_events WHERE organization_id=$1 ORDER BY id COLLATE "C"',[org]));
-  assert.deepEqual(restored,native.map(a=>({id:a.id,time:String(a.created_at),metadata:{}})).sort((a,b)=>a.id<b.id?-1:1));
+  for (const change of ["created_at=created_at+interval '1 microsecond'", "metadata='{}'::jsonb || jsonb_build_object('changed',true)"]) {
+    await pg.exec(`UPDATE organization_audit_events SET ${change} WHERE id=(SELECT min(id) FROM organization_audit_events)`);
+    const damaged = await scoped(snapshot);
+    await assert.rejects(replay(baseline,target),/target diverged/);
+    assert.deepEqual(await scoped(snapshot),damaged);
+    const expectedAudit = target.audit[0];
+    await pg.query("UPDATE organization_audit_events SET created_at=to_timestamp($2),metadata=$3 WHERE id=$1",[expectedAudit.id,Number(BigInt(expectedAudit.time_us)/1000000n),expectedAudit.metadata]);
+    assert.deepEqual(await scoped(snapshot),target);
+  }
+  console.log('PASS retry rejects target drift of one microsecond or changed metadata');
   console.log('PASS native audit IDs, metadata and times preserved; removed customers rejected');
   console.log('PASS SQLite trigger journal, 5 events, exact amount, audit, reread, idempotent retry, tenant isolation');
 } finally { local.close(); await pg.close(); }
