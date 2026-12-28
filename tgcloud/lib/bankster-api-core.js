@@ -136,6 +136,15 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
     if (upstream.ok && (!matchesVerifiedTelegramIdentity(ctx, payload) || returnedId !== verifiedUserId)) {
       return response(401, { error: "telegram_identity_mismatch" });
     }
+    // Neon wraps testnet results; the Mini App expects the same shape as SQLite.
+    if (upstream.ok && route.startsWith("tonTestnet")) {
+      const data = payload.data;
+      if (!data || typeof data !== "object" || Array.isArray(data) ||
+          data.observationOnly !== true || data.ledgerCredited !== false || data.network !== "ton-testnet") {
+        return response(503, { error: "invalid_testnet_response" });
+      }
+      return response(upstream.status, { ...data, identity: payload.identity });
+    }
     if (upstream.ok && typeof payload?.csv === "string") {
       return { csv: payload.csv, filename: payload.filename };
     }

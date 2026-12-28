@@ -91,7 +91,7 @@ test("does not enqueue new legacy Neon observation tasks for an unmigrated organ
   const deps = createDeps({
     payload: {
       identity: { telegramUserId: 987654321 },
-      data: { address: "0:" + "a".repeat(64), historyPageComplete: false }
+      data: { network:"ton-testnet", observationOnly:true, ledgerCredited:false, address: "0:" + "a".repeat(64), historyPageComplete: false }
     }
   });
   const request = {
@@ -101,7 +101,7 @@ test("does not enqueue new legacy Neon observation tasks for an unmigrated organ
     body: { organizationId: "org_stage2_test_20261223", address: "0:" + "a".repeat(64) }
   };
   const result = await dispatchBanksterApiCore("tonTestnetDeposits", request, ctx, deps);
-  assert.equal(result.payload.data.historyPageComplete, false);
+  assert.equal(result.payload.historyPageComplete, false);
   assert.equal(deps.queued.length, 0);
   assert.equal(deps.stored.size, 0);
 });
@@ -110,7 +110,7 @@ test("does not cache signed initData for new Neon observation retries", async ()
   const deps = createDeps({
     payload: {
       identity: { telegramUserId: 987654321 },
-      data: { address: "0:" + "a".repeat(64), historyPageComplete: false }
+      data: { network:"ton-testnet", observationOnly:true, ledgerCredited:false, address: "0:" + "a".repeat(64), historyPageComplete: false }
     },
     enqueueError: true
   });
@@ -121,7 +121,7 @@ test("does not cache signed initData for new Neon observation retries", async ()
     body: { organizationId: "org_stage2_test_20261223", address: "0:" + "a".repeat(64) }
   };
   const result = await dispatchBanksterApiCore("tonTestnetDeposits", request, ctx, deps);
-  assert.equal(result.payload.data.historyPageComplete, false);
+  assert.equal(result.payload.historyPageComplete, false);
   assert.equal(deps.queued.length, 0);
   assert.equal(deps.stored.size, 0);
   assert.equal(deps.calls.some((item) => item.type === "delete"), false);
@@ -309,4 +309,29 @@ test('explicit SQLite testnet mode reads only the local organization', async () 
   assert.equal(response.status,200);
   assert.deepEqual(response.payload.observations,[]);
   assert.equal(deps.calls.some(c=>c.type==='fetch'),false);
+});
+
+test('Neon testnet replies expose the same fields as the local UI contract', async () => {
+  const common={network:'ton-testnet',observationOnly:true,ledgerCredited:false,finalityStatus:'unverified'};
+  for(const [route,method,data] of [
+    ['tonTestnetObservations','GET',{...common,observations:[]}],
+    ['tonTestnetDeposits','POST',{...common,observed:1,newlyStored:1,pageTransactions:1,historyPageComplete:true}],
+    ['tonTestnetObservationCheck','POST',{...common,checkResult:'provider_seen'}]
+  ]) {
+    const identity={telegramUserId:987654321};
+    const deps=createDeps({payload:{identity,data}});
+    const result=await dispatchBanksterApiCore(route,{...input,method},ctx,deps);
+    assert.deepEqual(result.payload,{...data,identity});
+  }
+});
+
+test('rejects malformed or credited testnet data and a mismatched identity before unwrapping', async () => {
+  const data={network:'ton-testnet',observationOnly:true,ledgerCredited:false};
+  const identity={telegramUserId:987654321};
+  for(const bad of [null,[],{...data,ledgerCredited:true},{...data,network:'ton-mainnet'}]) {
+    const result=await dispatchBanksterApiCore('tonTestnetObservations',input,ctx,createDeps({payload:{identity,data:bad}}));
+    assert.equal(result.status,503);
+  }
+  const result=await dispatchBanksterApiCore('tonTestnetObservations',input,ctx,createDeps({payload:{identity:{telegramUserId:1},data}}));
+  assert.equal(result.status,401);
 });
