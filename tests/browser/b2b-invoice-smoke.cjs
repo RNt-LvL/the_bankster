@@ -109,6 +109,8 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   assert.equal(receiptQuery.reference,reference);
   assert.equal(receiptQuery.currency,'USDT');
   assert.equal(receiptQuery.amount,'2000001');
+  assert.deepEqual(await widths(),[width,width]);
+  assert.ok(await receive.evaluate(node=>node.scrollWidth<=node.clientWidth),'receipt panel must not be clipped');
   await receive.getByRole('textbox',{name:'Amount',exact:true}).fill('2,000002');
   assert.equal(await receive.getByText(/Incoming transfer found/).count(),0);
   await page.evaluate(()=>{window.fixture.receiptMatches=[];});
