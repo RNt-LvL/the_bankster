@@ -98,6 +98,7 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   await page.goto(base + '/#tgWebAppData=synthetic-no-credentials'); await page.locator('main').waitFor();
   const widths=async()=>await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
   await page.getByText('Toncoin',{exact:true}).waitFor();
+  assert.equal((await page.locator('.page-heading .demo-pill').innerText()).trim(),'TON · MAINNET');
   assert.equal(gatewayProbes, mode === 'gateway' ? 1 : 0);
   await page.locator('.asset-rows').getByText('1.100000001 TON',{exact:true}).waitFor();
   await page.locator('.asset-rows').getByText('2.000001 USDT',{exact:true}).waitFor();
