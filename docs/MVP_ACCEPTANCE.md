@@ -151,3 +151,14 @@ single-organization accounts. The owner-only comparison never imports data. It
 reports an absent completed Telegram replica separately from content drift, a
 rejected session, rate limits and service failures. A successful response for
 one organization is not permission to switch backend modes.
+
+### Production storage policy
+
+Keep Neon authoritative for business writes. `activateBanksterSQLiteOnly` is
+now diagnostic only: even matching counts and a completed import cannot prove
+current content parity. It refuses to switch. `rollbackBanksterToNeon` is a
+no-op for an existing Neon deployment and refuses to switch from SQLite.
+Do not override either gate until both stores are frozen and a tested reverse
+reconciliation preserves edits, soft deletions, identities, roles and audit
+records. The automated test `tests/storage-rehearsal.test.mjs` verifies the
+refusals on a disposable SQLite database with a simulated Neon endpoint.

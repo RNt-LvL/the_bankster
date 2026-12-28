@@ -47,7 +47,6 @@ export default async function ({ expectedOrganizationCount, confirmation } = {})
   }
 
   const markerById = new Map(markers.map((row) => [row.id, row]));
-  const parity = {};
   for (const organization of organizations) {
     const marker = markerById.get(organization.id);
     if (!marker || !marker.source_digest) throw new Error("CUTOVER_MISSING_SOURCE_DIGEST:" + organization.id);
@@ -75,7 +74,6 @@ export default async function ({ expectedOrganizationCount, confirmation } = {})
       { ":org": organization.id, ":owner": organization.owner_user_id }
     );
     if (!ownerMembership) throw new Error("CUTOVER_OWNER_MEMBERSHIP_MISSING:" + organization.id);
-    parity[organization.id] = counts;
   }
 
   const userCounts = await db.get(
@@ -129,21 +127,8 @@ export default async function ({ expectedOrganizationCount, confirmation } = {})
     throw new Error("CUTOVER_TON_SAFETY_CHECK_FAILED");
   }
 
-  await db.run(
-    "INSERT INTO bankster_runtime_config (config_key, config_value, updated_at) VALUES ('backend_mode', 'sqlite_only', unixepoch()) " +
-    "ON CONFLICT(config_key) DO UPDATE SET config_value='sqlite_only', updated_at=excluded.updated_at",
-    {}
-  );
-  return {
-    ok: true,
-    backendMode: "sqlite_only",
-    organizationCount: organizations.length,
-    parity,
-    ton: {
-      creditedDeposits: 0,
-      tonLedgerEntries: 0,
-      observationsRemainUnverified: true,
-      mainnetCreditEnabled: false
-    }
-  };
+  // Counts and an old export digest cannot prove current content parity.
+  // Never switch a writable store until a frozen comparison and a proven
+  // reverse reconciliation exist. Retain the checks for diagnostics only.
+  throw new Error("CUTOVER_BLOCKED_REVERSE_RECONCILIATION_REQUIRED");
 }
