@@ -71,7 +71,7 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return result(404, { error: "invalid_or_expired_invitation" });
     const tokenHash = await sha256(token);
     const invite = await db.get(
-      "SELECT id, organization_id, role, expires_at, accepted_at, revoked_at FROM organization_invitations i INNER JOIN bankster_migration_runs r ON r.id = i.organization_id AND r.status = 'complete' WHERE token_hash = :hash LIMIT 1",
+      "SELECT i.id, i.organization_id, i.role, i.expires_at, i.accepted_at, i.revoked_at FROM organization_invitations i INNER JOIN bankster_migration_runs r ON r.id = i.organization_id AND r.status = 'complete' WHERE token_hash = :hash LIMIT 1",
       { ":hash": tokenHash }
     );
     if (!invite || invite.accepted_at !== null || invite.revoked_at !== null || Number(invite.expires_at) <= nowSeconds()) {

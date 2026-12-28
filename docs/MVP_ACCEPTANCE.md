@@ -189,3 +189,23 @@ are captured, or that a production replay would be safe. There is no durable
 cross-store handoff, write freeze, multi-user replay, full audit history or
 coverage of changes to identities, access, invitations and assets. It must not
 be used to switch production storage.
+
+### Team and audit rehearsal (isolated only)
+
+Using the same disposable installation, run:
+
+```sh
+node tests/rehearsals/team-b2b.mjs "$sandbox/node_modules/@electric-sql/pglite/dist/index.js"
+```
+
+This test installs the project's 17 B2B triggers in an in-memory SQLite fixture
+and uses the PostgreSQL role and invitation migrations 0021–0023 as well as
+0001–0010. It tests invitation acceptance, revocation, rejection of reuse,
+member authorization, role changes, ownership transfer and removal. The
+visible state matches but strict replay rolls back: SQLite has 10 events and
+PostgreSQL has 7, with different identities and payloads. In a separate test
+mode all 10 original rows are saved in a fixture archive, in sequence, in the
+same transaction as the target changes. Interruption, retry, denied deletion
+and archive drift are tested. This is not a production migration or an audit
+history merge. The fixture has no persistent checkpoint, durable write freeze,
+full data comparison or production archive. No live cutover is permitted.
