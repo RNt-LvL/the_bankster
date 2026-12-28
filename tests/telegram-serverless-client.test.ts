@@ -185,3 +185,40 @@ test("Render never tries the alternate path after rejected credentials or a fail
   await assert.rejects(client.call("b2bCustomers", {method:"POST"}), {type:"TG_NETWORK"});
   assert.equal(fallbackCalls,0);
 });
+
+const renderGateway = "https://the-bankster-preview.onrender.com";
+test("second ingress is a pinned simple POST; it is selected only after a verified profile", async () => {
+  let neon = 0, renderCalls = 0, frame = 0;
+  const client = createRenderTelegramClient(
+    createDirectTelegramServerlessClient(render, "opaque synthetic", async () => { neon++; throw new TypeError("Unavailable"); }),
+    createDirectTelegramServerlessClient(renderGateway, "opaque synthetic", async (target, options) => {
+      renderCalls++;
+      const name = renderCalls === 1 ? "getTelegramProfile" : "b2bCustomers";
+      assert.equal(target, `${renderGateway}/api/bankster-relay/${name}`);
+      assert.equal(options?.credentials, "omit");
+      assert.equal(options?.redirect, "error");
+      assert.equal(new Headers(options?.headers).get("Content-Type"), "text/plain;charset=UTF-8");
+      assert.equal(new Headers(options?.headers).get("Authorization"), null);
+      assert.equal(JSON.parse(String(options?.body)).authorization, `TMA ${btoa("opaque synthetic")}`);
+      return renderCalls === 1 ? Response.json({ok:true,result:{telegramUserId:42}}) : new Response("", {status:502});
+    }),
+    createDirectTelegramServerlessClient(origin, "opaque synthetic", async () => { frame++; throw new TypeError("Unavailable"); })
+  );
+  assert.equal(getVerifiedTelegramUserId(await client.call("getTelegramProfile")), 42);
+  await assert.rejects(client.call("b2bCustomers", {method:"POST"}), {status:502});
+  assert.deepEqual([neon,renderCalls,frame],[1,2,0]);
+});
+
+test("a missing Render route permits trying the Telegram frame, while a 401 or 403 does not", async () => {
+  for (const status of [404, 401, 403]) {
+    let frame = 0;
+    const client = createRenderTelegramClient(
+      createDirectTelegramServerlessClient(render, "synthetic", async () => { throw new TypeError("Offline"); }),
+      createDirectTelegramServerlessClient(renderGateway, "synthetic", async () => new Response("", {status})),
+      createDirectTelegramServerlessClient(origin, "synthetic", async () => { frame++; return Response.json({ok:true,result:{telegramUserId:42}}); })
+    );
+    if (status === 404) assert.equal(getVerifiedTelegramUserId(await client.call("getTelegramProfile")),42);
+    else await assert.rejects(client.call("getTelegramProfile"), {type:"TG_REJECTED",status});
+    assert.equal(frame,status === 404 ? 1 : 0);
+  }
+});

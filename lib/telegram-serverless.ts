@@ -65,7 +65,8 @@ const SERVERLESS_ORIGIN = "https://app8830868593.tgcloud.ai";
 export const TELEGRAM_REOPEN_URL = "https://t.me/bankster_cardbot?startapp=bankster";
 const LEGACY_ORIGIN = "https://bankster-cdn.onrender.com";
 const RELAY_ORIGIN = "https://br-little-pond-bg08380j-banksterrelay.compute.c-9.eu-central-1.aws.neon.tech";
-export const TELEGRAM_AUTH_REVISION = "TG-09";
+const RENDER_GATEWAY = "https://the-bankster-preview.onrender.com";
+export const TELEGRAM_AUTH_REVISION = "TG-10";
 
 type LaunchContext = {
   location: { origin: string; hash: string };
@@ -112,25 +113,29 @@ type DirectClient = ReturnType<typeof createDirectTelegramServerlessClient>;
 
 // Only the read-only profile call can switch routes. A rejected login is
 // never retried elsewhere, and an ambiguous write is never replayed.
-export function createRenderTelegramClient(primary: DirectClient, fallback: DirectClient) {
-  let pinned: DirectClient = primary;
+export function createRenderTelegramClient(primary: DirectClient, fallback: DirectClient, secondFallback?: DirectClient) {
+  const transports = secondFallback ? [primary, fallback, secondFallback] : [primary, fallback];
+  let pinned: DirectClient | undefined;
   return {
     async call<T>(name: string, input: Record<string, unknown> = {}, options: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<T> {
-      if (name !== "getTelegramProfile" || pinned === fallback) return pinned.call<T>(name, input, options);
-      const budget = options.timeoutMs ?? 20_000;
-      const started = Date.now();
-      try {
-        return await primary.call<T>(name, input, {...options, timeoutMs: Math.min(budget, 8_000)});
-      } catch (error) {
-        const failure = error as TelegramServerlessError | null;
-        const remaining = budget - (Date.now() - started);
-        if (options.signal?.aborted || remaining <= 0 || !(
-          failure?.type === "TG_NETWORK" || failure?.type === "TG_TIMEOUT" || (failure?.status ?? 0) >= 500
-        )) throw error;
-        const profile = await fallback.call<T>(name, input, {...options, timeoutMs: remaining});
-        if (getVerifiedTelegramUserId(profile) !== null) pinned = fallback;
-        return profile;
+      if (pinned || name !== "getTelegramProfile") return (pinned ?? primary).call<T>(name, input, options);
+      const deadline = Date.now() + (options.timeoutMs ?? 20_000);
+      for (const [index, transport] of transports.entries()) {
+        const last = index === transports.length - 1;
+        const remaining = Math.max(0, deadline - Date.now());
+        const cap = transports.length === 2 ? 8_000 : index === 0 ? 3_000 : 7_000;
+        try {
+          const profile = await transport.call<T>(name, input, { ...options, timeoutMs: last ? remaining : Math.min(remaining, cap) });
+          if (getVerifiedTelegramUserId(profile) !== null) pinned = transport;
+          return profile;
+        } catch (error) {
+          const failure = error as TelegramServerlessError | null;
+          if (last || options.signal?.aborted || Date.now() >= deadline || !(
+            failure?.type === "TG_NETWORK" || failure?.type === "TG_TIMEOUT" || (failure?.status ?? 0) >= 500
+          )) throw error;
+        }
       }
+      throw serverlessFailure("TG_NO_TRANSPORT");
     }
   };
 }
@@ -140,6 +145,7 @@ function getRenderTelegramClient(signed: string) {
   if (renderSession?.signed !== signed) {
     renderSession = { signed, client: createRenderTelegramClient(
       createDirectTelegramServerlessClient(LEGACY_ORIGIN, signed, window.fetch.bind(window)),
+      createDirectTelegramServerlessClient(RENDER_GATEWAY, signed, window.fetch.bind(window)),
       createDirectTelegramServerlessClient(SERVERLESS_ORIGIN, signed, fetchThroughTelegramFrame)
     ) };
   }
@@ -163,7 +169,10 @@ export function describeTelegramFailure(error: unknown): string {
 }
 
 export function createDirectTelegramServerlessClient(origin: string, signed: string, fetchImpl: typeof fetch) {
-  const target = origin === SERVERLESS_ORIGIN ? SERVERLESS_ORIGIN : origin === LEGACY_ORIGIN ? RELAY_ORIGIN : null;
+  const relayed = origin === LEGACY_ORIGIN || origin === RENDER_GATEWAY;
+  const target = origin === SERVERLESS_ORIGIN ? `${SERVERLESS_ORIGIN}/api/` :
+    origin === LEGACY_ORIGIN ? `${RELAY_ORIGIN}/api/` :
+    origin === RENDER_GATEWAY ? `${RENDER_GATEWAY}/api/bankster-relay/` : null;
   return {
     async call<T>(name: string, input: Record<string, unknown> = {}, options: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<T> {
       if (!target || !signed || signed.length > 8192 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ||
@@ -179,10 +188,9 @@ export function createDirectTelegramServerlessClient(origin: string, signed: str
         let text: string;
         try {
           const authorization = "TMA " + btoa(signed);
-          const relayed = origin === LEGACY_ORIGIN;
           // A simple POST (no custom headers or query) avoids WebView preflight
           // failures. The same pinned relay forwards TMA to Telegram unchanged.
-          response = await fetchImpl(`${target}/api/${name}${relayed ? "" : `?v=${Date.now()}`}`, {
+          response = await fetchImpl(`${target}${name}${relayed ? "" : `?v=${Date.now()}`}`, {
             method: "POST", cache: relayed ? "default" : "no-store", credentials: "omit", redirect: "error", signal: controller.signal,
             headers: relayed ? { "Content-Type": "text/plain;charset=UTF-8" } : { Authorization: authorization, "Content-Type": "application/json", Accept: "application/json" },
             body: JSON.stringify(relayed ? { authorization, input } : input)
@@ -192,6 +200,9 @@ export function createDirectTelegramServerlessClient(origin: string, signed: str
           if (signal?.aborted) throw new DOMException("Request cancelled", "AbortError");
           throw serverlessFailure(controller.signal.aborted ? "TG_TIMEOUT" : "TG_NETWORK");
         }
+        // A missing second gateway is a deploy/availability error, not a
+        // signature decision. A denied credential still stops all failover.
+        if (origin === RENDER_GATEWAY && response.status === 404) throw serverlessFailure("TG_NETWORK", 404);
         if (response.status === 401 || response.status === 403) throw serverlessFailure("TG_REJECTED", response.status);
         if (text.trimStart().startsWith("<")) throw serverlessFailure("TG_HTML", response.status);
         let envelope;

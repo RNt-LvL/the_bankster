@@ -7,10 +7,11 @@ const path = require('node:path');
 const canonical = 'https://app8830868593.tgcloud.ai';
 const render = 'https://bankster-cdn.onrender.com';
 const relay = 'https://br-little-pond-bg08380j-banksterrelay.compute.c-9.eu-central-1.aws.neon.tech';
+const renderGateway = 'https://the-bankster-preview.onrender.com';
 // All application routes and wallet callbacks below are isolated fixtures.
 const build = path.resolve(__dirname, '../../dist');
 const types = {'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.svg':'image/svg+xml'};
-const modes = [['direct', canonical], ['relay', render], ['frame', render]];
+const modes = [['direct', canonical], ['relay', render], ['gateway', render], ['frame', render]];
 const sizes = [[390, {...devices['iPhone 13']}], [320, {viewport:{width:320,height:680}}], [1440, {viewport:{width:1440,height:900}}]];
 const modeFilter = process.env.BANKSTER_SMOKE_MODE;
 const sizeFilter = process.env.BANKSTER_SMOKE_WIDTH;
@@ -21,7 +22,7 @@ if (!selectedModes.length || !selectedSizes.length) throw Error('Invalid Bankste
 const browser=await (process.env.BANKSTER_WEBKIT === "1" ? webkit : chromium).launch();
 try {
 for (const [mode, base] of selectedModes) for (const [width, config] of selectedSizes) {
-  const context = await browser.newContext({...config,ignoreHTTPSErrors:true});
+  const context = await browser.newContext({...config,ignoreHTTPSErrors:true,reducedMotion:"reduce"});
   const page = await context.newPage();
   page.setDefaultTimeout(9_000);
   try {
@@ -31,24 +32,29 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
     const u=new URL(r.request().url());
     if(u.href === 'https://config.ton.org/wallets-v2.json') return r.fulfill({json:[{app_name:'tonkeeper',name:'Tonkeeper fixture',image:base+'/bankster-icon.svg',about_url:'https://example.test',platforms:['ios','browser'],bridge:[{type:'js',key:'tonkeeper'}]}]});
     if(u.pathname.startsWith('/api/')) {
-      if (mode === 'frame' && u.origin === relay) {
+      if ((mode === 'frame' || mode === 'gateway') && u.origin === relay) {
         assert.equal(u.pathname,'/api/getTelegramProfile','non-login requests must use the selected transport');
         return r.abort('failed');
       }
-      assert.equal(u.origin,mode==='relay'?relay:canonical);
+      if (mode === 'frame' && u.origin === renderGateway) {
+        assert.equal(u.pathname,'/api/bankster-relay/getTelegramProfile','non-login requests must use the selected transport');
+        return r.fulfill({status:404,headers:{'access-control-allow-origin':base},body:''});
+      }
+      assert.equal(u.origin,mode==='relay'?relay:mode==='gateway'?renderGateway:canonical);
+      const relayed = mode === 'relay' || mode === 'gateway';
       const cors={'access-control-allow-origin':base,'access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'authorization,content-type'};
       assert.notEqual(r.request().method(),'OPTIONS','relay must avoid CORS preflight');
       const body=JSON.parse(r.request().postData());
-      const auth=mode==='relay'?body.authorization:r.request().headers().authorization;
+      const auth=relayed?body.authorization:r.request().headers().authorization;
       assert.equal(auth, 'TMA ' + Buffer.from('synthetic-no-credentials').toString('base64'));
-      const name = u.pathname.slice(5);
+      const name = u.pathname.slice(mode==='gateway'?'/api/bankster-relay/'.length:5);
       if (name === 'getTelegramProfile') {
         // Force wallet restoration to win the startup race. A balance request
         // must not be dispatched until the server confirms the session.
         await page.getByRole('button',{name:'Wallet connected',exact:true}).waitFor();
         assert.equal(await page.evaluate(()=>window.fixture.calls.some(x=>x.name==='getTonAccount')),false);
       }
-      const result = await page.evaluate(({name,input}) => window.fixture.call(name,input), {name,input:mode==='relay'?body.input:body});
+      const result = await page.evaluate(({name,input}) => window.fixture.call(name,input), {name,input:relayed?body.input:body});
       return r.fulfill({json:{ok:true,result},headers:cors});
     }
     if(u.origin !== base && !(mode === 'frame' && u.origin === canonical && ['/telegram-bridge','/telegram-bridge.js'].includes(u.pathname))) return r.abort();

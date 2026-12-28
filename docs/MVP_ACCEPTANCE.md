@@ -114,3 +114,21 @@ The browser fixtures can force Neon to be unreachable, and then check the
 profile, personal wallet, and B2B on the Telegram frame path without production
 data. Set `BANKSTER_WEBKIT=1` to exercise the same cases in Playwright WebKit.
 Use `BANKSTER_SMOKE_MODE=direct|relay|frame` or `BANKSTER_SMOKE_WIDTH=320|390|1440` to run a subset.
+
+### TG-10 additional Render ingress — pre-deployment acceptance
+
+The API at `https://the-bankster-preview.onrender.com/api/bankster-relay/`
+is an additional path for the existing Render frontend, not a new Mini App or
+source of truth. Deploy [PR #61](https://github.com/RNt-LvL/the_bankster/pull/61)
+first. Confirm its production OPTIONS returns 204 with the exact app origin,
+a `text/plain` POST with an invalid TMA credential returns JSON 401 from Telegram,
+and a foreign Origin returns 403 without CORS. Repeat the synthetic POST in the
+networks affected by the previous 403/timeouts. Do not publish TG-10 before
+these checks pass. No database or bot settings change is needed.
+
+On the Render frontend, only the profile lookup may try Neon, then the second
+Render ingress, then the Telegram frame. The first verified profile fixes the
+route for this launch. A reachable Render 404 is treated as an unavailable
+route, not an auth success. The client never retries rejected credentials or
+replays writes. `BANKSTER_SMOKE_MODE=gateway` tests the additional route locally;
+`frame` tests that an unavailable gateway does not disable the Telegram fallback.
