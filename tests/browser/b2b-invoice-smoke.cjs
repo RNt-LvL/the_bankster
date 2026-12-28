@@ -2,7 +2,9 @@ const { chromium, devices } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const base = 'https://local.bankster.test';
+// Use the production origin to exercise the exact transport. Interception below
+// serves every request from local fixture files; there is no production traffic.
+const base = 'https://app8830868593.tgcloud.ai';
 // All application routes and wallet callbacks below are isolated fixtures.
 const build = path.resolve(__dirname, '../../dist');
 const types = {'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.svg':'image/svg+xml'};
@@ -16,7 +18,14 @@ for (const config of [{...devices['iPhone 13']},{viewport:{width:320,height:680}
   page.on('pageerror', e=>errors.push(e.message));
   await page.route('**/*',async r=>{
     const u=new URL(r.request().url());
-    if(u.href==="https://config.ton.org/wallets-v2.json") return r.fulfill({json:[{app_name:'tonkeeper',name:'Tonkeeper fixture',image:'https://local.bankster.test/bankster-icon.svg',about_url:'https://example.test',platforms:['ios','browser'],bridge:[{type:'js',key:'tonkeeper'}]}]}); if(u.origin!==base) return r.abort();
+    if(u.href === 'https://config.ton.org/wallets-v2.json') return r.fulfill({json:[{app_name:'tonkeeper',name:'Tonkeeper fixture',image:base+'/bankster-icon.svg',about_url:'https://example.test',platforms:['ios','browser'],bridge:[{type:'js',key:'tonkeeper'}]}]});
+    if(u.origin !== base) return r.abort();
+    if(u.pathname.startsWith('/api/')) {
+      assert.equal(r.request().headers().authorization, 'TMA ' + Buffer.from('synthetic-no-credentials').toString('base64'));
+      const name = u.pathname.slice(5);
+      const result = await page.evaluate(({name,input}) => window.fixture.call(name,input), {name,input:r.request().postDataJSON()});
+      return r.fulfill({json:{ok:true,result}});
+    }
     const file = path.join(build,u.pathname==='/'?'index.html':u.pathname);
     if(!fs.existsSync(file)) return r.fulfill({status:404,body:''});
     return r.fulfill({path:file,contentType:types[path.extname(file)]||'application/octet-stream'});
@@ -27,11 +36,12 @@ for (const config of [{...devices['iPhone 13']},{viewport:{width:320,height:680}
     const address='0:'+'1'.repeat(64);
     const invoice={id:'synthetic-invoice',customerId:'sample2',amount:'1.234567',currency:'USDT',status:'draft',description:'Synthetic UI test',dueDate:null,createdAt:'2026-03-01T00:00:00Z'};
     window.fixture={calls:[],shared:null,receiptMatches:[],role:'owner'};
-    window.Telegram={WebApp:{ready(){},expand(){},initData:'synthetic-no-credentials',openTelegramLink(u){window.fixture.shared=u;},Serverless:{call(name,input,cb){window.fixture.calls.push({name,input});const result={getTelegramProfile:{telegramUserId:42},b2bWorkspace:org,b2bOrganizations:{data:[{...org,role:window.fixture.role}]},b2bCustomers:{data:customers},b2bInvoices:{data:[invoice]},b2bMigrationImport:{matches:true,organizationId:org.organizationId},getTonAccount:{address,balanceNano:'0',usdtBalance:'0',priceUsd:null,usdtPriceUsd:null,transactions:[],fetchedAt:new Date().toISOString()},checkInvoiceTransfer:{matches:window.fixture.receiptMatches,scanned:6}}; setTimeout(()=>cb(null,result[name]),0);}}}};
+    window.Telegram={WebApp:{ready(){},expand(){},initData:'stale-synthetic',openTelegramLink(u){window.fixture.shared=u;}}};
+    window.fixture.call=(name,input)=>{window.fixture.calls.push({name,input});const result={getTelegramProfile:{telegramUserId:42},b2bWorkspace:org,b2bOrganizations:{data:[{...org,role:window.fixture.role}]},b2bCustomers:{data:customers},b2bInvoices:{data:[invoice]},b2bMigrationImport:{matches:true,organizationId:org.organizationId},getTonAccount:{address,balanceNano:'0',usdtBalance:'0',priceUsd:null,usdtPriceUsd:null,transactions:[],fetchedAt:new Date().toISOString()},checkInvoiceTransfer:{matches:window.fixture.receiptMatches,scanned:6}}; return result[name];};
     window.tonkeeper={tonconnect:{deviceInfo:{appName:'tonkeeper'},isWalletBrowser:true,walletInfo:{name:'Synthetic Wallet',app_name:'tonkeeper',image:'',about_url:'https://example.test',platforms:['browser'],features:['SendTransaction']},restoreConnection: async()=>{return ({event:'connect',id:1,payload:{device:{platform:'browser',appName:'synthetic',appVersion:'1.0',maxProtocolVersion:2,features:['SendTransaction']},items:[{name:'ton_addr',address,network:'-239',publicKey:'0'.repeat(64),walletStateInit:''}]}});},listen(){return ()=>{};},send(){throw Error('Synthetic test cannot send funds');}}};
     localStorage.setItem('ton-connect-storage_bridge-connection',JSON.stringify({type:'injected',jsBridgeKey:'tonkeeper'}));
   });
-  await page.goto(base); await page.locator('main').waitFor();
+  await page.goto(base + '/#tgWebAppData=synthetic-no-credentials'); await page.locator('main').waitFor();
   const widths=async()=>await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
   const personal = await widths(); assert.equal(personal[0],personal[1]);
   const mobile = await page.locator('.mobile-workspace-controls').isVisible();

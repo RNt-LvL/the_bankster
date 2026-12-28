@@ -40,11 +40,7 @@ export function createTelegramServerlessClient(api: TelegramServerlessApi) {
           settled = true;
           if (timer !== undefined) clearTimeout(timer);
           signal?.removeEventListener("abort", abort);
-          if (error && (error as TelegramServerlessError).status === 200 && !(error as TelegramServerlessError).type &&
-              (name === "getTelegramProfile" || (input.method === "GET" && name.startsWith("b2b"))) &&
-              typeof window !== "undefined") {
-            freshServerlessRead(name, input, signal).then(value => resolve(value as T), reject);
-          } else if (error) reject(error);
+          if (error) reject(error);
           else resolve(result as T);
         }
         function abort() { finish(new DOMException("Request cancelled", "AbortError")); }
@@ -63,13 +59,100 @@ export function createTelegramServerlessClient(api: TelegramServerlessApi) {
   };
 }
 
+const SERVERLESS_ORIGIN = "https://app8830868593.tgcloud.ai";
+export const TELEGRAM_REOPEN_URL = "https://t.me/bankster_cardbot?startapp=bankster";
+export const TELEGRAM_AUTH_REVISION = "TG-05";
+
+type LaunchContext = {
+  location: { origin: string; hash: string };
+  Telegram?: { WebApp?: TelegramWebAppBridge & { initData?: string } };
+};
+
+// Read the opaque launch data, never initDataUnsafe or a user ID from the URL.
+// A newly opened launch fragment takes precedence over a stale SDK session.
+export function readTelegramLaunchData(context: LaunchContext): string {
+  const hash = context.location.hash.replace(/^#/, "");
+  const offset = hash.indexOf("?");
+  const params = new URLSearchParams(offset < 0 ? hash : hash.slice(offset + 1));
+  const candidates = params.getAll("tgWebAppData");
+  const signed = candidates.length ? (candidates.length === 1 ? candidates[0] : "") : context.Telegram?.WebApp?.initData;
+  return typeof signed === "string" && signed.length > 0 && signed.length <= 8192 ? signed : "";
+}
+
+export function getTelegramLaunchData(): string {
+  return typeof window === "undefined" ? "" : readTelegramLaunchData(window);
+}
+
 export function getTelegramServerlessClient() {
   if (typeof window === "undefined") return null;
-  const api = (window as Window & { Telegram?: { WebApp?: TelegramWebAppBridge } })
-    .Telegram?.WebApp?.Serverless;
+  // Use the same signed TMA authorization protocol as Telegram's SDK. On the
+  // deployed Mini App this works even when the CDN script is blocked, delayed,
+  // or initialized before launch data became available. No identity is local.
+  if (window.location.origin === SERVERLESS_ORIGIN) {
+    const signed = getTelegramLaunchData();
+    return signed ? createDirectTelegramServerlessClient(window.location.origin, signed, window.fetch.bind(window)) : null;
+  }
+  const api = (window as Window & LaunchContext).Telegram?.WebApp?.Serverless;
   return api ? createTelegramServerlessClient(api) : null;
 }
 
+function serverlessFailure(type: string, status?: number, parameters?: { code: string }): TelegramServerlessError {
+  return Object.assign(new Error("Telegram Serverless unavailable"), { type, status, parameters });
+}
+
+function safeCode(value: unknown): string | undefined {
+  return typeof value === "string" && /^[A-Z][A-Z0-9_]{0,47}$/.test(value) ? value : undefined;
+}
+
+export function describeTelegramFailure(error: unknown): string {
+  const failure = error && typeof error === "object" ? error as TelegramServerlessError : null;
+  const type = safeCode(failure?.type) ?? (failure?.name === "TimeoutError" ? "TG_TIMEOUT" : "TG_UNKNOWN");
+  const status = failure?.status;
+  const code = safeCode((failure?.parameters as { code?: unknown } | undefined)?.code);
+  return [type, (typeof status === "number" && status >= 100 && status <= 599) ? `HTTP ${status}` : "", code].filter(Boolean).join(" · ");
+}
+
+export function createDirectTelegramServerlessClient(origin: string, signed: string, fetchImpl: typeof fetch) {
+  return {
+    async call<T>(name: string, input: Record<string, unknown> = {}, options: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<T> {
+      if (origin !== SERVERLESS_ORIGIN || !signed || signed.length > 8192 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ||
+          !input || typeof input !== "object" || Array.isArray(input)) throw serverlessFailure("TG_INVALID_REQUEST");
+      const { signal, timeoutMs = 20_000 } = options;
+      if (signal?.aborted) throw new DOMException("Request cancelled", "AbortError");
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      signal?.addEventListener("abort", abort, { once: true });
+      const timer = setTimeout(abort, timeoutMs);
+      try {
+        let response: Response;
+        let text: string;
+        try {
+          response = await fetchImpl(`${origin}/api/${name}?v=${Date.now()}`, {
+            method: "POST", cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal,
+            headers: { Authorization: "TMA " + btoa(signed), "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify(input)
+          });
+          text = await response.text();
+        } catch {
+          if (signal?.aborted) throw new DOMException("Request cancelled", "AbortError");
+          throw serverlessFailure(controller.signal.aborted ? "TG_TIMEOUT" : "TG_NETWORK");
+        }
+        if (response.status === 401 || response.status === 403) throw serverlessFailure("TG_REJECTED", response.status);
+        if (text.trimStart().startsWith("<")) throw serverlessFailure("TG_HTML", response.status);
+        let envelope;
+        try { envelope = JSON.parse(text); } catch { throw serverlessFailure(text.trim() ? "TG_NOT_JSON" : "TG_EMPTY", response.status); }
+        if (envelope?.ok === false) {
+          const code = safeCode(envelope.parameters?.code);
+          throw serverlessFailure(safeCode(envelope.error_type) ?? "TG_ENDPOINT", response.status, code ? { code } : undefined);
+        }
+        if (!response.ok || envelope?.ok !== true || !Object.hasOwn(envelope, "result")) {
+          throw serverlessFailure("TG_ENVELOPE", response.status);
+        }
+        return envelope.result as T;
+      } finally { clearTimeout(timer); signal?.removeEventListener("abort", abort); }
+    }
+  };
+}
 
 /** Extract only a positive, safe Telegram user ID from a Serverless profile. */
 export function getVerifiedTelegramUserId(profile: unknown): number | null {
@@ -88,41 +171,12 @@ export async function loadVerifiedSession(client: ReturnType<typeof createTelegr
     return await client.call<unknown>("getTelegramProfile", {}, options);
   } catch (error) {
     const failure = error as TelegramServerlessError | null;
-    if (signal.aborted || !initData || failure?.status !== 200 || failure.type) throw error;
+    if (signal.aborted || !initData || failure?.status !== 200 ||
+        (failure.type && !["TG_HTML", "TG_EMPTY", "TG_NOT_JSON", "TG_ENVELOPE"].includes(failure.type))) throw error;
     const reply = await client.call<{status?: number; payload?: {identity?: unknown; data?: unknown}}>("b2bOrganizations", {
       method: "GET", initData, query: {}, body: {}
     }, options);
     if (reply?.status !== 200 || !Array.isArray(reply.payload?.data) || !getVerifiedTelegramUserId(reply.payload?.identity)) throw error;
     return reply.payload?.identity;
   }
-}
-
-
-// A WebView can serve the SPA shell for a cached API path. Re-fetch reads only,
-// keeping the Telegram SDK's Authorization protocol, fixed origin and strict envelope.
-export async function freshServerlessRead(name: string, input: Record<string, unknown>, signal?: AbortSignal) {
-  const origin = "https://app8830868593.tgcloud.ai";
-  const signed = (window as Window & { Telegram?: { WebApp?: { initData?: string } } }).Telegram?.WebApp?.initData;
-  if (window.location.origin !== origin || !signed || !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(name) ||
-      (name !== "getTelegramProfile" && !(name.startsWith("b2b") && input.method === "GET"))) throw new Error("Unavailable");
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
-  signal?.addEventListener("abort", abort, { once: true });
-  const timer = setTimeout(abort, 10000);
-  try {
-    const response = await fetch(`${origin}/api/${name}?v=${Date.now()}`, {
-      method: "POST", cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal,
-      headers: { Authorization: "TMA " + window.btoa(signed), "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(input)
-    });
-    const fail = (type: string) => Object.assign(new Error("Telegram response unavailable"), { type, status: response.status });
-    if (!response.ok) throw fail("TG_HTTP");
-    const text = await response.text();
-    if (text.trimStart().startsWith("<")) throw fail("TG_HTML");
-    let envelope;
-    try { envelope = JSON.parse(text); } catch { throw fail("TG_NOT_JSON"); }
-    if (envelope?.ok !== true || !Object.hasOwn(envelope, "result")) throw fail("TG_ENVELOPE");
-    return envelope.result;
-  } finally { clearTimeout(timer); signal?.removeEventListener("abort", abort); }
 }

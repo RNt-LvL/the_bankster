@@ -11,7 +11,7 @@ import TonTestnetDeposits from "../components/TonTestnetDeposits";
 import { isCurrentTonWalletResponse } from "../lib/ton-wallet-response.ts";
 import { isTonAddress, parseTonAmountToNano } from "../lib/ton-transfer.ts";
 import { isOverdueInvoice } from "../lib/invoice-status.ts";
-import { getTelegramServerlessClient, getVerifiedTelegramUserId, loadVerifiedSession } from "../lib/telegram-serverless.ts";
+import { describeTelegramFailure, getTelegramLaunchData, getTelegramServerlessClient, getVerifiedTelegramUserId, loadVerifiedSession, TELEGRAM_AUTH_REVISION, TELEGRAM_REOPEN_URL } from "../lib/telegram-serverless.ts";
 import { banksterApiFetch } from "../lib/serverless-api.ts";
 
 type TelegramMiniApp = { ready: () => void; expand: () => void; initData?: string };
@@ -28,11 +28,11 @@ async function waitForTelegramServerlessClient(signal: AbortSignal) {
   const deadline = Date.now() + 6_000;
   while (Date.now() < deadline) {
     if (signal.aborted) return null;
-    const client = getTelegramServerlessClient();
+    const client = getTelegramLaunchData() ? getTelegramServerlessClient() : null;
     if (client) return client;
     await new Promise<void>((resolve) => window.setTimeout(resolve, 100));
   }
-  return signal.aborted ? null : getTelegramServerlessClient();
+  return signal.aborted || !getTelegramLaunchData() ? null : getTelegramServerlessClient();
 }
 
 type Mode = "personal" | "business";
@@ -801,22 +801,23 @@ export default function Home() {
   }
 
   useEffect(() => {
-    getTelegramWebApp()?.ready();
-    getTelegramWebApp()?.expand();
+    try { getTelegramWebApp()?.ready?.(); getTelegramWebApp()?.expand?.(); } catch { /* do not block authentication */ }
 
     const controller = new AbortController();
     const loadSession = async () => {
       const serverlessClient = await waitForTelegramServerlessClient(controller.signal);
       if (controller.signal.aborted) return;
       if (!serverlessClient) {
-        setTelegramAuthWarning("Telegram Serverless bridge не появился за 6 секунд. Откройте Mini App через Telegram и повторите запуск.");
+        setTelegramAuthWarning(`${!getTelegramLaunchData()
+          ? "Telegram не передал данные входа. Закройте окно и откройте приложение заново из бота. · TG_NO_LAUNCH"
+          : "Связь с Telegram Serverless недоступна. · TG_NO_TRANSPORT"} · ${TELEGRAM_AUTH_REVISION}`);
         return;
       }
-      const profile: unknown = await loadVerifiedSession(serverlessClient, getTelegramWebApp()?.initData ?? "", controller.signal);
+      const profile: unknown = await loadVerifiedSession(serverlessClient, getTelegramLaunchData(), controller.signal);
       if (controller.signal.aborted) return;
       const verifiedUserId = getVerifiedTelegramUserId(profile);
       if (verifiedUserId === null) {
-        setTelegramAuthWarning("Telegram Serverless вернул некорректный профиль. Доступ не предоставлен.");
+        setTelegramAuthWarning(`Telegram Serverless не подтвердил профиль. · TG_PROFILE · ${TELEGRAM_AUTH_REVISION}`);
         return;
       }
       setTelegramAuthWarning("");
@@ -825,19 +826,8 @@ export default function Home() {
 
     loadSession().catch((error: unknown) => {
       if (!controller.signal.aborted) {
-        const details = error && typeof error === "object"
-          ? error as { type?: unknown; status?: unknown; parameters?: unknown }
-          : {};
-        const errorType = typeof details.type === "string"
-          ? details.type
-          : error instanceof Error ? error.name : "UNKNOWN";
-        const status = typeof details.status === "number" ? ` · HTTP ${details.status}` : "";
-        const parameters = details.parameters && typeof details.parameters === "object"
-          ? details.parameters as { code?: unknown }
-          : {};
-        const code = typeof parameters.code === "string" ? ` · ${parameters.code}` : "";
-        console.warn("[telegram-auth] session initialization failed", { type: errorType, status: details.status, code: parameters.code });
-        setTelegramAuthWarning(`Ошибка авторизации Telegram Serverless: ${errorType}${status}${code}. Версия TG-03; секретные данные не отображаются.`);
+        const code = describeTelegramFailure(error);
+        setTelegramAuthWarning(`Не удалось подтвердить вход через Telegram. · ${code} · ${TELEGRAM_AUTH_REVISION}`);
       }
     });
     return () => controller.abort();
@@ -986,7 +976,7 @@ export default function Home() {
   return (
     <main className="app-shell" dir={language === "ar" ? "rtl" : "ltr"}>
       <aside className="sidebar">
-        <a className="logo" href="#" aria-label="The Bankster home">
+        <a className="logo" href="#" onClick={event => { event.preventDefault(); setMode("personal"); setActive("Accounts"); }} aria-label="The Bankster home">
           <span className="logo-symbol" aria-hidden="true"><BrandMark /></span><span className="logo-type"><small>THE</small><b>BANKSTER</b></span>
         </a>
         <div className="workspace">
@@ -1063,7 +1053,7 @@ export default function Home() {
           {storageWarning ? <>
             <p className="demo-disclaimer" role="alert">{storageWarning}</p>
             {telegramUserId && active === "Team" && acceptInvitationForm}
-            <button type="button" className="export-button" onClick={retryBusinessConnection}>{t("Retry connection")}</button>
+            <button type="button" className="export-button" onClick={retryBusinessConnection}>{t("Retry connection")}</button>{!telegramUserId && storageWarning && <a className="export-button" href={TELEGRAM_REOPEN_URL} rel="noreferrer" referrerPolicy="no-referrer">{language === "ru" ? "Открыть заново в Telegram" : "Reopen in Telegram"}</a>}
           </> : <p role="status">{t("Loading…")}</p>}
         </section>}
         {mode === "business" && storageReady && active === "Overview" && <section className="business-overview">

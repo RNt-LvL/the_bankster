@@ -1,4 +1,4 @@
-import { getTelegramServerlessClient } from "./telegram-serverless.ts";
+import { getTelegramLaunchData, getTelegramServerlessClient } from "./telegram-serverless.ts";
 
 export type BanksterApiRequestInit = {
   method?: string;
@@ -65,7 +65,7 @@ export async function banksterApiFetch(input: RequestInfo | URL, init: BanksterA
   try {
     const result = await client.call<unknown>(endpoint, {
       method,
-      initData: (window as Window & { Telegram?: { WebApp?: { initData?: string } } }).Telegram?.WebApp?.initData ?? "",
+      initData: getTelegramLaunchData(),
       query: Object.fromEntries(requestUrl.searchParams.entries()),
       body
     }, { signal: init.signal, timeoutMs: method === "GET" || endpoint === "b2bWorkspace" ? 15_000 : undefined });

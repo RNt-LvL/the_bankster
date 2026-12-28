@@ -101,3 +101,38 @@ test("HTTP 200 without a usable profile needs a second signed server identity", 
   await assert.rejects(loadVerifiedSession(client, "signed", signal), err);
   assert.equal(calls, 6);
 });
+
+import { createDirectTelegramServerlessClient, describeTelegramFailure, readTelegramLaunchData } from "../lib/telegram-serverless.ts";
+const origin = "https://app8830868593.tgcloud.ai";
+test("recovers a launch fragment without SDK and prefers it to a stale session", () => {
+  const signed = "auth_date=42&opaque=%2B%26%3D&hash=synthetic";
+  const context = { location: { origin, hash: "#app?tgWebAppData=" + encodeURIComponent(signed) }, Telegram: { WebApp: { initData: "older" } } };
+  assert.equal(readTelegramLaunchData(context), signed);
+  assert.equal(readTelegramLaunchData({ location: context.location }), signed);
+  assert.equal(readTelegramLaunchData({ ...context, location: { origin, hash: "#tgWebAppData=a&tgWebAppData=b" } }), "");
+  assert.equal(readTelegramLaunchData({ location: { origin, hash: "#tgWebAppUserId=42" } }), "");
+});
+
+test("direct transport sends launch data only to the pinned origin, never in the request URL", async () => {
+  let calls = 0;
+  const fakeFetch: typeof fetch = async (target, options) => {
+    calls++;
+    assert.match(String(target), /^https:\/\/app8830868593\.tgcloud\.ai\/api\/getTelegramProfile\?v=\d+$/);
+    assert.equal(new Headers(options?.headers).get("Authorization"), `TMA ${btoa("opaque-signed-data")}`);
+    assert.equal(options?.redirect, "error");
+    assert.equal(options?.cache, "no-store");
+    return Response.json({ ok: true, result: { telegramUserId: 42 } });
+  };
+  await assert.rejects(createDirectTelegramServerlessClient("https://other.invalid", "opaque-signed-data", fakeFetch).call("getTelegramProfile"), { type: "TG_INVALID_REQUEST" });
+  await assert.rejects(createDirectTelegramServerlessClient(origin, "", fakeFetch).call("getTelegramProfile"), { type: "TG_INVALID_REQUEST" });
+  assert.equal(await loadVerifiedSession(createDirectTelegramServerlessClient(origin, "opaque-signed-data", fakeFetch), "opaque-signed-data", new AbortController().signal).then(getVerifiedTelegramUserId), 42);
+  assert.equal(calls, 1);
+});
+
+test("direct transport rejects HTTP 401 and an HTML or empty HTTP 200 without showing server text", async () => {
+  for (const [status, text, type] of [[401, '{"ok":true,"result":{"telegramUserId":42}}', "TG_REJECTED"], [200, "<!doctype html>hidden", "TG_HTML"], [200, "", "TG_EMPTY"]] as const) {
+    const client = createDirectTelegramServerlessClient(origin, "synthetic", async () => new Response(text, {status}));
+    await assert.rejects(client.call("getTelegramProfile"), (error) => describeTelegramFailure(error) === `${type} · HTTP ${status}`);
+  }
+  assert.equal(describeTelegramFailure({type:"Bearer hidden", status: "secret", parameters: {code:"secret\n"}}), "TG_UNKNOWN");
+});
