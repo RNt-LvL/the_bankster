@@ -162,3 +162,13 @@ Do not override either gate until both stores are frozen and a tested reverse
 reconciliation preserves edits, soft deletions, identities, roles and audit
 records. The automated test `tests/storage-rehearsal.test.mjs` verifies the
 refusals on a disposable SQLite database with a simulated Neon endpoint.
+
+### Testnet storage and authorization
+
+In Neon mode a completed SQLite import does not grant access. Testnet routes
+use the Neon handler and its current role checks, including a second check
+before saving a provider result. Existing SQLite observations are not merged
+or deleted. Only explicit SQLite mode runs the local sweep and queued jobs.
+In Neon mode use manual testnet sync; historical pages may require another
+request. A failed Neon request never switches to a stale local membership.
+Testnet observations do not credit balances or prove a mainnet payment.

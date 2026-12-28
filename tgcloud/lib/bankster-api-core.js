@@ -106,7 +106,7 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
     }
   }
 
-  if (db && (route === "tonTestnetDeposits" || route === "tonTestnetObservations" || route === "tonTestnetObservationCheck")) {
+  if (sqliteOnly && (route === "tonTestnetDeposits" || route === "tonTestnetObservations" || route === "tonTestnetObservationCheck")) {
     const source = input.method === "GET" ? query : body;
     const organizationId = typeof source.organizationId === "string" ? source.organizationId : "";
     const localOrg = organizationId ? await db.get(
@@ -119,7 +119,7 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
         db, fetch, tasks
       });
     }
-    if (sqliteOnly) return response(503, { error: "sqlite_route_unavailable" });
+    return response(503, { error: "sqlite_route_unavailable" });
   }
 
   try {

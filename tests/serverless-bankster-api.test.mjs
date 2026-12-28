@@ -265,3 +265,48 @@ test("SQLite-only mode never falls back to Neon for TON routes", async () => {
   assert.equal(result.payload.error, "sqlite_route_unavailable");
   assert.equal(deps.calls.some((item) => item.type === "fetch"), false);
 });
+
+for (const mode of ['neon_fallback','neon',null]) {
+  test(`testnet uses current Neon access, not an imported SQLite membership (${mode})`, async () => {
+    for (const [route,method] of [['tonTestnetObservations','GET'],['tonTestnetDeposits','POST'],['tonTestnetObservationCheck','POST']]) {
+      const deps=createDeps({status:404,payload:{error:'organization_not_found'}});
+      let localReads=0;
+      deps.db={async get(q){
+        if(q.includes('bankster_runtime_config')) return mode ? {config_value:mode} : null;
+        localReads++;
+        if(q.includes('SELECT id FROM bankster_migration_runs')) return {id:'org_migrated'};
+        return {role:'owner',user_id:'stale-user'};
+      },async all(){return []}};
+      const args={organizationId:'org_migrated',address:'0:'+'a'.repeat(64),transactionHash:'b'.repeat(64)};
+      const request={...input,method,[method==='GET'?'query':'body']:args};
+      const response=await dispatchBanksterApiCore(route,request,ctx,deps);
+      assert.equal(response.status,404,route);
+      assert.equal(localReads,0);
+      assert.equal(deps.calls.filter(c=>c.type==='fetch' && c.url.endsWith('/v1/b2b/dispatch')).length,1);
+      assert.equal(deps.queued.length,0);
+    }
+  });
+}
+
+test('testnet does not fall back to imported records on denial or Neon failure', async () => {
+  for(const status of [403,503]) {
+    const deps=createDeps({status,payload:{error:status===403?'forbidden':'service_unavailable'}});
+    deps.db={async get(q){assert.match(q,/bankster_runtime_config/);return {config_value:'neon_fallback'}}};
+    const response=await dispatchBanksterApiCore('tonTestnetDeposits', {...input,method:'POST',body:{organizationId:'org_migrated',address:'0:'+'a'.repeat(64)}},ctx,deps);
+    assert.equal(response.status,status);
+    assert.equal(deps.queued.length,0);
+  }
+});
+
+test('explicit SQLite testnet mode reads only the local organization', async () => {
+  const deps=createDeps();
+  deps.db={async get(q){
+    if(q.includes('bankster_runtime_config')) return {config_value:'sqlite_only'};
+    if(q.includes('SELECT id FROM bankster_migration_runs')) return {id:'org_migrated'};
+    return {user_id:'fixture',role:'viewer'};
+  },async all(q){assert.match(q,/asset_chain_observations/);return []}};
+  const response=await dispatchBanksterApiCore('tonTestnetObservations',{...input,query:{organizationId:'org_migrated'}},ctx,deps);
+  assert.equal(response.status,200);
+  assert.deepEqual(response.payload.observations,[]);
+  assert.equal(deps.calls.some(c=>c.type==='fetch'),false);
+});

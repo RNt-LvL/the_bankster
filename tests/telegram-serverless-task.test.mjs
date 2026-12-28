@@ -134,3 +134,28 @@ test("uses a single bounded page and never writes a verified or credited state",
   assert.equal(insert.query.includes("asset_deposits"), false);
   assert.equal(insert.query.includes("asset_ledger_transactions"), false);
 });
+
+test('scheduled sweep and previously queued jobs stop before using stale SQLite authority', async () => {
+  const {registerHooks}=await import('node:module');
+  const deps=dependencies();
+  let mode='neon_fallback';
+  globalThis.testnetFixture={...deps,db:{async get(q){
+    assert.match(q,/bankster_runtime_config/);
+    if(mode==='error') throw Error('mode unavailable');
+    return mode ? {config_value:mode} : null;
+  }}};
+  const hooks=registerHooks({resolve(s,c,next){return s==='sdk' ? {shortCircuit:true,url:'data:text/javascript,export const {cache,db,tasks,fetch}=globalThis.testnetFixture'} : next(s,c)}});
+  try {
+    const {default:sweep}=await import('../tgcloud/tasks/enqueueTonTestnetObservationSync.js');
+    const {default:sync}=await import('../tgcloud/tasks/syncTonTestnetObservations.js');
+    for (mode of ['neon_fallback','neon',null,'unknown']) {
+      assert.equal((await sweep()).reason,'sqlite_not_active');
+      assert.equal((await sync(input)).reason,'sqlite_not_active');
+    }
+    mode='error';
+    await assert.rejects(sweep(),/mode unavailable/);
+    await assert.rejects(sync(input),/mode unavailable/);
+    assert.deepEqual(deps.calls,[]);
+    assert.deepEqual(deps.queued,[]);
+  } finally {hooks.deregister();delete globalThis.testnetFixture;}
+});

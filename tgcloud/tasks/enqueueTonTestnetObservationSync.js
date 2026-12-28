@@ -5,6 +5,9 @@ const MAX_PER_SWEEP = 10;
 const MIN_AGE_SECONDS = 240;
 
 export default async function () {
+  // An import marker does not establish current membership in Neon.
+  const mode = await db.get("SELECT config_value FROM bankster_runtime_config WHERE config_key='backend_mode' LIMIT 1", {});
+  if (mode?.config_value !== "sqlite_only") return { status: "skipped", reason: "sqlite_not_active", enqueued: 0 };
   if (!await cache.add(LOCK_KEY, 1, { ttl: 240 })) {
     return { status: "skipped", reason: "sweep_already_running", enqueued: 0 };
   }
