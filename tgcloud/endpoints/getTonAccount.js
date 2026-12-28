@@ -102,6 +102,10 @@ export default async function (input, ctx) {
   if (!address) fail("A valid TON wallet address is required.", "INVALID_TON_ADDRESS");
 
   const encoded = encodeURIComponent(address);
+  if (input.historyOnly === true) {
+    const activity = await readActivity(encoded, address);
+    return { address, transactions: activity?.value ?? [], transactionsAvailable: !!activity };
+  }
   // Reserve the first slot on each provider for the native balance. Without
   // this ordering, the parallel jetton request can starve the balance fallback.
   let [balance, prices] = await Promise.all([
@@ -122,12 +126,7 @@ export default async function (input, ctx) {
       "bankster:ton-account:toncenter-jettons:" + address, 60,
       payload => parseTonCenterJettonBalance(payload, USDT_MASTER));
   }
-  let activity = await getJson(TONAPI + "/blockchain/accounts/" + encoded + "/transactions?limit=" + MAX_TRANSACTIONS,
-    "bankster:ton-account:transactions:" + address, 30, parseTonApiTransactions);
-  if (!activity) {
-    activity = await getJson(TONCENTER + "/getTransactions?address=" + encoded + "&limit=" + MAX_TRANSACTIONS,
-      "bankster:ton-account:toncenter-transactions:" + address, 30, parseTonCenterTransactions);
-  }
+  const activity = await readActivity(encoded, address);
 
   return {
     address,
@@ -140,4 +139,15 @@ export default async function (input, ctx) {
     fetchedAt: balance ? new Date(balance.at).toISOString() : null,
     usdtFetchedAt: jettons ? new Date(jettons.at).toISOString() : null
   };
+}
+
+async function readActivity(encoded, address) {
+  let activity = await getJson(TONAPI + "/blockchain/accounts/" + encoded + "/transactions?limit=" + MAX_TRANSACTIONS,
+    "bankster:ton-account:transactions:" + address, 30, parseTonApiTransactions);
+  if (!activity) {
+    activity = await getJson(TONCENTER + "/getTransactions?address=" + encoded + "&limit=" + MAX_TRANSACTIONS,
+      "bankster:ton-account:toncenter-transactions:" + address, 30, parseTonCenterTransactions);
+  }
+
+  return activity;
 }

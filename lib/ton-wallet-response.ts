@@ -2,6 +2,15 @@
 export function isCurrentTonWalletResponse(value: unknown, rawAddress: string): boolean {
   if (!value || typeof value !== "object" || !rawAddress) return false;
   const data = value as Record<string, unknown>;
+  const native = data.balanceNano === null ? data.fetchedAt === null :
+    typeof data.balanceNano === 'string' && /^[0-9]+$/.test(data.balanceNano) && typeof data.fetchedAt === "string" && Number.isFinite(Date.parse(data.fetchedAt));
+  return native && (data.usdtBalance === null || (typeof data.usdtBalance === 'string' && /^[0-9]+$/.test(data.usdtBalance))) &&
+    isCurrentTonHistory(value, rawAddress);
+}
+
+export function isCurrentTonHistory(value: unknown, rawAddress: string): boolean {
+  if (!value || typeof value !== 'object' || !rawAddress) return false;
+  const data = value as Record<string, unknown>;
   const atomic = (v: unknown) => typeof v === "string" && /^[0-9]+$/.test(v);
   const txShape = (value: unknown) => {
     if (!value || typeof value !== 'object') return false;
@@ -10,11 +19,8 @@ export function isCurrentTonWalletResponse(value: unknown, rawAddress: string): 
     return atomic(tx.incomingNano) && (timestamp === null || (typeof timestamp === 'number' && Number.isFinite(timestamp) && timestamp > 0)) &&
       Array.isArray(tx.outgoing) && tx.outgoing.every((item: unknown) => item !== null && typeof item === 'object' && atomic((item as Record<string,unknown>).nano));
   };
-  const native = data.balanceNano === null ? data.fetchedAt === null :
-    atomic(data.balanceNano) && typeof data.fetchedAt === "string" && Number.isFinite(Date.parse(data.fetchedAt));
-  return data.address === rawAddress.toLowerCase() && native &&
-    (data.usdtBalance === null || atomic(data.usdtBalance)) &&
-    Array.isArray(data.transactions) && data.transactions.every(txShape) &&
+  return data.address === rawAddress.toLowerCase() &&
+    Array.isArray(data.transactions) && data.transactions.length <= 10 && data.transactions.every(txShape) &&
     (data.transactionsAvailable === undefined || typeof data.transactionsAvailable === 'boolean') &&
     (data.transactionsAvailable !== false || data.transactions.length === 0);
 }

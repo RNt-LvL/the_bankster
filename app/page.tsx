@@ -8,7 +8,7 @@ import InvoiceRequest from "../components/InvoiceRequest";
 import ReceiveRequest from "../components/ReceiveRequest";
 import BrandMark from "../components/BrandMark";
 import TonTestnetDeposits from "../components/TonTestnetDeposits";
-import { formatAtomicAmount, isCurrentTonWalletResponse } from "../lib/ton-wallet-response.ts";
+import { formatAtomicAmount, isCurrentTonHistory, isCurrentTonWalletResponse } from "../lib/ton-wallet-response.ts";
 import { tonConnectRecipient, parseTonAmountToNano } from "../lib/ton-transfer.ts";
 import { isOverdueInvoice } from "../lib/invoice-status.ts";
 import { describeLaunchOrigin, describeTelegramFailure, getTelegramLaunchData, getTelegramServerlessClient, getVerifiedTelegramUserId, loadVerifiedSession, TELEGRAM_AUTH_REVISION, TELEGRAM_REOPEN_URL } from "../lib/telegram-serverless.ts";
@@ -131,6 +131,7 @@ export default function Home() {
   const [walletSnapshot, setTonAccount] = useState<{ address: string; data: TonAccount } | null>(null);
   const tonAccount = walletSnapshot?.address === address ? walletSnapshot.data : null;
   const [tonError, setTonError] = useState("");
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [tonLoading, setTonLoading] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [demoCustomers, setDemoCustomers] = useState<DemoCustomer[]>([]);
@@ -868,6 +869,7 @@ export default function Home() {
   }, [telegramAuthRetryKey]);
 
   useEffect(() => {
+    setHistoryLoading(false);
     if (!address) {
       setReceiveOpen(false);
       setSendOpen(false);
@@ -898,8 +900,30 @@ export default function Home() {
       }
       throw new Error("Telegram Serverless TON endpoint is unavailable.");
     };
+    let historyTimer: ReturnType<typeof setTimeout> | undefined;
     loadTonAccount()
-      .then((data) => { if (!controller.signal.aborted) setTonAccount({ address, data }); })
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setTonAccount({ address, data });
+        if (data.transactionsAvailable !== false || !serverlessClient ||
+            (data.balanceNano === null && data.usdtBalance === null)) return;
+        // Both provider slots may have been used by balances. Try history once
+        // after their cooldown, without resetting or re-fetching either balance.
+        setHistoryLoading(true);
+        historyTimer = setTimeout(async () => {
+          if (controller.signal.aborted) return;
+          try {
+            const history = await serverlessClient.call<Pick<TonAccount, 'transactions' | 'transactionsAvailable'>>(
+              "getTonAccount", { address, historyOnly: true }, { signal: controller.signal, timeoutMs: 15_000 });
+            if (!controller.signal.aborted && history.transactionsAvailable === true && isCurrentTonHistory(history, rawAddress)) {
+              setTonAccount(current => current?.address === address ? { address, data: {
+                ...current.data, transactions: history.transactions, transactionsAvailable: true
+              }} : current);
+            }
+          } catch { /* Leave history unavailable, never replace verified balances. */ }
+          finally { if (!controller.signal.aborted) setHistoryLoading(false); }
+        }, 5_500);
+      })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
           setTonAccount(null);
@@ -912,7 +936,7 @@ export default function Home() {
         }
       })
       .finally(() => { if (!controller.signal.aborted) setTonLoading(false); });
-    return () => controller.abort();
+    return () => { controller.abort(); clearTimeout(historyTimer); };
   }, [address, rawAddress, refreshKey, telegramUserId, telegramAuthWarning]);
 
   const tonAmount = tonAccount?.balanceNano != null ? Number(tonAccount.balanceNano) / 1_000_000_000 : null;
@@ -944,10 +968,10 @@ export default function Home() {
 
   const activityEmpty = <div className="empty-transactions" role="status">
     <span className="empty-mark" aria-hidden="true">⌁</span>
-    <b>{tonLoading ? t("Loading activity") : address && tonAccount?.transactionsAvailable !== true
+    <b>{tonLoading || historyLoading ? t("Loading activity") : address && tonAccount?.transactionsAvailable !== true
       ? t("Unavailable") : t("No verified transactions")}</b>
     <small>{!address ? t("Connect a wallet to view on-chain activity.")
-      : tonLoading ? null
+      : tonLoading || historyLoading ? null
       : !telegramUserId && telegramAuthWarning ? telegramAuthWarning
       : tonError || t(tonAccount?.transactionsAvailable === true
         ? "No recent transactions returned by TON." : "Retry later")}</small>

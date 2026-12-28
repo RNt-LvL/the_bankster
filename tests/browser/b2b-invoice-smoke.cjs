@@ -108,6 +108,12 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   await page.locator('.asset-rows').getByText('2.000001 USDT',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='getTonAccount').length),1);
   const assets = page.locator('.asset-card');
+  await page.evaluate(()=>{window.fixture.historyAvailable=true;});
+  await page.locator('.transactions-card').getByText('No recent transactions returned by TON.',{exact:true}).waitFor({timeout:11000});
+  assert.equal(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='getTonAccount' && x.input.historyOnly).length),1);
+  assert.equal(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='getTonAccount' && !x.input.historyOnly).length),1);
+  await assets.getByText('1.100000001 TON',{exact:true}).waitFor();
+  await page.evaluate(()=>{window.fixture.historyAvailable=false;});
   await page.evaluate(()=>{window.fixture.balanceUnavailable=true;});
   await assets.locator('.refresh-button').evaluate(button=>button.click());
   await assets.getByText('Unavailable',{exact:true}).waitFor();

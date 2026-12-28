@@ -153,3 +153,21 @@ test('both providers unavailable: no verified amounts and no claim of empty hist
   assert.equal(data.transactionsAvailable,false);
   assert.equal(calls.length,2);
 });
+
+
+test('history-only request respects verification and rate limits and uses no balance or quote calls', async () => {
+  const { calls } = stub(url => {
+    assert.ok(url.pathname.endsWith('/transactions'));
+    return body({ transactions:[{in_msg:{value:'27'}}] });
+  });
+  const input = {address, historyOnly:true};
+  await assert.rejects(getTonAccount(input, {}), {code:'TELEGRAM_USER_REQUIRED'});
+  assert.equal(calls.length, 0);
+  const result = await getTonAccount(input,ctx);
+  assert.equal(result.address, address);
+  assert.equal(result.transactionsAvailable, true);
+  assert.equal(result.transactions[0].incomingNano, '27');
+  assert.equal('balanceNano' in result, false);
+  await assert.rejects(getTonAccount(input,ctx), {code:'TOO_MANY_REQUESTS'});
+  assert.equal(calls.length,1);
+});
