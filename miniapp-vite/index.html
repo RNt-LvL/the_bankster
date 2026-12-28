@@ -6,18 +6,11 @@
     <meta name="theme-color" content="#101318" />
     <meta name="description" content="THE BANKSTER — personal and business digital finance." />
     <meta name="color-scheme" content="dark light" />
-    <meta name="bankster-static-build" content="telegram-serverless-tg06" />
+    <meta name="bankster-static-build" content="telegram-serverless-tg07" />
     <title>THE BANKSTER — Digital Finance</title>
     <script>
       // Native splash dismissal must not depend on remote JS, React, or wallet setup.
       (function () {
-        // An older BotFather Main Mini App entry can still point at the Render
-        // mirror. That host serves HTML, not Telegram Serverless endpoints.
-        // Transfer the launch fragment only between these two project origins.
-        if (window.location && window.location.origin === 'https://bankster-cdn.onrender.com') {
-          window.location.replace('https://app8830868593.tgcloud.ai/' + window.location.hash);
-          return;
-        }
         var event = JSON.stringify({ eventType: 'web_app_ready', eventData: '' });
         try {
           if (window.TelegramWebviewProxy) window.TelegramWebviewProxy.postEvent('web_app_ready', '""');
@@ -34,7 +27,7 @@
         <strong>THE BANKSTER</strong>
         <p id="startup-status" role="status">Открываем приложение…</p>
         <button id="startup-reload" hidden type="button" style="font:inherit;padding:12px 20px;border-radius:20px" onclick="location.reload()">Загрузить снова</button>
-        <small style="display:block;margin-top:24px;color:#bbb">TG-06</small>
+        <small style="display:block;margin-top:24px;color:#bbb">TG-07</small>
       </section>
     </div>
     <script>

@@ -23,11 +23,10 @@ test('show retry on delayed bundle; mounted UI remains untouched', () => {
 });
 
 
-test('legacy project mirror navigates to the canonical Telegram host, retaining only the launch fragment', () => {
+test('legacy project mirror keeps its own accessible origin', () => {
   const urls = [];
-  const hash = '#tgWebAppData=synthetic%26launch';
-  runInNewContext(early, { window: { location: { origin: 'https://bankster-cdn.onrender.com', hash, replace: url => urls.push(url) } } });
-  assert.deepEqual(urls, ['https://app8830868593.tgcloud.ai/' + hash]);
-  runInNewContext(early, { window: { location: { origin: 'https://other.invalid', hash, replace: url => urls.push(url) } } });
-  assert.equal(urls.length, 1);
+  const events = [];
+  runInNewContext(early, { window: { location: { origin: 'https://bankster-cdn.onrender.com', hash: '#synthetic', replace: url => urls.push(url) }, TelegramWebviewProxy: {postEvent: (...args) => events.push(args)} } });
+  assert.deepEqual(urls, []);
+  assert.deepEqual(events, [['web_app_ready', '""']]);
 });

@@ -4,14 +4,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 // Use the production origin to exercise the exact transport. Interception below
 // serves every request from local fixture files; there is no production traffic.
-const base = 'https://app8830868593.tgcloud.ai';
+const canonical = 'https://app8830868593.tgcloud.ai';
+const legacy = 'https://bankster-cdn.onrender.com';
+const relay = 'https://br-little-pond-bg08380j-banksterrelay.compute.c-9.eu-central-1.aws.neon.tech';
 // All application routes and wallet callbacks below are isolated fixtures.
 const build = path.resolve(__dirname, '../../dist');
 const types = {'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.svg':'image/svg+xml'};
 (async()=>{
 const browser=await chromium.launch();
 try {
-for (const config of [{...devices['iPhone 13']},{viewport:{width:320,height:680}},{viewport:{width:1440,height:900}}]) {
+for (const base of [canonical,legacy]) for (const config of [{...devices['iPhone 13']},{viewport:{width:320,height:680}},{viewport:{width:1440,height:900}}]) {
   const context = await browser.newContext({...config,ignoreHTTPSErrors:true});
   const page = await context.newPage();
   const errors = [];
@@ -19,13 +21,16 @@ for (const config of [{...devices['iPhone 13']},{viewport:{width:320,height:680}
   await page.route('**/*',async r=>{
     const u=new URL(r.request().url());
     if(u.href === 'https://config.ton.org/wallets-v2.json') return r.fulfill({json:[{app_name:'tonkeeper',name:'Tonkeeper fixture',image:base+'/bankster-icon.svg',about_url:'https://example.test',platforms:['ios','browser'],bridge:[{type:'js',key:'tonkeeper'}]}]});
-    if(u.origin !== base) return r.abort();
     if(u.pathname.startsWith('/api/')) {
+      assert.equal(u.origin,base===legacy?relay:canonical);
+      const cors={'access-control-allow-origin':base,'access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'authorization,content-type'};
+      if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers:cors});
       assert.equal(r.request().headers().authorization, 'TMA ' + Buffer.from('synthetic-no-credentials').toString('base64'));
       const name = u.pathname.slice(5);
       const result = await page.evaluate(({name,input}) => window.fixture.call(name,input), {name,input:r.request().postDataJSON()});
-      return r.fulfill({json:{ok:true,result}});
+      return r.fulfill({json:{ok:true,result},headers:cors});
     }
+    if(u.origin !== base) return r.abort();
     const file = path.join(build,u.pathname==='/'?'index.html':u.pathname);
     if(!fs.existsSync(file)) return r.fulfill({status:404,body:''});
     return r.fulfill({path:file,contentType:types[path.extname(file)]||'application/octet-stream'});
@@ -73,7 +78,7 @@ for (const config of [{...devices['iPhone 13']},{viewport:{width:320,height:680}
   assert.equal(await dialog.getByText('Draft',{exact:true}).count(),1);
   const b2b = await widths(); assert.equal(b2b[0],b2b[1]);
   assert.deepEqual(errors,[]);
-  console.log(`${personal[0]}px: personal + B2B + exact USDT + simulated Telegram share and receipt, no horizontal overflow`);
+  console.log(`${base===legacy?"relay":"direct"} ${personal[0]}px: personal + B2B + exact USDT + simulated Telegram share and receipt, no horizontal overflow`);
   await context.close();
 }
 } finally { await browser.close(); }

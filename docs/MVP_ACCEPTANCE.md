@@ -24,7 +24,7 @@
 - `npm test` and `npm run build --prefix miniapp-vite` cover the automated checks
   and production bundle. The deploy workflow validates the hosted shell and API,
   SQLite schema and triggers, isolated data import, and the isolated Neon API.
-- The optional UI smoke test (below) uses synthetic Telegram/wallet callbacks and
+- The optional UI smoke test (below) uses synthetic Telegram API responses and wallet callbacks and
   blocks external traffic. It verifies at 320, 390 and 1440 px that a draft selects
   the exact customer even if names coincide, shares the exact USDT amount and
   comment, and reports a simulated receipt without changing the draft status.
@@ -51,3 +51,26 @@ npm --prefix "$fixture_deps" install --no-audit --no-fund playwright@1.58.2
 "$fixture_deps/node_modules/.bin/playwright" install chromium --only-shell
 NODE_PATH="$fixture_deps/node_modules" node tests/browser/b2b-invoice-smoke.cjs
 ```
+
+## Regional availability and relay (TG-07)
+
+- The direct host remains `https://app8830868593.tgcloud.ai/`. On networks
+  where that hostname does not load, `https://bankster-cdn.onrender.com/` is
+  the alternate frontend, without navigation to the direct host. Its wallet
+  manifest uses its own public origin.
+- The alternate frontend sends TMA-authorized requests to the dedicated Neon
+  `banksterrelay` function (`neon-functions/bankster-relay/index.mjs`), which
+  forwards only the explicit endpoint allowlist to Telegram Serverless. It has
+  no database connection or secrets, and never authorizes a user itself. The
+  actual Telegram service validates the launch data; the existing B2B service
+  continues enforcing role and tenant bounds. No failed write is replayed.
+- Deploy the relay function ZIP (with `index.mjs` at the root) to the existing
+  production Neon branch before publishing a client that references it. No
+  upgrade or paid plan is needed; Neon Free limits still apply. The frontend
+  has no arbitrary origin/relay configuration. An unrecognized origin is not
+  entitled to forward signed launch data to the relay.
+- Test CORS from the alternate origin, unsigned and invalid TMA (401), and
+  reject an unexpected origin or endpoint. Run the isolated browser fixture
+  at both origins. These checks do not prove a real owner session. Validate
+  both signed Telegram launch and wallet operation on the owner's affected
+  networks before calling this regional fallback accepted.

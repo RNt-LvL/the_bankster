@@ -61,7 +61,9 @@ export function createTelegramServerlessClient(api: TelegramServerlessApi) {
 
 const SERVERLESS_ORIGIN = "https://app8830868593.tgcloud.ai";
 export const TELEGRAM_REOPEN_URL = "https://t.me/bankster_cardbot?startapp=bankster";
-export const TELEGRAM_AUTH_REVISION = "TG-06";
+const LEGACY_ORIGIN = "https://bankster-cdn.onrender.com";
+const RELAY_ORIGIN = "https://br-little-pond-bg08380j-banksterrelay.compute.c-9.eu-central-1.aws.neon.tech";
+export const TELEGRAM_AUTH_REVISION = "TG-07";
 
 type LaunchContext = {
   location: { origin: string; hash: string };
@@ -81,7 +83,7 @@ export function readTelegramLaunchData(context: LaunchContext): string {
 
 export function describeLaunchOrigin(origin: string): string {
   if (origin === SERVERLESS_ORIGIN) return "TG_CLOUD";
-  if (origin === "https://bankster-cdn.onrender.com") return "TG_LEGACY";
+  if (origin === LEGACY_ORIGIN) return "TG_RELAY";
   return "TG_OTHER_ORIGIN";
 }
 
@@ -94,7 +96,7 @@ export function getTelegramServerlessClient() {
   // Use the same signed TMA authorization protocol as Telegram's SDK. On the
   // deployed Mini App this works even when the CDN script is blocked, delayed,
   // or initialized before launch data became available. No identity is local.
-  if (window.location.origin === SERVERLESS_ORIGIN) {
+  if (window.location.origin === SERVERLESS_ORIGIN || window.location.origin === LEGACY_ORIGIN) {
     const signed = getTelegramLaunchData();
     return signed ? createDirectTelegramServerlessClient(window.location.origin, signed, window.fetch.bind(window)) : null;
   }
@@ -119,9 +121,10 @@ export function describeTelegramFailure(error: unknown): string {
 }
 
 export function createDirectTelegramServerlessClient(origin: string, signed: string, fetchImpl: typeof fetch) {
+  const target = origin === SERVERLESS_ORIGIN ? SERVERLESS_ORIGIN : origin === LEGACY_ORIGIN ? RELAY_ORIGIN : null;
   return {
     async call<T>(name: string, input: Record<string, unknown> = {}, options: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<T> {
-      if (origin !== SERVERLESS_ORIGIN || !signed || signed.length > 8192 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ||
+      if (!target || !signed || signed.length > 8192 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ||
           !input || typeof input !== "object" || Array.isArray(input)) throw serverlessFailure("TG_INVALID_REQUEST");
       const { signal, timeoutMs = 20_000 } = options;
       if (signal?.aborted) throw new DOMException("Request cancelled", "AbortError");
@@ -133,7 +136,7 @@ export function createDirectTelegramServerlessClient(origin: string, signed: str
         let response: Response;
         let text: string;
         try {
-          response = await fetchImpl(`${origin}/api/${name}?v=${Date.now()}`, {
+          response = await fetchImpl(`${target}/api/${name}?v=${Date.now()}`, {
             method: "POST", cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal,
             headers: { Authorization: "TMA " + btoa(signed), "Content-Type": "application/json", Accept: "application/json" },
             body: JSON.stringify(input)

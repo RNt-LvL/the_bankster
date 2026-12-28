@@ -21,7 +21,9 @@ if (!root) throw new Error("BANKSTER_ROOT_ELEMENT_MISSING");
 // Telegram needs the app to mount immediately so Home can call WebApp.ready()
 // on its first effect. Resolve the manifest from the current Serverless origin
 // synchronously instead of waiting for a provider effect that initially renders null.
-const manifestUrl = new URL("/tonconnect-manifest.json", window.location.origin).toString();
+const manifestPath = window.location.origin === "https://bankster-cdn.onrender.com"
+  ? "/tonconnect-render-manifest.json" : "/tonconnect-manifest.json";
+const manifestUrl = new URL(manifestPath, window.location.origin).toString();
 
 createRoot(root).render(
   <TonConnectUIProvider manifestUrl={manifestUrl}>

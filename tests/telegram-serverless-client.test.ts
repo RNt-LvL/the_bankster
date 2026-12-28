@@ -136,3 +136,17 @@ test("direct transport rejects HTTP 401 and an HTML or empty HTTP 200 without sh
   }
   assert.equal(describeTelegramFailure({type:"Bearer hidden", status: "secret", parameters: {code:"secret\n"}}), "TG_UNKNOWN");
 });
+
+test("legacy origin uses only the pinned project relay, without automatic mutation replay", async () => {
+  let calls = 0;
+  const client = createDirectTelegramServerlessClient("https://bankster-cdn.onrender.com", "opaque-synthetic", async (target, options) => {
+    calls++;
+    assert.match(String(target), /^https:\/\/br-little-pond-bg08380j-banksterrelay\.compute\.c-9\.eu-central-1\.aws\.neon\.tech\/api\/b2bCustomers\?v=\d+$/);
+    assert.equal(new Headers(options?.headers).get("Authorization"), `TMA ${btoa("opaque-synthetic")}`);
+    assert.equal(options?.credentials, "omit");
+    assert.equal(options?.redirect, "error");
+    return new Response("", { status: 502 });
+  });
+  await assert.rejects(client.call("b2bCustomers", {method:"POST",body:{name:"synthetic"}}));
+  assert.equal(calls, 1);
+});
