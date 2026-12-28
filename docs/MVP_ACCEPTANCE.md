@@ -3,7 +3,8 @@
 ## Supported scope
 
 - Open **Open BANKSTER** in [@bankster_cardbot](https://t.me/bankster_cardbot). The
-  hosted Mini App is [on Telegram Serverless](https://app8830868593.tgcloud.ai/).
+  chat menu uses [the Render frontend](https://bankster-cdn.onrender.com/)
+  without parameters, while the endpoints run on Telegram Serverless.
 - Personal: connect a TON mainnet wallet to read balances; TON and USDT requests
   send funds directly to that wallet. The payer approves in their wallet.
   Bankster never receives private keys, holds funds, or debits a payer.
@@ -25,7 +26,9 @@
   and production bundle. The deploy workflow validates the hosted shell and API,
   SQLite schema and triggers, isolated data import, and the isolated Neon API.
 - The optional UI smoke test (below) uses synthetic Telegram API responses and wallet callbacks and
-  blocks external traffic. It verifies at 320, 390 and 1440 px that a draft selects
+  blocks external traffic. On both hostnames at 320, 390 and 1440 px it verifies
+  wallet restoration before Telegram login, balance loading once verified,
+  wallet filters and exact personal TON/USDT share links, then checks that a draft selects
   the exact customer even if names coincide, shares the exact USDT amount and
   comment, and reports a simulated receipt without changing the draft status.
   It is not approval to move money or proof of a real Telegram session.

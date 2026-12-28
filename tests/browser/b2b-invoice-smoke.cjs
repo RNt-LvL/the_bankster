@@ -29,6 +29,12 @@ for (const base of [canonical,legacy]) for (const config of [{...devices['iPhone
       const auth=base===legacy?JSON.parse(r.request().postData()).authorization:r.request().headers().authorization;
       assert.equal(auth, 'TMA ' + Buffer.from('synthetic-no-credentials').toString('base64'));
       const name = u.pathname.slice(5);
+      if (name === 'getTelegramProfile') {
+        // Force wallet restoration to win the startup race. A balance request
+        // must not be dispatched until the server confirms the session.
+        await page.getByRole('button',{name:'Wallet connected',exact:true}).waitFor();
+        assert.equal(await page.evaluate(()=>window.fixture.calls.some(x=>x.name==='getTonAccount')),false);
+      }
       const result = await page.evaluate(({name,input}) => window.fixture.call(name,input), {name,input:base===legacy?JSON.parse(r.request().postData()).input:body});
       return r.fulfill({json:{ok:true,result},headers:cors});
     }
@@ -50,6 +56,31 @@ for (const base of [canonical,legacy]) for (const config of [{...devices['iPhone
   });
   await page.goto(base + '/#tgWebAppData=synthetic-no-credentials'); await page.locator('main').waitFor();
   const widths=async()=>await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
+  await page.getByText('Toncoin',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='getTonAccount').length),1);
+  await page.getByRole('button',{name:'Stablecoins',exact:true}).click();
+  assert.equal(await page.getByText('Toncoin',{exact:true}).count(),0);
+  await page.getByText('Tether USD',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Crypto',exact:true}).click();
+  await page.getByText('Toncoin',{exact:true}).waitFor();
+  assert.equal(await page.getByText('Tether USD',{exact:true}).count(),0);
+  await page.getByRole('button',{name:'All',exact:true}).click();
+  await page.locator('.quick-actions button').filter({hasText:'Receive'}).click();
+  const receive = page.locator('.wallet-action-panel');
+  await receive.getByRole('textbox',{name:'Amount',exact:true}).fill('0.000000001');
+  await receive.getByRole('button',{name:/Request payment · Telegram/}).click();
+  const tonShare = new URL(await page.evaluate(()=>window.fixture.shared));
+  assert.equal(tonShare.origin,'https://t.me');
+  assert.equal(tonShare.pathname,'/share/url');
+  assert.equal(new URL(tonShare.searchParams.get('url')).searchParams.get('amount'),'1');
+  await receive.getByRole('combobox',{name:'TON / USDT'}).selectOption('USDT');
+  assert.equal(await receive.getByRole('button',{name:/Request payment · Telegram/}).count(),0);
+  await receive.getByRole('textbox',{name:'Amount',exact:true}).fill('2,000001');
+  await receive.getByRole('button',{name:/Request payment · Telegram/}).click();
+  const usdtLink = new URL(new URL(await page.evaluate(()=>window.fixture.shared)).searchParams.get('url'));
+  assert.equal(usdtLink.searchParams.get('amount'),'2000001');
+  assert.ok(usdtLink.searchParams.has('jetton'));
+  await receive.getByRole('button',{name:'Close',exact:true}).click();
   const personal = await widths(); assert.equal(personal[0],personal[1]);
   const mobile = await page.locator('.mobile-workspace-controls').isVisible();
   if(mobile) await page.locator('.mobile-workspace-controls select').first().selectOption('business');
