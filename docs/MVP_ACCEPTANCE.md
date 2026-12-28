@@ -247,3 +247,18 @@ and six SQLite control writes. The SQLite tables are simplified stand-ins.
 This does not validate production schema, types, record contents, live job
 coordination, or the availability of the trigger mechanism in Telegram.
 The two stores are not switched and no credit is issued.
+
+### Two-organization import and verification (isolated only)
+
+```sh
+node tests/rehearsals/import-b2b.mjs "$sandbox/node_modules/@electric-sql/pglite/dist/index.js"
+```
+
+This invokes the actual export handler and importer with a disposable PGlite
+runtime role, simplified SQLite tables, in-process requests and ephemeral
+synthetic launch data. No network or production credentials are used. It checks
+foreign-owner rejection, interruption, refusal on changed source data, retry,
+exact invoice amount, and read-only detection of drift isolated to one tenant.
+A completed marker with an unchanged source digest can return `alreadyCurrent`
+even when verification detects a local edit. An unrelated local user is outside
+the scope of the owner check. Neither response proves global equivalence.
