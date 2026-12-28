@@ -15,6 +15,10 @@
   connected wallet; an ambiguous wallet response is not a confirmation.
 - Business: manage an organization and its customers, draft invoices, members
   and audit log subject to the backend’s role checks. Neon remains authoritative.
+  Personal mode does not request or create a business workspace. Business first
+  reads the organization list; users without an organization can create one
+  explicitly, or open Team to accept an invitation. After uncertain creation,
+  refresh the organization list rather than triggering creation again.
 - On a draft, the owner can confirm the connected organization wallet, share
   a TON or USDT request, and look for the matching incoming transfer by its
   comment. The shared message and copyable details include the exact amount,

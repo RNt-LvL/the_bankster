@@ -120,6 +120,10 @@ export default function Home() {
   const [demoCustomers, setDemoCustomers] = useState<DemoCustomer[]>([]);
   const [demoInvoices, setDemoInvoices] = useState<DemoInvoice[]>([]);
   const [storageReady, setStorageReady] = useState(false);
+  const [needsOrganization, setNeedsOrganization] = useState(false);
+  const [workspaceCreating, setWorkspaceCreating] = useState(false);
+  const workspaceCreateInFlight = useRef(false);
+  const [workspaceCreateError, setWorkspaceCreateError] = useState("");
   const [b2bSaving, setB2bSaving] = useState(false);
   const [invoiceVoidingId, setInvoiceVoidingId] = useState<string | null>(null);
   const [comparison, setComparison] = useState<{ org: string; state: string } | null>(null);
@@ -208,6 +212,8 @@ export default function Home() {
     const workspaceEpoch = ++workspaceEpochRef.current;
     async function loadBusinessWorkspace() {
       setStorageReady(false);
+      setNeedsOrganization(false);
+      setWorkspaceCreateError("");
       setStorageWarning("");
       setBackupMessage("");
       setB2bSaving(false);
@@ -254,21 +260,12 @@ export default function Home() {
         setStorageWarning(telegramAuthWarning);
         return;
       }
+      if (mode !== "business") return;
       if (revokedWorkspaceUserRef.current === telegramUserId) {
         setStorageWarning("Доступ к предыдущей организации отозван. Примите новое приглашение, чтобы продолжить.");
         return;
       }
       try {
-        const workspaceUrl = requestedOrganizationId
-          ? `/api/b2b/workspace?organizationId=${encodeURIComponent(requestedOrganizationId)}`
-          : "/api/b2b/workspace";
-        const workspaceResponse = await banksterApiFetch(workspaceUrl, {
-          method: requestedOrganizationId ? "GET" : "POST",
-          credentials: "same-origin",
-          cache: "no-store",
-          signal: controller.signal
-        });
-        const workspaceData = await workspaceResponse.json();
         const organizationsResponse = await banksterApiFetch("/api/b2b/organizations", {
           credentials: "same-origin",
           cache: "no-store",
@@ -291,7 +288,17 @@ export default function Home() {
           }
           return;
         }
-        if (!workspaceResponse.ok || typeof workspaceData.organizationId !== "string") {
+        if (availableOrganizations.length === 0) {
+          setNeedsOrganization(true);
+          return;
+        }
+        const workspaceId = requestedOrganizationId ?? availableOrganizations[0].organizationId;
+        const workspaceResponse = await banksterApiFetch(`/api/b2b/workspace?organizationId=${encodeURIComponent(workspaceId)}`, {
+          method: "GET", credentials: "same-origin", cache: "no-store", signal: controller.signal
+        });
+        const workspaceData = await workspaceResponse.json();
+        if (controller.signal.aborted || workspaceEpochRef.current !== workspaceEpoch) return;
+        if (!workspaceResponse.ok || workspaceData.organizationId !== workspaceId) {
           throw new Error(workspaceData.error === "unauthenticated"
             ? "Сессия Telegram не подтверждена. Перезагрузите приложение внутри Telegram."
             : workspaceData.error === "organization_not_found"
@@ -303,7 +310,6 @@ export default function Home() {
                   : "Не удалось открыть рабочее пространство. Проверьте подключение базы данных.");
         }
         setOrganizationId(workspaceData.organizationId);
-        if (!requestedOrganizationId) setSelectedOrganizationId(workspaceData.organizationId);
 
         const encodedOrganizationId = encodeURIComponent(workspaceData.organizationId);
         const [customersResponse, invoicesResponse] = await Promise.all([
@@ -348,7 +354,7 @@ export default function Home() {
       controller.abort();
       if (workspaceEpochRef.current === workspaceEpoch) workspaceEpochRef.current += 1;
     };
-  }, [telegramUserId, telegramAuthWarning, workspaceReloadKey, selectedOrganizationId]);
+  }, [mode, telegramUserId, telegramAuthWarning, workspaceReloadKey, selectedOrganizationId]);
 
   useEffect(() => {
     if (mode !== "business" || active !== "Audit log" || !storageReady || !organizationId) return;
@@ -983,6 +989,29 @@ export default function Home() {
 
 
 
+  async function createWorkspace() {
+    if (!needsOrganization || !telegramUserId || workspaceCreateInFlight.current) return;
+    const epoch = workspaceEpochRef.current;
+    workspaceCreateInFlight.current = true;
+    setWorkspaceCreating(true);
+    setWorkspaceCreateError("");
+    try {
+      const res = await banksterApiFetch("/api/b2b/workspace", { method: "POST" });
+      const data = await res.json();
+      if (workspaceEpochRef.current !== epoch) return;
+      if (!res.ok || typeof data.organizationId !== "string") throw new Error("Workspace not confirmed");
+      setSelectedOrganizationId(data.organizationId);
+      setWorkspaceReloadKey(key => key + 1);
+    } catch {
+      if (workspaceEpochRef.current === epoch) setWorkspaceCreateError(language === "ru"
+        ? "Не удалось подтвердить создание. Сначала обновите список организаций."
+        : "Could not confirm creation. Refresh the organization list first.");
+    } finally {
+      workspaceCreateInFlight.current = false;
+      setWorkspaceCreating(false);
+    }
+  }
+
   function retryBusinessConnection() {
     if (telegramUserId === null) {
       setTelegramAuthWarning("");
@@ -1085,6 +1114,16 @@ export default function Home() {
             <p className="demo-disclaimer" role="alert">{storageWarning}</p>
             {telegramUserId && active === "Team" && acceptInvitationForm}
             <button type="button" className="export-button" onClick={retryBusinessConnection}>{t("Retry connection")}</button>{!telegramUserId && storageWarning && <a className="export-button" href={TELEGRAM_REOPEN_URL} rel="noreferrer" referrerPolicy="no-referrer">{language === "ru" ? "Открыть заново в Telegram" : "Reopen in Telegram"}</a>}
+          </> : needsOrganization ? <>
+            <p role="status">{language === "ru" ? "У вас пока нет организаций." : "You do not belong to an organization yet."}</p>
+            <button type="button" className="export-button" disabled={workspaceCreating || !!workspaceCreateError} onClick={() => void createWorkspace()}>
+              {workspaceCreating ? t("Loading…") : language === "ru" ? "Создать организацию" : "Create organization"}
+            </button>
+            {workspaceCreateError && <p className="demo-disclaimer" role="alert">{workspaceCreateError}</p>}
+            <button type="button" className="export-button" disabled={workspaceCreating} onClick={retryBusinessConnection}>
+              {language === "ru" ? "Обновить список организаций" : "Refresh organizations"}
+            </button>
+            {active === "Team" && acceptInvitationForm}
           </> : <p role="status">{startingGateway && !telegramUserId
             ? language === "ru" ? "Запускаем резервное соединение с Telegram. Это может занять около минуты. Не закрывайте приложение."
               : "Starting the backup connection to Telegram. This can take about a minute. Keep the app open."

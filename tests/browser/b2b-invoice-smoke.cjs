@@ -28,6 +28,8 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   try {
   const errors = [];
   let gatewayProbes = 0;
+  const checkNew = process.env.BANKSTER_SMOKE_NEW_WORKSPACE === '1';
+  const ambiguousCreate = checkNew && process.env.BANKSTER_SMOKE_CREATE_RESPONSE_LOST === '1';
   page.on('pageerror', e=>errors.push(e.message));
   await page.route('**/*',async r=>{
     const u=new URL(r.request().url());
@@ -72,6 +74,9 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
         return r.fulfill({status:503,headers:cors,json:{ok:false,error_type:'PROVIDER_UNAVAILABLE'}});
       }
       const result = await page.evaluate(({name,input}) => window.fixture.call(name,input), {name,input:relayed?body.input:body});
+      if (ambiguousCreate && name === 'b2bWorkspace' && (relayed?body.input:body).method === 'POST') {
+        return r.fulfill({status:503,headers:cors,json:{ok:false,error_type:'TG_RELAY'}});
+      }
       return r.fulfill({json:{ok:true,result},headers:cors});
     }
     if(u.origin !== base && !((mode === 'frame' || mode === 'gateway') && u.origin === canonical && ['/telegram-bridge','/telegram-bridge.js'].includes(u.pathname))) return r.abort();
@@ -79,17 +84,17 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
     if(!fs.existsSync(file)) return r.fulfill({status:404,body:''});
     return r.fulfill({path:file,contentType:types[path.extname(file)]||'application/octet-stream'});
   });
-  await context.addInitScript(()=>{
+  await context.addInitScript((checkNew)=>{
     const customers=[{id:'sample1',name:'Example Customer',email:'first@example.test',createdAt:'2026-03-01T00:00:00Z'},{id:'sample2',name:'Example Customer',email:'second@example.test',createdAt:'2026-03-01T00:00:00Z'}];
     const org={organizationId:'synthetic-org',name:'Example organization',role:'owner'};
     const address='0:'+'1'.repeat(64);
     const invoice={id:'synthetic-invoice',customerId:'sample2',amount:'1.234567',currency:'USDT',status:'draft',description:'Synthetic UI test',dueDate:null,createdAt:'2026-03-01T00:00:00Z'};
-    window.fixture={calls:[],shared:null,receiptMatches:[],role:'owner',walletRequests:[]};
+    window.fixture={calls:[],shared:null,receiptMatches:[],role:'owner',walletRequests:[],hasWorkspace:!checkNew};
     window.Telegram={WebApp:{ready(){},expand(){},initData:'stale-synthetic',openTelegramLink(u){window.fixture.shared=u;}}};
-    window.fixture.call=(name,input)=>{window.fixture.calls.push({name,input});const result={getTelegramProfile:{telegramUserId:42},b2bWorkspace:org,b2bOrganizations:{data:[{...org,role:window.fixture.role}]},b2bCustomers:{data:customers},b2bInvoices:{data:[invoice]},b2bMigrationImport:{matches:true,organizationId:org.organizationId},getTonAccount:{address,balanceNano:'1100000001',usdtBalance:'2000001',priceUsd:null,usdtPriceUsd:null,transactions:[],transactionsAvailable:window.fixture.historyAvailable === true,fetchedAt:new Date().toISOString()},checkInvoiceTransfer:{matches:window.fixture.receiptMatches,scanned:input.beforeLt?6:20,...(input.beforeLt?{}:{nextCursor:"25713146000001"})}}; return result[name];};
+    window.fixture.call=(name,input)=>{window.fixture.calls.push({name,input});if(name==='b2bWorkspace'&&input.method==='POST')window.fixture.hasWorkspace=true; const result={getTelegramProfile:{telegramUserId:42},b2bWorkspace:org,b2bOrganizations:{data:window.fixture.hasWorkspace?[{...org,role:window.fixture.role}]:[]},b2bCustomers:{data:customers},b2bInvoices:{data:[invoice]},b2bMigrationImport:{matches:true,organizationId:org.organizationId},getTonAccount:{address,balanceNano:'1100000001',usdtBalance:'2000001',priceUsd:null,usdtPriceUsd:null,transactions:[],transactionsAvailable:window.fixture.historyAvailable === true,fetchedAt:new Date().toISOString()},checkInvoiceTransfer:{matches:window.fixture.receiptMatches,scanned:input.beforeLt?6:20,...(input.beforeLt?{}:{nextCursor:"25713146000001"})}}; return result[name];};
     window.tonkeeper={tonconnect:{deviceInfo:{appName:'tonkeeper'},isWalletBrowser:true,walletInfo:{name:'Synthetic Wallet',app_name:'tonkeeper',image:'',about_url:'https://example.test',platforms:['browser'],features:['SendTransaction']},restoreConnection: async()=>{return ({event:'connect',id:1,payload:{device:{platform:'browser',appName:'synthetic',appVersion:'1.0',maxProtocolVersion:2,features:['SendTransaction']},items:[{name:'ton_addr',address,network:'-239',publicKey:'0'.repeat(64),walletStateInit:''}]}});},listen(){return ()=>{};},send(request){window.fixture.walletRequests.push(request);return {id:request.id,error:{code:300,message:'Synthetic wallet rejects all transfers'}};}}};
     localStorage.setItem('ton-connect-storage_bridge-connection',JSON.stringify({type:'injected',jsBridgeKey:'tonkeeper'}));
-  });
+  }, checkNew);
   await page.goto(base + '/#tgWebAppData=synthetic-no-credentials'); await page.locator('main').waitFor();
   const widths=async()=>await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
   await page.getByText('Toncoin',{exact:true}).waitFor();
@@ -169,10 +174,24 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   assert.deepEqual(transaction.messages,[{address:'EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c',amount:'1000000001'}]);
   await send.getByRole('button',{name:'Close',exact:true}).click();
   const personal = await widths(); assert.equal(personal[0],personal[1]);
+  const workspaceCalls = () => page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='b2bWorkspace').map(x=>x.input.method));
+  assert.deepEqual(await workspaceCalls(), [], 'personal mode does not contact the business workspace');
   const mobile = await page.locator('.mobile-workspace-controls').isVisible();
   if(mobile) await page.locator('.mobile-workspace-controls select').first().selectOption('business');
   else await page.getByRole('button',{name:'B2B',exact:true}).click();
+  if (checkNew) {
+    await page.getByText('You do not belong to an organization yet.').waitFor();
+    assert.deepEqual(await workspaceCalls(), [], 'the empty workspace does not create an organization');
+    await page.getByRole('button',{name:'Create organization',exact:true}).click();
+    if (ambiguousCreate) {
+      await page.getByText('Could not confirm creation. Refresh the organization list first.').waitFor();
+      assert.equal(await page.getByRole('button',{name:'Create organization',exact:true}).isEnabled(),false);
+      assert.deepEqual(await workspaceCalls(), ['POST']);
+      await page.getByRole('button',{name:'Refresh organizations',exact:true}).click();
+    }
+  }
   await page.getByRole('button',{name:'Compare with Telegram'}).waitFor();
+  assert.deepEqual(await workspaceCalls(), checkNew ? ['POST','GET'] : ['GET']);
   await page.getByRole('button',{name:'Compare with Telegram'}).click();
   await page.getByText('Records match. Storage unchanged.').waitFor({timeout:4000});
   assert.equal(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='b2bMigrationImport' && x.input.body.verifyOnly===true).length),1);

@@ -67,11 +67,15 @@ test('first load prioritizes TON and USDT; refresh with cached balances can load
     assert.ok(url.pathname.endsWith('/transactions'));
     return body({ transactions: [] });
   });
-  assert.equal((await getTonAccount({ address }, ctx)).transactionsAvailable, false);
+  const first = await getTonAccount({ address }, ctx);
+  assert.equal(first.transactionsAvailable, false);
+  const balanceKey = [...cache.keys()].find(key => key.includes('toncenter-balance:'));
+  cache.get(balanceKey).at -= 10_000;
   for (const key of cache.keys()) {
     if (key.startsWith('bankster:provider-rate:') || key.startsWith('bankster:rate:')) cache.delete(key);
   }
   const result = await getTonAccount({ address }, ctx);
+  assert.equal(result.fetchedAt, new Date(Date.parse(first.fetchedAt) - 10_000).toISOString());
   assert.equal(result.usdtBalance, '0');
   assert.equal(result.transactionsAvailable, true);
   assert.equal(calls.length, 3);
@@ -108,4 +112,21 @@ test('invalid history triggers fallback rather than a fictitious zero transfer',
   assert.equal(result.transactionsAvailable, true);
   assert.equal(result.transactions[0].incomingNano, '25');
   assert.equal(calls.length, 4);
+});
+
+
+test('expired or future balance cache entries cannot appear fresh, and malformed responses are not cached', async () => {
+  const { cache, calls } = stub(url => url.pathname.endsWith('/getAddressBalance')
+    ? body({ok:true,result:'broken'}) : body({balance:12345}));
+  const key = 'bankster:ton-account:toncenter-balance:' + address + ':v2';
+  cache.set(key, {at:Date.now()-31_000,payload:{ok:true,result:'99'}});
+  const first = await getTonAccount({address},ctx);
+  assert.equal(first.balanceNano,'12345');
+  assert.equal(cache.get(key).payload.result,'99');
+  cache.set(key, {at:Date.now()+60_000,payload:{ok:true,result:'99'}});
+  for (const k of cache.keys()) if (k.startsWith('bankster:rate:') || k.startsWith('bankster:provider-rate:')) cache.delete(k);
+  const second = await getTonAccount({address},ctx);
+  assert.equal(second.balanceNano,'12345');
+  assert.equal(second.fetchedAt,first.fetchedAt);
+  assert.equal(calls.filter(url => url.endsWith('/getAddressBalance')).length,2);
 });

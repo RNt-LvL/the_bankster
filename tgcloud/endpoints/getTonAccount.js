@@ -24,18 +24,25 @@ function fail(message, code) {
   throw new EndpointError(message, { code });
 }
 
-async function getJson(url, cacheKey, ttlSeconds) {
+// Cache only validated provider data, and retain the original observation time.
+// A cache hit must not make an older balance appear newly fetched.
+async function getJson(url, cacheKey, ttlSeconds, parse) {
+  const key = cacheKey + ':v2';
   try {
-    const cached = await cache.get(cacheKey);
-    if (cached !== null && cached !== undefined) return cached;
+    const cached = await cache.get(key);
+    if (Number.isSafeInteger(cached?.at) && cached.at > 0) {
+      const age = Date.now() - cached.at;
+      if (age >= 0 && age < ttlSeconds * 1000) {
+        const value = parse(cached.payload);
+        if (value !== null) return { value, at: cached.at };
+      }
+    }
   } catch {
     // A cache miss must not make public read-only account data unavailable.
   }
   const host = new URL(url).hostname;
   const intervalSeconds = host === "tonapi.io" ? 5 : host === "toncenter.com" ? 2 : 0;
-  if (intervalSeconds > 0 && !await acquireProviderSlot(cache, host, intervalSeconds)) {
-    return null;
-  }
+  if (intervalSeconds > 0 && !await acquireProviderSlot(cache, host, intervalSeconds)) return null;
   try {
     const response = await fetch(url, {
       headers: { accept: "application/json" },
@@ -43,15 +50,14 @@ async function getJson(url, cacheKey, ttlSeconds) {
     });
     if (!response.ok) return null;
     const payload = await readBoundedJson(response, 1_048_576);
+    const value = parse(payload);
+    if (value === null) return null;
+    const at = Date.now();
     try {
-      await cache.set(cacheKey, payload, { ttl: ttlSeconds });
-    } catch {
-      // Provider results remain usable when the optional response cache is unavailable.
-    }
-    return payload;
-  } catch {
-    return null;
-  }
+      await cache.set(key, {payload, at}, { ttl: ttlSeconds });
+    } catch { /* Optional cache failure does not invalidate a provider response. */ }
+    return { value, at };
+  } catch { return null; }
 }
 
 async function getMarketPrices() {
@@ -95,44 +101,39 @@ export default async function (input, ctx) {
   const encoded = encodeURIComponent(address);
   // Reserve the first slot on each provider for the native balance. Without
   // this ordering, the parallel jetton request can starve the balance fallback.
-  const [tonCenterBalance, prices] = await Promise.all([
-    getJson(TONCENTER + "/getAddressBalance?address=" + encoded, "bankster:ton-account:toncenter-balance:" + address, 30),
+  let [balance, prices] = await Promise.all([
+    getJson(TONCENTER + "/getAddressBalance?address=" + encoded, "bankster:ton-account:toncenter-balance:" + address, 30, parseTonCenterBalance),
     getMarketPrices()
   ]);
-  let balanceNano = parseTonCenterBalance(tonCenterBalance);
-  if (balanceNano === null) {
-    const account = await getJson(TONAPI + "/accounts/" + encoded, "bankster:ton-account:balance:" + address, 30);
-    balanceNano = parseTonApiBalance(account);
+  if (!balance) {
+    balance = await getJson(TONAPI + "/accounts/" + encoded, "bankster:ton-account:balance:" + address, 30, parseTonApiBalance);
   }
-  if (balanceNano === null) fail("TON balance could not be verified by the available providers. Please retry later.", "TON_PROVIDER_UNAVAILABLE");
+  if (!balance) fail("TON balance could not be verified by the available providers. Please retry later.", "TON_PROVIDER_UNAVAILABLE");
 
-  const jettonPayload = await getJson(TONAPI + "/accounts/" + encoded + "/jettons", "bankster:ton-account:jettons:" + address, 60);
-  let usdtBalance = parseTonApiUsdtBalance(jettonPayload, USDT_MASTER);
-  if (usdtBalance === null) {
-    const fallback = await getJson(
+  let jettons = await getJson(TONAPI + "/accounts/" + encoded + "/jettons", "bankster:ton-account:jettons:" + address, 60,
+    payload => parseTonApiUsdtBalance(payload, USDT_MASTER));
+  if (!jettons) {
+    jettons = await getJson(
       "https://toncenter.com/api/v3/jetton/wallets?owner_address=" + encoded +
         "&jetton_address=" + encodeURIComponent(USDT_MASTER) + "&limit=1",
-      "bankster:ton-account:toncenter-jettons:" + address, 60
-    );
-    usdtBalance = parseTonCenterJettonBalance(fallback, USDT_MASTER);
+      "bankster:ton-account:toncenter-jettons:" + address, 60,
+      payload => parseTonCenterJettonBalance(payload, USDT_MASTER));
   }
-  const transactionPayload = await getJson(TONAPI + "/blockchain/accounts/" + encoded + "/transactions?limit=" + MAX_TRANSACTIONS,
-    "bankster:ton-account:transactions:" + address, 30);
-  let transactions = Array.isArray(transactionPayload?.transactions) ? parseTonApiTransactions(transactionPayload) : null;
-  if (transactions === null) {
-    const fallback = await getJson(TONCENTER + "/getTransactions?address=" + encoded + "&limit=" + MAX_TRANSACTIONS,
-      "bankster:ton-account:toncenter-transactions:" + address, 30);
-    transactions = parseTonCenterTransactions(fallback);
+  let activity = await getJson(TONAPI + "/blockchain/accounts/" + encoded + "/transactions?limit=" + MAX_TRANSACTIONS,
+    "bankster:ton-account:transactions:" + address, 30, parseTonApiTransactions);
+  if (!activity) {
+    activity = await getJson(TONCENTER + "/getTransactions?address=" + encoded + "&limit=" + MAX_TRANSACTIONS,
+      "bankster:ton-account:toncenter-transactions:" + address, 30, parseTonCenterTransactions);
   }
 
   return {
     address,
-    balanceNano,
+    balanceNano: balance.value,
     priceUsd: prices.ton,
-    usdtBalance,
+    usdtBalance: jettons?.value ?? null,
     usdtPriceUsd: prices.usdt,
-    transactions: transactions ?? [],
-    transactionsAvailable: transactions !== null,
-    fetchedAt: new Date().toISOString()
+    transactions: activity?.value ?? [],
+    transactionsAvailable: !!activity,
+    fetchedAt: new Date(balance.at).toISOString()
   };
 }
