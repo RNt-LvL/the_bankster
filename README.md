@@ -123,3 +123,14 @@ Browser / Telegram Mini App
 The active development branch is `feat/b2b-b2c-dashboard`. Changes are proposed through pull request #1; do not commit directly to `main`.
 
 A successful build/CI run does not replace live wallet testing, security review, or production readiness checks.
+
+### Telegram Serverless network fallback
+
+The existing free Render preview includes a narrowly scoped relay at
+`/api/bankster-relay/<endpoint>`. Only the Bankster Render frontend origin
+and a fixed endpoint allowlist are accepted. It forwards opaque TMA data
+and request input to the original Telegram Serverless host over HTTPS,
+never uses this preview's database, and never authorizes or caches identities.
+The relay is stateless and supports a CORS-safelisted text POST to avoid
+preflight failures. The previous preview routes remain unchanged.
+Run `node --test tests/bankster-relay.test.mjs` to check the relay in isolation.
