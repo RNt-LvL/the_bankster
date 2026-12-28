@@ -120,17 +120,23 @@ Use `BANKSTER_SMOKE_MODE=direct|relay|frame` or `BANKSTER_SMOKE_WIDTH=320|390|14
 The API at `https://the-bankster-preview.onrender.com/api/bankster-relay/`
 is an additional path for the existing Render frontend, not a new Mini App or
 source of truth. Deploy [PR #61](https://github.com/RNt-LvL/the_bankster/pull/61)
-first. Confirm its production OPTIONS returns 204 with the exact app origin,
-a `text/plain` POST with an invalid TMA credential returns JSON 401 from Telegram,
-and a foreign Origin returns 403 without CORS. Check OPTIONS in the
-networks affected by the previous 403/timeouts. Run the synthetic POST from a browser;
-network probes that only support GET, HEAD and OPTIONS cannot verify a POST.
-Do not publish TG-10 before
-these checks pass. No database or bot settings change is needed.
+first. Before activation, confirm:
 
-On the Render frontend, only the profile lookup may try Neon, then the second
-Render ingress, then the Telegram frame. The first verified profile fixes the
-route for this launch. A reachable Render 404 is treated as an unavailable
-route, not an auth success. The client never retries rejected credentials or
-replays writes. `BANKSTER_SMOKE_MODE=gateway` tests the additional route locally;
-`frame` tests that an unavailable gateway does not disable the Telegram fallback.
+- OPTIONS returns 204 with the exact app origin.
+- GET `getTelegramProfile`, without any credentials, returns the gateway's JSON
+  readiness marker (not a loading page). This checks the handler, not Telegram.
+- A `text/plain` POST with an invalid TMA credential returns JSON 401 from Telegram.
+- A foreign Origin receives 403 without CORS.
+
+Check GET and OPTIONS in the affected networks. Run the synthetic POST from
+an affected browser; a probe that only supports GET/HEAD/OPTIONS cannot verify
+that request. Include an idle service in the acceptance checks. Do not publish
+TG-10 before these checks pass. No database or bot settings change is needed.
+
+On Render, a read-only profile check tries Neon, then the Telegram frame, as
+before. When both paths fail due to transport errors, the client can wake the
+additional Render gateway with credential-free GET requests up to 65 seconds.
+Only after the expected readiness response can it submit one profile request.
+A real credential rejection stops failover; no writes are replayed. A verified
+profile pins the route for the session. `BANKSTER_SMOKE_MODE=gateway` tests the
+additional route locally; `frame` tests that a working frame needs no gateway.

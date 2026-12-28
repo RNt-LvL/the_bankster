@@ -111,10 +111,58 @@ export function getTelegramServerlessClient() {
 
 type DirectClient = ReturnType<typeof createDirectTelegramServerlessClient>;
 
+const renderReadinessUrl = `${RENDER_GATEWAY}/api/bankster-relay/getTelegramProfile`;
+
+/** Start an idle free service without sending credentials to its loading page. */
+export async function awaitRenderGateway(
+  fetchImpl: typeof fetch, signal?: AbortSignal, budgetMs = 65_000, intervalMs = 5_000
+): Promise<void> {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (signal?.aborted) throw new DOMException("Request cancelled", "AbortError");
+  signal?.addEventListener("abort", cancel, { once: true });
+  const timer = setTimeout(cancel, budgetMs);
+  try {
+    while (!controller.signal.aborted) {
+      let res: Response | undefined;
+      try {
+        res = await fetchImpl(renderReadinessUrl, { method: "GET", credentials: "omit", redirect: "error", signal: controller.signal });
+      } catch {
+        // Render's start-up page need not have CORS headers. A browser can
+        // report that page as a network error, so wait within the same budget.
+      }
+      if (controller.signal.aborted) break;
+      if (res) {
+        const type = (res.headers.get("content-type") ?? "").split(";", 1)[0].trim().toLowerCase();
+        if (res.status === 200 && type === "application/json") {
+          try {
+            const data = await res.json();
+            if (!controller.signal.aborted && data?.ready === true && data?.service === "bankster-telegram-relay") return;
+          } catch { /* malformed or interrupted readiness response */ }
+          if (controller.signal.aborted) break;
+          throw serverlessFailure("TG_GATEWAY_NOT_READY");
+        }
+        void res.body?.cancel().catch(() => undefined);
+        if (![502, 503, 504].includes(res.status) && !(res.status === 200 && type === "text/html")) {
+          throw serverlessFailure("TG_GATEWAY_NOT_READY", res.status);
+        }
+      }
+      await new Promise<void>(resolve => {
+        const finish = () => { clearTimeout(delay); controller.signal.removeEventListener("abort", finish); resolve(); };
+        const delay = setTimeout(finish, intervalMs);
+        controller.signal.addEventListener("abort", finish, { once: true });
+        if (controller.signal.aborted) finish();
+      });
+    }
+    if (signal?.aborted) throw new DOMException("Request cancelled", "AbortError");
+    throw serverlessFailure("TG_GATEWAY_TIMEOUT");
+  } finally { clearTimeout(timer); signal?.removeEventListener("abort", cancel); }
+}
+
 // Only the read-only profile call can switch routes. A rejected login is
 // never retried elsewhere, and an ambiguous write is never replayed.
-export function createRenderTelegramClient(primary: DirectClient, fallback: DirectClient, secondFallback?: DirectClient) {
-  const transports = secondFallback ? [primary, fallback, secondFallback] : [primary, fallback];
+export function createRenderTelegramClient(primary: DirectClient, fallback: DirectClient, coldFallback?: DirectClient, awaitCold?: (signal?: AbortSignal) => Promise<void>) {
+  const transports = [primary, fallback];
   let pinned: DirectClient | undefined;
   return {
     async call<T>(name: string, input: Record<string, unknown> = {}, options: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<T> {
@@ -123,16 +171,24 @@ export function createRenderTelegramClient(primary: DirectClient, fallback: Dire
       for (const [index, transport] of transports.entries()) {
         const last = index === transports.length - 1;
         const remaining = Math.max(0, deadline - Date.now());
-        const cap = transports.length === 2 ? 8_000 : index === 0 ? 3_000 : 7_000;
+        const cap = 8_000;
         try {
           const profile = await transport.call<T>(name, input, { ...options, timeoutMs: last ? remaining : Math.min(remaining, cap) });
           if (getVerifiedTelegramUserId(profile) !== null) pinned = transport;
           return profile;
         } catch (error) {
           const failure = error as TelegramServerlessError | null;
-          if (last || options.signal?.aborted || Date.now() >= deadline || !(
+          if (options.signal?.aborted || !(
             failure?.type === "TG_NETWORK" || failure?.type === "TG_TIMEOUT" || (failure?.status ?? 0) >= 500
           )) throw error;
+          if (last) {
+            if (!coldFallback || !awaitCold) throw error;
+            await awaitCold(options.signal);
+            const profile = await coldFallback.call<T>(name, input, options);
+            if (getVerifiedTelegramUserId(profile) !== null) pinned = coldFallback;
+            return profile;
+          }
+          if (Date.now() >= deadline) throw error;
         }
       }
       throw serverlessFailure("TG_NO_TRANSPORT");
@@ -145,8 +201,9 @@ function getRenderTelegramClient(signed: string) {
   if (renderSession?.signed !== signed) {
     renderSession = { signed, client: createRenderTelegramClient(
       createDirectTelegramServerlessClient(LEGACY_ORIGIN, signed, window.fetch.bind(window)),
+      createDirectTelegramServerlessClient(SERVERLESS_ORIGIN, signed, fetchThroughTelegramFrame),
       createDirectTelegramServerlessClient(RENDER_GATEWAY, signed, window.fetch.bind(window)),
-      createDirectTelegramServerlessClient(SERVERLESS_ORIGIN, signed, fetchThroughTelegramFrame)
+      signal => awaitRenderGateway(window.fetch.bind(window), signal)
     ) };
   }
   return renderSession.client;

@@ -153,7 +153,7 @@ test("legacy origin uses only the pinned project relay, without automatic mutati
   assert.equal(calls, 1);
 });
 
-import { createRenderTelegramClient } from "../lib/telegram-serverless.ts";
+import { awaitRenderGateway, createRenderTelegramClient } from "../lib/telegram-serverless.ts";
 const render = "https://bankster-cdn.onrender.com";
 test("Render tries direct Telegram only on login connectivity failure and pins the verified transport", async () => {
   const trace: string[] = [];
@@ -191,6 +191,7 @@ test("second ingress is a pinned simple POST; it is selected only after a verifi
   let neon = 0, renderCalls = 0, frame = 0;
   const client = createRenderTelegramClient(
     createDirectTelegramServerlessClient(render, "opaque synthetic", async () => { neon++; throw new TypeError("Unavailable"); }),
+    createDirectTelegramServerlessClient(origin, "opaque synthetic", async () => { frame++; throw new TypeError("Unavailable"); }),
     createDirectTelegramServerlessClient(renderGateway, "opaque synthetic", async (target, options) => {
       renderCalls++;
       const name = renderCalls === 1 ? "getTelegramProfile" : "b2bCustomers";
@@ -202,23 +203,43 @@ test("second ingress is a pinned simple POST; it is selected only after a verifi
       assert.equal(JSON.parse(String(options?.body)).authorization, `TMA ${btoa("opaque synthetic")}`);
       return renderCalls === 1 ? Response.json({ok:true,result:{telegramUserId:42}}) : new Response("", {status:502});
     }),
-    createDirectTelegramServerlessClient(origin, "opaque synthetic", async () => { frame++; throw new TypeError("Unavailable"); })
+    async () => { assert.equal(frame,1); assert.equal(renderCalls,0); }
   );
   assert.equal(getVerifiedTelegramUserId(await client.call("getTelegramProfile")), 42);
   await assert.rejects(client.call("b2bCustomers", {method:"POST"}), {status:502});
-  assert.deepEqual([neon,renderCalls,frame],[1,2,0]);
+  assert.deepEqual([neon,renderCalls,frame],[1,2,1]);
 });
 
-test("a missing Render route permits trying the Telegram frame, while a 401 or 403 does not", async () => {
-  for (const status of [404, 401, 403]) {
-    let frame = 0;
+test("a fast transport credential rejection never probes the cold gateway", async () => {
+  for (const status of [401, 403]) {
     const client = createRenderTelegramClient(
       createDirectTelegramServerlessClient(render, "synthetic", async () => { throw new TypeError("Offline"); }),
-      createDirectTelegramServerlessClient(renderGateway, "synthetic", async () => new Response("", {status})),
-      createDirectTelegramServerlessClient(origin, "synthetic", async () => { frame++; return Response.json({ok:true,result:{telegramUserId:42}}); })
+      createDirectTelegramServerlessClient(origin, "synthetic", async () => new Response("", {status})),
+      createDirectTelegramServerlessClient(renderGateway, "synthetic", async () => { throw new Error("Unexpected POST"); }),
+      async () => { throw new Error("Unexpected readiness check"); }
     );
-    if (status === 404) assert.equal(getVerifiedTelegramUserId(await client.call("getTelegramProfile")),42);
-    else await assert.rejects(client.call("getTelegramProfile"), {type:"TG_REJECTED",status});
-    assert.equal(frame,status === 404 ? 1 : 0);
+    await assert.rejects(client.call("getTelegramProfile"), {type:"TG_REJECTED",status});
   }
+});
+
+test("credential-free wake-up waits for the real gateway and has a deadline", async () => {
+  let probes = 0;
+  await awaitRenderGateway(async (url, options) => {
+    assert.equal(url, renderGateway + '/api/bankster-relay/getTelegramProfile');
+    assert.equal(options?.method, 'GET');
+    assert.equal(options?.credentials, 'omit');
+    assert.equal(options?.body, undefined);
+    assert.equal(options?.headers, undefined);
+    probes++;
+    if (probes === 1) throw new TypeError('Loading page blocked by CORS');
+    if (probes === 2) return new Response('<html>Starting up</html>', {headers:{'Content-Type':'text/html'}});
+    if (probes === 3) return new Response(null, {status:503});
+    return Response.json({ready:true,service:'bankster-telegram-relay'});
+  }, undefined, 1_000, 1);
+  assert.equal(probes, 4);
+  await assert.rejects(awaitRenderGateway(async () => new Response(null,{status:404})), {type:'TG_GATEWAY_NOT_READY',status:404});
+  await assert.rejects(awaitRenderGateway(async () => Response.json({ready:true}), undefined, 100, 1), {type:'TG_GATEWAY_NOT_READY'});
+  await assert.rejects(awaitRenderGateway(async (_, options) => new Promise((_,reject) => {
+    options?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted','AbortError')));
+  }), undefined, 10, 1), {type:'TG_GATEWAY_TIMEOUT'});
 });

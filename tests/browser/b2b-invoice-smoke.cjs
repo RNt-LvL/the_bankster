@@ -36,9 +36,13 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
         assert.equal(u.pathname,'/api/getTelegramProfile','non-login requests must use the selected transport');
         return r.abort('failed');
       }
-      if (mode === 'frame' && u.origin === renderGateway) {
-        assert.equal(u.pathname,'/api/bankster-relay/getTelegramProfile','non-login requests must use the selected transport');
-        return r.fulfill({status:404,headers:{'access-control-allow-origin':base},body:''});
+      if (mode === 'frame' && u.origin === renderGateway) throw Error('A working Telegram frame must skip the cold gateway');
+      if (mode === 'gateway' && u.origin === canonical) return r.abort('failed');
+      if (mode === 'gateway' && u.origin === renderGateway && r.request().method() === 'GET') {
+        assert.equal(u.pathname,'/api/bankster-relay/getTelegramProfile');
+        assert.equal(r.request().postData(),null);
+        assert.equal(r.request().headers().authorization,undefined);
+        return r.fulfill({json:{ready:true,service:'bankster-telegram-relay'},headers:{'access-control-allow-origin':base}});
       }
       assert.equal(u.origin,mode==='relay'?relay:mode==='gateway'?renderGateway:canonical);
       const relayed = mode === 'relay' || mode === 'gateway';
@@ -57,7 +61,7 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
       const result = await page.evaluate(({name,input}) => window.fixture.call(name,input), {name,input:relayed?body.input:body});
       return r.fulfill({json:{ok:true,result},headers:cors});
     }
-    if(u.origin !== base && !(mode === 'frame' && u.origin === canonical && ['/telegram-bridge','/telegram-bridge.js'].includes(u.pathname))) return r.abort();
+    if(u.origin !== base && !((mode === 'frame' || mode === 'gateway') && u.origin === canonical && ['/telegram-bridge','/telegram-bridge.js'].includes(u.pathname))) return r.abort();
     const file = path.join(build,u.pathname==='/'?'index.html':u.pathname==='/telegram-bridge'?'/telegram-bridge.html':u.pathname);
     if(!fs.existsSync(file)) return r.fulfill({status:404,body:''});
     return r.fulfill({path:file,contentType:types[path.extname(file)]||'application/octet-stream'});
