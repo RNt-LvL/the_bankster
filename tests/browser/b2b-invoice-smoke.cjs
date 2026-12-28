@@ -220,6 +220,12 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   await receive.getByRole('button',{name:'Check earlier events'}).waitFor({state:'hidden'});
   assert.equal(await receive.getByText(/Incoming transfer found/).count(),1);
   assert.equal(await receive.getByText(/Multiple matches/).count(),0);
+  await receive.getByRole('button',{name:'Check transfer'}).click();
+  await receive.getByRole('button',{name:'Check earlier events'}).waitFor();
+  await page.evaluate(()=>{window.fixture.receiptMatches=[{eventId:'a'.repeat(64),timestamp:1770000001}];});
+  await receive.getByRole('button',{name:'Check earlier events'}).click();
+  await receive.getByText(/Check unavailable/).waitFor();
+  assert.equal(await receive.getByText(/Incoming transfer found/).count(),0);
   await page.evaluate(()=>{window.fixture.receiptMatches=[{eventId:'a'.repeat(64),timestamp:1770000000},{eventId:'a'.repeat(64),timestamp:1770000000}];});
   await receive.getByRole('button',{name:'Check transfer'}).click();
   await receive.getByText(/Multiple matches/).waitFor();
@@ -347,7 +353,7 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   await page.evaluate(()=>{window.fixture.receiptMatches=[{eventId:'f'.repeat(64),timestamp:1770000000}];});
   await dialog.getByRole('button',{name:'Check earlier events'}).click();
   await dialog.getByText(/Incoming transfer found/).waitFor();
-  assert.equal(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='checkInvoiceTransfer'&&x.input.beforeLt==='25713146000001').length),2);
+  assert.equal(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='checkInvoiceTransfer'&&x.input.beforeLt==='25713146000001').length),3);
   assert.equal(await dialog.getByText('Draft',{exact:true}).count(),1);
   await dialog.getByRole('button',{name:'Close',exact:true}).click();
   if(mobile) await page.locator('.mobile-workspace-controls select').last().selectOption('Team');
