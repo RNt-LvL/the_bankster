@@ -237,12 +237,22 @@ export async function verifyOrganizationReplica({ organizationId, initData, tele
   if (typeof organizationId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(organizationId)) {
     return { status: 400, payload: { error: "invalid_organization" } };
   }
-  const reply = await fetch(BANKSTER_BACKEND.baseUrl + "/v1/b2b/dispatch", {
-    method: "POST", headers: { "content-type": "application/json" }, cache: "no-store",
-    body: JSON.stringify({ initData, route: "b2bMigrationExport", method: "GET", query: { organizationId }, body: {} })
-  });
-  if (!reply.ok) return { status: 403, payload: { error: "owner_export_required" } };
-  const result = await reply.json();
+  let reply, result;
+  try {
+    reply = await fetch(BANKSTER_BACKEND.baseUrl + "/v1/b2b/dispatch", {
+      method: "POST", headers: { "content-type": "application/json", "accept": "application/json" }, cache: "no-store",
+      body: JSON.stringify({ initData, route: "b2bMigrationExport", method: "GET", query: { organizationId }, body: {} })
+    });
+    result = await reply.json();
+  } catch { return { status: 503, payload: { error: "replica_source_unavailable" } }; }
+  if (!reply.ok) {
+    if (reply.status === 401 && result?.error === "unauthorized") return { status: 401, payload: { error: "replica_session_rejected" } };
+    if (result?.error === "owner_required" || result?.error === "organization_not_found") return { status: 403, payload: { error: "owner_required" } };
+    if (reply.status === 413) return { status: 413, payload: { error: "replica_source_too_large" } };
+    if (reply.status === 429) return { status: 429, payload: { error: "retry_later" } };
+    const code = result?.error === "route_not_supported" ? "replica_export_not_deployed" : "replica_source_unavailable";
+    return { status: 503, payload: { error: code } };
+  }
   const source = result?.data;
   const ownerId = source?.organization?.owner_user_id;
   const users = source?.tables?.app_users;
@@ -250,11 +260,12 @@ export async function verifyOrganizationReplica({ organizationId, initData, tele
   if (result?.identity?.telegramUserId !== telegramUserId || source?.schemaVersion !== 1 ||
       source.organization?.id !== organizationId || !ownerId || !Array.isArray(users) || !Array.isArray(members) ||
       !users.some(u => u.id === ownerId && u.auth_subject === "telegram:" + telegramUserId) ||
-      !members.some(m => m.user_id === ownerId && m.role === "owner" && m.organization_id === organizationId)) {
+      !members.some(m => m.user_id === ownerId && m.role === "owner" && m.organization_id === organizationId && m.deleted_at == null)) {
     return { status: 403, payload: { error: "owner_required" } };
   }
   const marker = await db.get("SELECT status FROM bankster_migration_runs WHERE id=:org", { ":org": organizationId });
-  if (marker?.status !== "complete" || !await verifyRow(db, "organizations",
+  if (marker?.status !== "complete") return { status: 409, payload: { error: "replica_not_ready" } };
+  if (!await verifyRow(db, "organizations",
       ["id", "name", "owner_user_id", "updated_by_user_id", "created_at", "updated_at"], source.organization, ["id"])) return mismatch;
   for (const user of users) {
     if (!await verifyRow(db, "app_users", ["id", "auth_subject", "email", "display_name", "created_at", "updated_at"], user, ["id"])) return mismatch;

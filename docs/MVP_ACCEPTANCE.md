@@ -145,3 +145,9 @@ Only after the expected readiness response can it submit one profile request.
 A real credential rejection stops failover; no writes are replayed. A verified
 profile pins the route for the session. `BANKSTER_SMOKE_MODE=gateway` tests the
 additional route locally; `frame` tests that a working frame needs no gateway.
+
+The business overview displays the role returned by the server, including for
+single-organization accounts. The owner-only comparison never imports data. It
+reports an absent completed Telegram replica separately from content drift, a
+rejected session, rate limits and service failures. A successful response for
+one organization is not permission to switch backend modes.

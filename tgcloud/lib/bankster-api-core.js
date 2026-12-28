@@ -52,12 +52,12 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
 
   if (route === "b2bMigrationImport" && body.verifyOnly === true) {
     if (sqliteOnly) return response(409, { error: "sqlite_already_active" });
-    if (!await cache.add("bankster:parity:" + verifiedUserId, "1", { ttl: 30 })) {
-      return response(429, { error: "retry_later" });
-    }
     try {
+      if (!await cache.add("bankster:parity:" + verifiedUserId, "1", { ttl: 30 })) {
+        return response(429, { error: "retry_later" });
+      }
       return await verifyOrganizationReplica({ organizationId: body.organizationId, initData: input.initData, telegramUserId: verifiedUserId, fetch, db });
-    } catch { return response(503, { error: "verification_unavailable" }); }
+    } catch { return response(503, { error: "replica_verification_unavailable" }); }
   }
   if (sqliteOnly && route === "b2bMigrationImport") {
     return response(200, { imported: false, alreadyCurrent: true, source: "telegram_sqlite" });
