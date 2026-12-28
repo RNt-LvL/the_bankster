@@ -40,7 +40,10 @@ async function getJson(url, cacheKey, ttlSeconds, parse) {
   } catch {
     // A cache miss must not make public read-only account data unavailable.
   }
-  const host = new URL(url).hostname;
+  // Telegram Serverless runs in a V8 sandbox, not necessarily a browser.
+  // Only accept the two fixed upstreams, without relying on a global URL.
+  const host = url.startsWith(TONAPI + '/') ? 'tonapi.io' : url.startsWith('https://toncenter.com/api/') ? 'toncenter.com' : null;
+  if (!host) return null;
   const intervalSeconds = host === "tonapi.io" ? 5 : host === "toncenter.com" ? 2 : 0;
   if (intervalSeconds > 0 && !await acquireProviderSlot(cache, host, intervalSeconds)) return null;
   try {
@@ -108,7 +111,7 @@ export default async function (input, ctx) {
   if (!balance) {
     balance = await getJson(TONAPI + "/accounts/" + encoded, "bankster:ton-account:balance:" + address, 30, parseTonApiBalance);
   }
-  if (!balance) fail("TON balance could not be verified by the available providers. Please retry later.", "TON_PROVIDER_UNAVAILABLE");
+
 
   let jettons = await getJson(TONAPI + "/accounts/" + encoded + "/jettons", "bankster:ton-account:jettons:" + address, 60,
     payload => parseTonApiUsdtBalance(payload, USDT_MASTER));
@@ -128,12 +131,13 @@ export default async function (input, ctx) {
 
   return {
     address,
-    balanceNano: balance.value,
+    balanceNano: balance?.value ?? null,
     priceUsd: prices.ton,
     usdtBalance: jettons?.value ?? null,
     usdtPriceUsd: prices.usdt,
     transactions: activity?.value ?? [],
     transactionsAvailable: !!activity,
-    fetchedAt: new Date(balance.at).toISOString()
+    fetchedAt: balance ? new Date(balance.at).toISOString() : null,
+    usdtFetchedAt: jettons ? new Date(jettons.at).toISOString() : null
   };
 }

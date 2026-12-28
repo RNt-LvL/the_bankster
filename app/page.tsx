@@ -43,7 +43,7 @@ type TonTransaction = {
   incomingFrom: string | null;
   outgoing: Array<{ nano: string; destination: string | null }>;
 };
-type TonAccount = { balanceNano: string; priceUsd: number | null; usdtBalance: string | null; usdtPriceUsd: number | null; transactions: TonTransaction[]; transactionsAvailable?: boolean; fetchedAt: string };
+type TonAccount = { balanceNano: string | null; priceUsd: number | null; usdtBalance: string | null; usdtPriceUsd: number | null; transactions: TonTransaction[]; transactionsAvailable?: boolean; fetchedAt: string | null };
 type DemoCustomer = { id: string; name: string; email: string };
 type DemoInvoice = { id: string; customerId: string; customer: string; amount: string; currency: "USDT" | "TON"; description: string | null; dueDate: string | null; createdAt: string; status: "Draft" | "Void" };
 type InvoiceFilter = "all" | "draft" | "overdue" | "void";
@@ -892,7 +892,7 @@ export default function Home() {
       if (serverlessClient) {
         const data = await serverlessClient.call<TonAccount>("getTonAccount", { address }, { signal: controller.signal, timeoutMs: 15_000 });
         if (!isCurrentTonWalletResponse(data, rawAddress)) {
-          throw new Error("Telegram Serverless returned an invalid TON account response.");
+          throw Object.assign(new Error("Invalid response"), { type: "WALLET_FORMAT" });
         }
         return data;
       }
@@ -900,18 +900,23 @@ export default function Home() {
     };
     loadTonAccount()
       .then((data) => { if (!controller.signal.aborted) setTonAccount({ address, data }); })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!controller.signal.aborted) {
           setTonAccount(null);
-          setTonError(t("Could not load TON data.") + " " + t("Retry later"));
+          const detail = error as { name?: string; type?: string; parameters?: { code?: string } } | null;
+          const kind = detail?.parameters?.code ?? detail?.type;
+          const code = kind === 'TG_TIMEOUT' || detail?.name === 'TimeoutError' ? 'W_TIMEOUT' : kind === 'TG_NETWORK' ? 'W_NETWORK' :
+            kind === 'WALLET_FORMAT' ? 'W_FORMAT' : kind === 'TG_REJECTED' ? 'W_AUTH' :
+            kind === 'TOO_MANY_REQUESTS' ? 'W_LIMIT' : kind === 'TON_PROVIDER_UNAVAILABLE' ? 'W_PROVIDER' : 'W_SERVICE';
+          setTonError(t("Could not load TON data.") + " " + t("Retry later") + " · " + code);
         }
       })
       .finally(() => { if (!controller.signal.aborted) setTonLoading(false); });
     return () => controller.abort();
   }, [address, rawAddress, refreshKey, telegramUserId, telegramAuthWarning]);
 
-  const tonAmount = tonAccount ? Number(tonAccount.balanceNano) / 1_000_000_000 : null;
-  const tonBalance = tonAccount ? formatAtomicAmount(tonAccount.balanceNano, 9, locale) : null;
+  const tonAmount = tonAccount?.balanceNano != null ? Number(tonAccount.balanceNano) / 1_000_000_000 : null;
+  const tonBalance = tonAccount?.balanceNano != null ? formatAtomicAmount(tonAccount.balanceNano, 9, locale) : null;
   const usdtBalance = tonAccount?.usdtBalance === null || tonAccount?.usdtBalance === undefined
     ? null : formatAtomicAmount(tonAccount.usdtBalance, 6, locale);
   const tonValueUsd = tonAmount !== null && tonAccount?.priceUsd !== null && tonAccount?.priceUsd !== undefined
@@ -921,8 +926,8 @@ export default function Home() {
     ? Number(BigInt(tonAccount.usdtBalance)) / 1_000_000 : null;
   const usdtValueUsd = usdtAmount !== null && tonAccount?.usdtPriceUsd !== null && tonAccount?.usdtPriceUsd !== undefined
     ? usdtAmount * tonAccount.usdtPriceUsd : null;
-  const verifiedAssetCount = tonAccount ? Number(showTonAsset) + Number(showUsdtAsset && usdtAmount !== null) : null;
-  const totalValueUsd = tonValueUsd !== null || usdtValueUsd !== null
+  const verifiedAssetCount = tonAccount ? Number(showTonAsset && tonBalance !== null) + Number(showUsdtAsset && usdtAmount !== null) : null;
+  const totalValueUsd = tonValueUsd !== null && usdtValueUsd !== null
     ? (tonValueUsd ?? 0) + (usdtValueUsd ?? 0) : null;
   const formatUsd = (value: number) => value.toLocaleString(locale, {
     style: "currency", currency: "USD", maximumFractionDigits: 2
@@ -971,9 +976,9 @@ export default function Home() {
     const amountNano = parseTonAmountToNano(sendAmount);
     if (recipient === null) { setSendMessage(t("Enter a valid TON address.")); return; }
     if (amountNano === null) { setSendMessage(t("Enter an amount greater than zero with up to 9 decimal places.")); return; }
-    const balanceFetchedAt = tonAccount ? Date.parse(tonAccount.fetchedAt) : Number.NaN;
+    const balanceFetchedAt = tonAccount?.fetchedAt ? Date.parse(tonAccount.fetchedAt) : Number.NaN;
     const balanceAge = Date.now() - balanceFetchedAt;
-    if (!tonAccount || !/^[0-9]+$/.test(tonAccount.balanceNano) || !Number.isFinite(balanceFetchedAt) || balanceAge < 0 || balanceAge > 120_000) {
+    if (!tonAccount?.balanceNano || !/^[0-9]+$/.test(tonAccount.balanceNano) || !Number.isFinite(balanceFetchedAt) || balanceAge < 0 || balanceAge > 120_000) {
       setSendMessage(t("Unable to verify the current wallet balance. Refresh wallet data and try again."));
       setRefreshKey((key) => key + 1);
       return;
@@ -1106,7 +1111,7 @@ export default function Home() {
 
         {mode === "personal" && connectedAddress && !mainnet && <p role="alert">{t("Switch your connected wallet to TON mainnet before sending.")}</p>}
         {mode === "personal" && <section className="total-card">
-          <div><p className="overline">{t("TOTAL WALLET ASSETS")}</p><div className="total-value">{tonBalance ?? "—"} <small>TON</small></div>{totalValueUsd !== null && <p className="usd-estimate">≈ {formatUsd(totalValueUsd)} {t("estimated portfolio value")}</p>}<p className="muted">{tonLoading ? t("Loading verified on-chain balance…") : tonError || (address && !telegramUserId && telegramAuthWarning ? telegramAuthWarning : address ? t("Read-only data from TON mainnet.") : t("Connect a wallet to load your on-chain balance."))}</p></div>
+          <div><p className="overline">{t("TOTAL WALLET ASSETS")}</p><div className="total-value">{tonBalance ?? "—"} <small>TON</small></div>{totalValueUsd !== null && <p className="usd-estimate">≈ {formatUsd(totalValueUsd)} {t("estimated portfolio value")}</p>}<p className="muted">{tonLoading ? t("Loading verified on-chain balance…") : tonAccount && tonBalance === null ? t("Could not load TON data.") + " " + t("Retry later") : tonError || (address && !telegramUserId && telegramAuthWarning ? telegramAuthWarning : address ? t("Read-only data from TON mainnet.") : t("Connect a wallet to load your on-chain balance."))}</p></div>
           <div className="quick-actions">
             <button type="button" disabled={!address} onClick={() => { setSendOpen((value) => !value); setReceiveOpen(false); setSendMessage(""); }} title={t("Send TON from your connected wallet")}>↗ <span>{t("Withdraw")}</span></button>
             <button type="button" disabled={!address} onClick={() => { setReceiveOpen((value) => !value); setSendOpen(false); }} title={t("Show your TON receive address")}>＋ <span>{t("Receive")}</span></button>
@@ -1183,10 +1188,10 @@ export default function Home() {
         </section>}
         {mode === "personal" && (active === "Accounts" || active === "Home") && <div className="content-grid">
           <section className="data-card asset-card">
-            <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? t("My assets") : t("Connected wallet")}</h2></div><div className="asset-card-actions"><span className="count">{verifiedAssetCount === null ? "—" : `${verifiedAssetCount} ${t(verifiedAssetCount === 1 ? "ASSET" : "ASSETS")}`}</span>{address && <button className="refresh-button" onClick={() => setRefreshKey((key) => key + 1)} disabled={tonLoading}>{tonLoading ? t("Refreshing…") : t("Refresh ↻")}</button>}</div></div>
+            <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? t("My assets") : t("Connected wallet")}</h2></div><div className="asset-card-actions"><span className="count">{!verifiedAssetCount ? "—" : `${verifiedAssetCount} ${t(verifiedAssetCount === 1 ? "ASSET" : "ASSETS")}`}</span>{address && <button className="refresh-button" onClick={() => setRefreshKey((key) => key + 1)} disabled={tonLoading}>{tonLoading ? t("Refreshing…") : t("Refresh ↻")}</button>}</div></div>
             <div className="asset-filters">{(["All", "Stablecoins", "Crypto"] as const).map(filter => <button key={filter} type="button" className={assetFilter === filter ? "filter-active" : ""} aria-pressed={assetFilter === filter} onClick={() => setAssetFilter(filter)}>{t(filter)}</button>)}<span className="filter-note">{t("Verified data only")}</span></div>
             <div className="table-head"><span>{t("ASSET")}</span><span>{t("BALANCE")}</span><span>{t("PRICE")}</span><span>{t("ALLOCATION")}</span></div>
-            {tonAccount ? <div className="asset-rows">{showTonAsset && <div className="asset-live-row"><span><b>{t("Toncoin")}</b><small>{t("TON · TON mainnet")}</small></span><b>{tonBalance} TON</b><small>{tonAccount.priceUsd !== null ? `${formatUsd(tonAccount.priceUsd)} / TON` : t("Market price unavailable")}</small><small className="asset-allocation">{formatAllocation(tonValueUsd)}</small></div>}{showUsdtAsset && usdtAmount !== null && <div className="asset-live-row"><span><b>Tether USD</b><small>{t("USDT · verified TON jetton")}</small></span><b>{usdtBalance} USDT</b><small>{tonAccount.usdtPriceUsd !== null ? `${formatUsd(tonAccount.usdtPriceUsd)} / USDT` : t("Market price unavailable")}</small><small className="asset-allocation">{formatAllocation(usdtValueUsd)}</small></div>}{showUsdtAsset && tonAccount.usdtBalance === null && <div className="asset-live-row"><span><b>Tether USD</b><small>{t("USDT · TON mainnet")}</small></span><b>{t("Unavailable")}</b><small>{t("Jetton data provider did not return a verified balance.")}</small><small>{t("Retry later")}</small></div>}</div> : <div className="empty-assets"><span className="empty-mark">◇</span><b>{tonLoading ? t("Loading wallet data") : address ? t("Unavailable") : t("No verified assets to display")}</b><small>{tonError || (address && !telegramUserId && telegramAuthWarning ? telegramAuthWarning : t("Connect a wallet to load supported assets."))}</small></div>}
+            {tonAccount ? <div className="asset-rows">{showTonAsset && <div className="asset-live-row"><span><b>{t("Toncoin")}</b><small>{t("TON · TON mainnet")}{tonBalance === null && " · W_PROVIDER"}</small></span><b>{tonBalance !== null ? `${tonBalance} TON` : t("Unavailable")}</b><small>{tonAccount.priceUsd !== null ? `${formatUsd(tonAccount.priceUsd)} / TON` : t("Market price unavailable")}</small><small className="asset-allocation">{formatAllocation(tonValueUsd)}</small></div>}{showUsdtAsset && usdtAmount !== null && <div className="asset-live-row"><span><b>Tether USD</b><small>{t("USDT · verified TON jetton")}</small></span><b>{usdtBalance} USDT</b><small>{tonAccount.usdtPriceUsd !== null ? `${formatUsd(tonAccount.usdtPriceUsd)} / USDT` : t("Market price unavailable")}</small><small className="asset-allocation">{formatAllocation(usdtValueUsd)}</small></div>}{showUsdtAsset && tonAccount.usdtBalance === null && <div className="asset-live-row"><span><b>Tether USD</b><small>{t("USDT · TON mainnet")} · W_PROVIDER</small></span><b>{t("Unavailable")}</b><small>{t("Jetton data provider did not return a verified balance.")}</small><small>{t("Retry later")}</small></div>}</div> : <div className="empty-assets"><span className="empty-mark">◇</span><b>{tonLoading ? t("Loading wallet data") : address ? t("Unavailable") : t("No verified assets to display")}</b><small>{tonError || (address && !telegramUserId && telegramAuthWarning ? telegramAuthWarning : t("Connect a wallet to load supported assets."))}</small></div>}
           </section>
 
           <section className="data-card transactions-card">

@@ -130,3 +130,26 @@ test('expired or future balance cache entries cannot appear fresh, and malformed
   assert.equal(second.fetchedAt,first.fetchedAt);
   assert.equal(calls.filter(url => url.endsWith('/getAddressBalance')).length,2);
 });
+
+
+test('native provider failure does not fabricate a zero balance or hide cached tokens and history', async () => {
+  const { cache } = stub(() => new Response(null, {status:429}));
+  const at = Date.now();
+  cache.set('bankster:ton-account:jettons:' + address + ':v2', {at, payload:{balances:[]}});
+  cache.set('bankster:ton-account:transactions:' + address + ':v2', {at, payload:{transactions:[]}});
+  const data = await getTonAccount({address},ctx);
+  assert.equal(data.balanceNano,null);
+  assert.equal(data.fetchedAt,null);
+  assert.equal(data.usdtBalance,'0');
+  assert.equal(data.usdtFetchedAt,new Date(at).toISOString());
+  assert.equal(data.transactionsAvailable,true);
+});
+
+test('both providers unavailable: no verified amounts and no claim of empty history', async () => {
+  const { calls } = stub(() => new Response(null,{status:429}));
+  const data = await getTonAccount({address},ctx);
+  assert.equal(data.balanceNano,null);
+  assert.equal(data.usdtBalance,null);
+  assert.equal(data.transactionsAvailable,false);
+  assert.equal(calls.length,2);
+});

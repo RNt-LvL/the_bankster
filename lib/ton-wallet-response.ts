@@ -10,10 +10,13 @@ export function isCurrentTonWalletResponse(value: unknown, rawAddress: string): 
     return atomic(tx.incomingNano) && (timestamp === null || (typeof timestamp === 'number' && Number.isFinite(timestamp) && timestamp > 0)) &&
       Array.isArray(tx.outgoing) && tx.outgoing.every((item: unknown) => item !== null && typeof item === 'object' && atomic((item as Record<string,unknown>).nano));
   };
-  return data.address === rawAddress.toLowerCase() && atomic(data.balanceNano) &&
+  const native = data.balanceNano === null ? data.fetchedAt === null :
+    atomic(data.balanceNano) && typeof data.fetchedAt === "string" && Number.isFinite(Date.parse(data.fetchedAt));
+  return data.address === rawAddress.toLowerCase() && native &&
     (data.usdtBalance === null || atomic(data.usdtBalance)) &&
-    Array.isArray(data.transactions) && data.transactions.every(txShape) && typeof data.fetchedAt === "string" &&
-    Number.isFinite(Date.parse(data.fetchedAt));
+    Array.isArray(data.transactions) && data.transactions.every(txShape) &&
+    (data.transactionsAvailable === undefined || typeof data.transactionsAvailable === 'boolean') &&
+    (data.transactionsAvailable !== false || data.transactions.length === 0);
 }
 
 /** Render the on-chain amount without float rounding or suppression of dust. */

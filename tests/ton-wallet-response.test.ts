@@ -33,3 +33,12 @@ test('rejects malformed atomic amounts in transaction replies', () => {
   assert.equal(isCurrentTonWalletResponse({...account,transactions:[{...tx,incomingNano:'not-a-number'}]},address),false);
   assert.equal(isCurrentTonWalletResponse({...account,transactions:[{...tx,outgoing:[null]}]},address),false);
 });
+
+
+test('partial snapshots distinguish unavailable balances from zero and never imply fresh native funds', () => {
+  const partial = {...account, balanceNano:null, fetchedAt:null, usdtBalance:'123', transactionsAvailable:false};
+  assert.ok(isCurrentTonWalletResponse(partial, address));
+  assert.equal(isCurrentTonWalletResponse({...partial, fetchedAt:account.fetchedAt},address),false);
+  assert.equal(isCurrentTonWalletResponse({...partial, balanceNano:'0'},address),false);
+  assert.equal(isCurrentTonWalletResponse({...partial, transactions:[{incomingNano:'0',timestamp:null,outgoing:[]}]},address),false);
+});
