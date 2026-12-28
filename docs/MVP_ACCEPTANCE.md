@@ -305,3 +305,13 @@ replays and checkpoints, plus owners, effective table grants, row policies and
 custom triggers. It rejects a one-microsecond change after the snapshot.
 This tests PostgreSQL recovery only, not a SQLite write replay, restoring to a
 new cluster without existing roles, or a synchronized production backup.
+
+### In-flight writes (disposable stores only)
+
+Run `node tests/rehearsals/inflight-sqlite.mjs` and, with PostgreSQL 17 tools
+on PATH as an unprivileged user, `bash tests/rehearsals/inflight-freeze.sh`.
+The SQLite test uses two connections and synthetic tables; it checks lock
+contention, rollback and 60 denied writes. PostgreSQL waits for a concurrent
+write before installing 18 barriers in one transaction. A lock timeout leaves
+no partial barriers. Session and replay data stay separate. These are separate
+local drills, not a simultaneous freeze or a live cutover procedure.
