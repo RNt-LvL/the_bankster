@@ -12,6 +12,7 @@ import { transactionExplorerLink, formatAtomicAmount, isCurrentTonHistory, isCur
 import { tonConnectRecipient, parseTonAmountToNano } from "../lib/ton-transfer.ts";
 import { isOverdueInvoice } from "../lib/invoice-status.ts";
 import { describeLaunchOrigin, describeTelegramFailure, getTelegramLaunchData, getTelegramServerlessClient, getVerifiedTelegramUserId, loadVerifiedSession, TELEGRAM_AUTH_REVISION, TELEGRAM_REOPEN_URL } from "../lib/telegram-serverless.ts";
+import { authWarningText, type AuthWarning } from "../lib/telegram-auth-copy.ts";
 import { banksterApiFetch } from "../lib/serverless-api.ts";
 
 type TelegramMiniApp = { ready: () => void; expand: () => void; initData?: string };
@@ -101,7 +102,8 @@ export default function Home() {
   const [languageLoaded, setLanguageLoaded] = useState(false);
   const [telegramUserId, setTelegramUserId] = useState<number | null>(null);
   const [startingGateway, setStartingGateway] = useState(false);
-  const [telegramAuthWarning, setTelegramAuthWarning] = useState("");
+  const [authWarning, setAuthWarning] = useState<AuthWarning | null>(null);
+  const telegramAuthWarning = authWarningText(language, authWarning);
   const [telegramAuthRetryKey, setTelegramAuthRetryKey] = useState(0);
   const t = (value: string) => TRANSLATIONS[language][value] ?? value;
   const locale = ({ en: "en-US", zh: "zh-CN", hi: "hi-IN", es: "es-ES", ar: "ar", ru: "ru-RU", tt: "tt-RU" } as Record<Language, string>)[language];
@@ -160,7 +162,8 @@ export default function Home() {
   const [organizationId, setOrganizationId] = useState<string | null>(null);
   const [organizations, setOrganizations] = useState<UserOrganization[]>([]);
   const [selectedOrganizationId, setSelectedOrganizationId] = useState<string | null>(null);
-  const [storageWarning, setStorageWarning] = useState("");
+  const [workspaceWarning, setStorageWarning] = useState("");
+  const storageWarning = telegramUserId ? workspaceWarning : telegramAuthWarning;
   const [backupMessage, setBackupMessage] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
@@ -288,7 +291,6 @@ export default function Home() {
         setOrganizations([]);
         setDemoCustomers([]);
         setDemoInvoices([]);
-        setStorageWarning(telegramAuthWarning);
         return;
       }
       if (mode !== "business") return;
@@ -390,7 +392,7 @@ export default function Home() {
       controller.abort();
       if (workspaceEpochRef.current === workspaceEpoch) workspaceEpochRef.current += 1;
     };
-  }, [mode, telegramUserId, telegramAuthWarning, workspaceReloadKey, selectedOrganizationId]);
+  }, [mode, telegramUserId, authWarning, workspaceReloadKey, selectedOrganizationId]);
 
   useEffect(() => {
     if (mode !== "business" || active !== "Audit log" || !storageReady || !organizationId) return;
@@ -878,26 +880,25 @@ export default function Home() {
       });
       if (controller.signal.aborted) return;
       if (!serverlessClient) {
-        setTelegramAuthWarning(`${!getTelegramLaunchData()
-          ? "Telegram не передал данные входа. Закройте окно и откройте приложение заново из бота. · TG_NO_LAUNCH"
-          : "Связь с Telegram Serverless недоступна. · TG_NO_TRANSPORT"} · ${describeLaunchOrigin(window.location.origin)} · ${TELEGRAM_AUTH_REVISION}`);
+        const missing = !getTelegramLaunchData();
+        setAuthWarning({ kind: missing ? "launch" : "transport", diagnostic: `${missing ? "TG_NO_LAUNCH" : "TG_NO_TRANSPORT"} · ${describeLaunchOrigin(window.location.origin)} · ${TELEGRAM_AUTH_REVISION}` });
         return;
       }
       const profile: unknown = await loadVerifiedSession(serverlessClient, getTelegramLaunchData(), controller.signal);
       if (controller.signal.aborted) return;
       const verifiedUserId = getVerifiedTelegramUserId(profile);
       if (verifiedUserId === null) {
-        setTelegramAuthWarning(`Telegram Serverless не подтвердил профиль. · TG_PROFILE · ${describeLaunchOrigin(window.location.origin)} · ${TELEGRAM_AUTH_REVISION}`);
+        setAuthWarning({ kind: "profile", diagnostic: `TG_PROFILE · ${describeLaunchOrigin(window.location.origin)} · ${TELEGRAM_AUTH_REVISION}` });
         return;
       }
-      setTelegramAuthWarning("");
+      setAuthWarning(null);
       setTelegramUserId(verifiedUserId);
     };
 
     loadSession().catch((error: unknown) => {
       if (!controller.signal.aborted) {
         const code = describeTelegramFailure(error);
-        setTelegramAuthWarning(`Не удалось подтвердить вход через Telegram. · ${code} · ${describeLaunchOrigin(window.location.origin)} · ${TELEGRAM_AUTH_REVISION}`);
+        setAuthWarning({ kind: "rejected", diagnostic: `${code} · ${describeLaunchOrigin(window.location.origin)} · ${TELEGRAM_AUTH_REVISION}` });
       }
     }).finally(() => { if (!controller.signal.aborted) setStartingGateway(false); });
     return () => controller.abort();
@@ -972,7 +973,7 @@ export default function Home() {
       })
       .finally(() => { if (!controller.signal.aborted) setTonLoading(false); });
     return () => { controller.abort(); clearTimeout(historyTimer); };
-  }, [address, rawAddress, refreshKey, telegramUserId, telegramAuthWarning]);
+  }, [address, rawAddress, refreshKey, telegramUserId, authWarning]);
 
   const tonAmount = tonAccount?.balanceNano != null ? Number(tonAccount.balanceNano) / 1_000_000_000 : null;
   const tonBalance = tonAccount?.balanceNano != null ? formatAtomicAmount(tonAccount.balanceNano, 9, locale) : null;
@@ -1099,7 +1100,7 @@ export default function Home() {
 
   function retryBusinessConnection() {
     if (telegramUserId === null) {
-      setTelegramAuthWarning("");
+      setAuthWarning(null);
       setTelegramAuthRetryKey((value) => value + 1);
     } else {
       setWorkspaceReloadKey((value) => value + 1);
