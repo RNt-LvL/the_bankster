@@ -1,3 +1,4 @@
+import { guardTestnetWrites } from "./ton-testnet-write-guard.js";
 import { getVerifiedTelegramUserId, matchesVerifiedTelegramIdentity } from "./authorization.js";
 import { BANKSTER_BACKEND } from "./backend-config.js";
 import { utf8Encode } from "./encoding.js";
@@ -116,7 +117,7 @@ export async function dispatchBanksterApiCore(route, input, ctx, dependencies) {
     if (localOrg) {
       return await handleTonTestnetSQLite({
         route, method: input.method, query, body, telegramUserId: verifiedUserId,
-        db, fetch, tasks
+        db: guardTestnetWrites(db, organizationId, verifiedUserId), fetch, tasks
       });
     }
     return response(503, { error: "sqlite_route_unavailable" });
