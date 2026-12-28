@@ -145,3 +145,20 @@ A successful build/CI run does not replace live wallet testing, security review,
 The merged asset-ledger foundation provides `GET /api/ton/testnet-deposits?address=<wallet>` for read-only inspection and an authenticated `POST /api/ton/testnet-deposits` sync path. The POST requires a valid Telegram session, an active server-side session record, same-origin request validation, and owner/admin/accountant membership in the supplied organization. It queries TON Center testnet and persists only native TON inbound observation facts through narrowly scoped SECURITY DEFINER database functions. Each organization is limited to 50 watched addresses; watch addresses and immutable observation rows are tenant-isolated by RLS, and repeated transaction hashes are ignored. Authenticated `GET /api/ton/testnet-observations?organizationId=<id>` returns the tenant's stored observation history (optionally filtered by `address` and capped at 100 rows). Responses remain explicitly marked `observationOnly: true` and `ledgerCredited: false`. No asset account, customer balance, ledger entry, withdrawal, custody key, or staking action is created. Migrations `0014_ton_testnet_pagination_cursor.sql` and `0015_ton_testnet_backfill_completion.sql` store a tenant-scoped TON Center `lt` + `hash` cursor and a durable historical-backfill completion marker per watched address. Each authenticated sync reads one page of up to 100 chain transactions, persists inbound observations and advances the cursor in one database transaction. A short page marks the current history edge; later syncs poll only the newest page and do not restart the historical backfill. This is bounded page-by-page testnet history backfill, not a production chain indexer: no chain finality/reorg policy, archival-history guarantee, USDT jetton support, or automatic ledger posting is implemented. It must not be used to represent mainnet deposits or proof of customer funds.
 
 The B2B workspace now includes a localized **Deposits** view for syncing a public TON testnet address and reviewing the organization's saved observations. The view is explicitly marked testnet-only and observation-only. It does not display these transfers as customer balances. Each sync reads up to 100 TON testnet transactions and the UI indicates whether an older page remains; repeat syncs to continue the bounded historical backfill. Do not use it as a production deposit monitor.
+
+## Telegram Serverless relay on Render
+
+Deploy the relay to the verified `the-bankster-preview` service before enabling
+it in the Mini App. The relay needs no new secrets or database configuration.
+Use the selected revision of this branch; do not assume the service follows
+`main`. Preserve its existing service settings for rollback.
+
+```bash
+node scripts/check-render-relay.mjs
+```
+
+This checks readiness, CORS and Telegram's rejection of a deliberately
+invalid launch, without a real session or any writes. A 404, startup page or
+wrong origin is a stop condition. Run regional probes from the affected
+networks and verify a genuine Telegram owner launch separately. Do not send
+launch data, customer information or configuration secrets to the probes.
