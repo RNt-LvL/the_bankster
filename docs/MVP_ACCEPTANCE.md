@@ -122,8 +122,10 @@ is an additional path for the existing Render frontend, not a new Mini App or
 source of truth. Deploy [PR #61](https://github.com/RNt-LvL/the_bankster/pull/61)
 first. Confirm its production OPTIONS returns 204 with the exact app origin,
 a `text/plain` POST with an invalid TMA credential returns JSON 401 from Telegram,
-and a foreign Origin returns 403 without CORS. Repeat the synthetic POST in the
-networks affected by the previous 403/timeouts. Do not publish TG-10 before
+and a foreign Origin returns 403 without CORS. Check OPTIONS in the
+networks affected by the previous 403/timeouts. Run the synthetic POST from a browser;
+network probes that only support GET, HEAD and OPTIONS cannot verify a POST.
+Do not publish TG-10 before
 these checks pass. No database or bot settings change is needed.
 
 On the Render frontend, only the profile lookup may try Neon, then the second
