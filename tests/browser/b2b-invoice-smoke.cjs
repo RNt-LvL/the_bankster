@@ -122,6 +122,10 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   }, checkNew);
   await page.goto(base + '/#tgWebAppData=synthetic-no-credentials'); await page.locator('main').waitFor();
   const widths=async()=>await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
+  const exportOnly = process.env.BANKSTER_SMOKE_EXPORT_ONLY === '1';
+  let personal;
+  if (exportOnly) await page.getByText("Toncoin",{exact:true}).waitFor();
+  if (!exportOnly) {
   await page.getByText('Toncoin',{exact:true}).waitFor();
   assert.equal((await page.locator('.page-heading .demo-pill').innerText()).trim(),'TON · MAINNET');
   assert.equal(await page.locator('.mobile-header .preview-tag').count(),0);
@@ -247,7 +251,8 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   assert.equal(transaction.from,'0:'+'1'.repeat(64));
   assert.deepEqual(transaction.messages,[{address:'EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c',amount:'1000000001'}]);
   await send.getByRole('button',{name:'Close',exact:true}).click();
-  const personal = await widths(); assert.equal(personal[0],personal[1]);
+  personal = await widths(); assert.equal(personal[0],personal[1]);
+  }
   const workspaceCalls = () => page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='b2bWorkspace').map(x=>x.input.method));
   assert.deepEqual(await workspaceCalls(), [], 'personal mode does not contact the business workspace');
   const mobile = await page.locator('.mobile-workspace-controls').isVisible();
@@ -267,13 +272,49 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   await page.getByRole('button',{name:'Compare with Telegram'}).waitFor();
   await page.getByText('Your role: Owner',{exact:true}).waitFor();
   assert.deepEqual(await workspaceCalls(), checkNew ? ['POST','GET'] : ['GET']);
+  const exportButton = page.getByRole('button',{name:'Customers & invoices ↓'});
+  let data;
+  if (process.env.BANKSTER_WEBKIT === '1') {
+    // WebKit's simulator cannot persist a blob download. Inspect the requested
+    // file without assuming that a Telegram webview can save it.
+    await page.evaluate(()=>{
+      const click = HTMLAnchorElement.prototype.click;
+      const create = URL.createObjectURL;
+      URL.createObjectURL = function(blob) {
+        const url = create.call(this,blob);
+        window.fixture.blob = blob;
+        return url;
+      };
+      HTMLAnchorElement.prototype.click = function() {
+        if (!this.download.startsWith('bankster-customers-invoices-')) return click.call(this);
+        window.fixture.file = window.fixture.blob.text().then(JSON.parse);
+      };
+    });
+    await exportButton.click();
+    data = await page.evaluate(()=>window.fixture.file);
+  } else {
+    const [download] = await Promise.all([page.waitForEvent('download',{timeout:9000}),exportButton.click()]);
+    data = JSON.parse(fs.readFileSync(await download.path(),'utf8'));
+  }
+  assert.equal(data.organizationId,'synthetic-org');
+  assert.equal(data.scope,'loaded_customers_and_invoices');
+  assert.equal(data.customers.length,2);
+  assert.ok(data.invoices.length>0);
+  assert.deepEqual(Object.keys(data).sort(),['customers','exportedAt','format','invoices','organizationId','scope','version']);
   await page.getByRole('button',{name:'Compare with Telegram'}).click();
-  await page.getByText('Records match. Storage unchanged.').waitFor({timeout:4000});
+  await page.getByText('Checked organization records match. Storage unchanged.').waitFor({timeout:4000});
   assert.equal(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='b2bMigrationImport' && x.input.body.verifyOnly===true).length),1);
   await page.evaluate(()=>{window.fixture.replicaFailure={status:409,payload:{error:'replica_not_ready'}};});
   await page.getByRole('button',{name:'Compare with Telegram'}).click();
   await page.getByText('This organization has no completed Telegram copy. Neon remains the active database.').waitFor({timeout:4000});
   assert.equal(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='b2bMigrationImport' && x.input.body.verifyOnly===true).length),2);
+  if (exportOnly) {
+    assert.deepEqual(errors,[]);
+    const [viewport,content] = await widths();
+    assert.equal(viewport,content);
+    console.log(`${mode} ${width}px: scoped export and comparison checked`);
+    continue;
+  }
   if(mobile) await page.locator('.mobile-workspace-controls select').last().selectOption('Invoices');
   else await page.getByRole('button',{name:/Invoices$/}).click();
   await page.getByRole('button',{name:'View invoice',exact:true}).click();
@@ -358,7 +399,7 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   assert.equal(personal[0], width);
   console.log(`${mode} ${width}px: exact TON/USDT, simulated share, transfer and receipt; no overflow`);
   } finally {
-    await page.unrouteAll({behavior:'ignoreErrors'});
+    if (!page.isClosed()) await page.unrouteAll({behavior:'ignoreErrors'}).catch(()=>{});
     await context.close();
   }
 }

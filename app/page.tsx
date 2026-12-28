@@ -76,7 +76,7 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {"en":{"Invitatio
 
 const REPLICA_MESSAGES: Record<string, [string, string]> = {
   busy: ["Сравниваем записи…", "Comparing records…"],
-  match: ["Данные совпадают. Хранилище не изменено.", "Records match. Storage unchanged."],
+  match: ["Проверенные записи организации совпадают. Хранилище не изменено.", "Checked organization records match. Storage unchanged."],
   replica_mismatch: ["Данные различаются. Хранилище не изменено.", "Records differ. Storage unchanged."],
   replica_not_ready: ["Для этой организации нет завершённой копии в Telegram. Рабочие данные остаются в Neon.", "This organization has no completed Telegram copy. Neon remains the active database."],
   owner_required: ["Сверка доступна только текущему владельцу организации.", "Only the current organization owner can compare records."],
@@ -746,10 +746,13 @@ export default function Home() {
     }
   }
 
-  function exportWorkspaceBackup() {
+  function exportWorkspaceLists() {
+    if (!organizationId || !storageReady || b2bSaving || invoiceVoidingId || customerDeletingId) return;
     const backup = {
       format: "the-bankster-b2b-backup",
       version: 1,
+      organizationId,
+      scope: "loaded_customers_and_invoices",
       exportedAt: new Date().toISOString(),
       customers: demoCustomers,
       invoices: demoInvoices,
@@ -758,10 +761,10 @@ export default function Home() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `the-bankster-b2b-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `bankster-customers-invoices-${new Date().toISOString().slice(0, 10)}.json`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setBackupMessage("Backup exported. Keep this file somewhere safe.");
+    setBackupMessage(language === "ru" ? "Запрошено скачивание JSON. Проверьте папку загрузок. Храните файл с данными клиентов в безопасном месте." : "JSON download requested. Check your downloads and keep customer data private.");
   }
 
   async function addDemoCustomer(event: React.FormEvent<HTMLFormElement>) {
@@ -1211,12 +1214,14 @@ export default function Home() {
             : t("Loading…")}</p>}
         </section>}
         {mode === "business" && storageReady && active === "Overview" && <section className="business-overview">
-          <div className="business-overview-heading"><div><p className="overline">{t("BUSINESS WORKSPACE")}</p><h2>{t("Company operations")}</h2>{organizations.length > 1 && <label className="organization-switcher">{t("Organization")}<select value={selectedOrganizationId ?? organizationId ?? ""} disabled={!storageReady} onChange={(event) => setSelectedOrganizationId(event.target.value)}>{organizations.map((organization) => <option key={organization.organizationId} value={organization.organizationId}>{organization.name} · {roleLabel(organization.role)}</option>)}</select></label>}</div><div className="demo-heading-actions"><span className="setup-status">{storageWarning ? t(telegramUserId ? "WORKSPACE UNAVAILABLE" : "TELEGRAM LOGIN REQUIRED") : storageReady ? t("SERVER DATABASE") : t("Loading…")}</span><button type="button" className="export-button" onClick={exportWorkspaceBackup} disabled={!storageReady}>{t("Backup ↓")}</button></div></div>
+          <div className="business-overview-heading"><div><p className="overline">{t("BUSINESS WORKSPACE")}</p><h2>{t("Company operations")}</h2>{organizations.length > 1 && <label className="organization-switcher">{t("Organization")}<select value={selectedOrganizationId ?? organizationId ?? ""} disabled={!storageReady} onChange={(event) => setSelectedOrganizationId(event.target.value)}>{organizations.map((organization) => <option key={organization.organizationId} value={organization.organizationId}>{organization.name} · {roleLabel(organization.role)}</option>)}</select></label>}</div><div className="demo-heading-actions"><span className="setup-status">{storageWarning ? t(telegramUserId ? "WORKSPACE UNAVAILABLE" : "TELEGRAM LOGIN REQUIRED") : storageReady ? t("SERVER DATABASE") : t("Loading…")}</span><button type="button" className="export-button" onClick={exportWorkspaceLists} disabled={!storageReady || b2bSaving || !!invoiceVoidingId || !!customerDeletingId}>{language === "ru" ? "Клиенты и счета ↓" : "Customers & invoices ↓"}</button></div></div>
+          <p className="business-note">{language === "ru" ? "В JSON попадут только загруженные клиенты и счета. Это не резервная копия базы." : "JSON includes only loaded customers and invoices. It is not a database backup."}</p>
           {currentOrganizationRole && <p className="business-note">{language === "ru" ? "Ваша роль" : "Your role"}: <strong>{roleLabel(currentOrganizationRole)}</strong></p>}
           {organizationId && currentOrganizationRole === "owner" && <div>
             <button type="button" className="export-button" disabled={comparison?.state === "busy"} onClick={() => void checkReplica(organizationId)}>
               {language === "ru" ? "Сверить данные с Telegram" : "Compare with Telegram"}
             </button>
+            {comparison && comparison.org === organizationId && comparison.state === "match" && <p className="business-note">{language === "ru" ? "Сверка не охватывает другие организации, общие контрольные точки и служебные данные." : "Other organizations, global checkpoints and system data are outside this check."}</p>}
             {comparison && comparison.org === organizationId && <p role="status">{REPLICA_MESSAGES[comparison.state][language === "ru" ? 0 : 1]}</p>}
           </div>}
           <div className="business-metrics">
