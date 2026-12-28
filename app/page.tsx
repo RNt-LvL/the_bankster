@@ -907,6 +907,17 @@ export default function Home() {
       : t("Date unavailable");
   }
 
+  const activityEmpty = <div className="empty-transactions" role="status">
+    <span className="empty-mark" aria-hidden="true">⌁</span>
+    <b>{tonLoading ? t("Loading activity") : address && tonAccount?.transactionsAvailable !== true
+      ? t("Unavailable") : t("No verified transactions")}</b>
+    <small>{!address ? t("Connect a wallet to view on-chain activity.")
+      : tonLoading ? null
+      : !telegramUserId && telegramAuthWarning ? telegramAuthWarning
+      : tonError || t(tonAccount?.transactionsAvailable === true
+        ? "No recent transactions returned by TON." : "Retry later")}</small>
+  </div>;
+
   async function copyAddress() {
     if (!address) return;
     try {
@@ -1117,13 +1128,13 @@ export default function Home() {
           <section className="data-card transactions-card">
             <div className="card-heading"><div><span className="card-icon">↔</span><h2>{mode === "personal" ? t("Transactions") : t("Wallet activity")}</h2></div><span className="arrow">›</span></div>
             <div className="transaction-head"><span>{t("TYPE")}</span><span>{t("AMOUNT")}</span><span>{t("DATE")}</span></div>
-            {tonAccount?.transactions.length ? <div className="live-transactions">{tonAccount.transactions.map((tx, index) => <div className="live-transaction" key={tx.hash ?? index}><span><b>{tx.outgoing.length ? t("Outgoing") : t("Incoming")}</b><small>{formatTransactionDate(tx.timestamp)}</small></span><span>{tx.outgoing.length ? `−${formatAtomicAmount(tx.outgoing.reduce((sum, item) => sum + BigInt(item.nano), 0n), 9, locale)} TON` : `+${formatAtomicAmount(tx.incomingNano, 9, locale)} TON`}</span><a href={tx.hash ? `https://tonviewer.com/transaction/${tx.hash}` : undefined} target="_blank" rel="noreferrer">{tx.hash ? t("View ↗") : "—"}</a></div>)}</div> : <div className="empty-transactions"><span className="empty-mark">⌁</span><b>{tonLoading ? t("Loading activity") : t("No verified transactions")}</b><small>{tonError || (address ? (tonAccount?.transactionsAvailable === false ? t("Retry later") : t("No recent transactions returned by TON.")) : t("Connect a wallet to view on-chain activity."))}</small></div>}
+            {tonAccount?.transactions.length ? <div className="live-transactions">{tonAccount.transactions.map((tx, index) => <div className="live-transaction" key={tx.hash ?? index}><span><b>{tx.outgoing.length ? t("Outgoing") : t("Incoming")}</b><small>{formatTransactionDate(tx.timestamp)}</small></span><span>{tx.outgoing.length ? `−${formatAtomicAmount(tx.outgoing.reduce((sum, item) => sum + BigInt(item.nano), 0n), 9, locale)} TON` : `+${formatAtomicAmount(tx.incomingNano, 9, locale)} TON`}</span><a href={tx.hash ? `https://tonviewer.com/transaction/${tx.hash}` : undefined} target="_blank" rel="noreferrer">{tx.hash ? t("View ↗") : "—"}</a></div>)}</div> : activityEmpty}
           </section>
         </div>}
         {active === "Activity" && <section className="data-card activity-page">
-          <div className="card-heading"><div><span className="card-icon">↔</span><h2>{t("Recent transactions")}</h2></div><span className="count">{t("TON MAINNET")}</span></div>
+          <div className="card-heading"><div><span className="card-icon">↔</span><h2>{t("Recent transactions")}</h2></div><div className="asset-card-actions"><span className="count">{t("TON MAINNET")}</span>{address && telegramUserId && <button className="refresh-button" type="button" onClick={() => setRefreshKey((key) => key + 1)} disabled={tonLoading}>{tonLoading ? t("Refreshing…") : t("Refresh ↻")}</button>}</div></div>
           <div className="transaction-head"><span>{t("TYPE")}</span><span>{t("AMOUNT")}</span><span>{t("DATE")}</span></div>
-          {tonAccount?.transactions.length ? <div className="live-transactions">{tonAccount.transactions.map((tx, index) => <div className="live-transaction" key={tx.hash ?? index}><span><b>{tx.outgoing.length ? t("Outgoing") : t("Incoming")}</b><small>{formatTransactionDate(tx.timestamp)}</small></span><span>{tx.outgoing.length ? `−${formatAtomicAmount(tx.outgoing.reduce((sum, item) => sum + BigInt(item.nano), 0n), 9, locale)} TON` : `+${formatAtomicAmount(tx.incomingNano, 9, locale)} TON`}</span><a href={tx.hash ? `https://tonviewer.com/transaction/${tx.hash}` : undefined} target="_blank" rel="noreferrer">{tx.hash ? "View ↗" : "—"}</a></div>)}</div> : <div className="empty-transactions"><span className="empty-mark">⌁</span><b>{tonLoading ? t("Loading activity") : t("No verified transactions")}</b><small>{tonError || (address ? (tonAccount?.transactionsAvailable === false ? t("Retry later") : t("No recent transactions returned by TON.")) : t("Connect a wallet to view on-chain activity."))}</small></div>}
+          {tonAccount?.transactions.length ? <div className="live-transactions">{tonAccount.transactions.map((tx, index) => <div className="live-transaction" key={tx.hash ?? index}><span><b>{tx.outgoing.length ? t("Outgoing") : t("Incoming")}</b><small>{formatTransactionDate(tx.timestamp)}</small></span><span>{tx.outgoing.length ? `−${formatAtomicAmount(tx.outgoing.reduce((sum, item) => sum + BigInt(item.nano), 0n), 9, locale)} TON` : `+${formatAtomicAmount(tx.incomingNano, 9, locale)} TON`}</span><a href={tx.hash ? `https://tonviewer.com/transaction/${tx.hash}` : undefined} target="_blank" rel="noreferrer">{tx.hash ? "View ↗" : "—"}</a></div>)}</div> : activityEmpty}
         </section>}
         {mode === "business" && storageReady && active === "Customers" && <section className="data-card workspace-placeholder">
           <div className="card-heading"><div><span className="card-icon">♙</span><h2>{t("Customers")}</h2></div><div className="demo-heading-actions"><span className="count">{t("SERVER DATABASE")}</span><button type="button" className="export-button" onClick={exportCustomers} disabled={!demoCustomers.length}>{t("Export CSV ↓")}</button></div></div>
