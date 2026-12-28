@@ -58,6 +58,9 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
         await page.getByRole('button',{name:'Wallet connected',exact:true}).waitFor();
         assert.equal(await page.evaluate(()=>window.fixture.calls.some(x=>x.name==='getTonAccount')),false);
       }
+      if (name === 'checkInvoiceTransfer' && await page.evaluate(()=>window.fixture.receiptUnavailable === true)) {
+        return r.fulfill({status:503,headers:cors,json:{ok:false,error_type:'PROVIDER_UNAVAILABLE'}});
+      }
       const result = await page.evaluate(({name,input}) => window.fixture.call(name,input), {name,input:relayed?body.input:body});
       return r.fulfill({json:{ok:true,result},headers:cors});
     }
@@ -186,6 +189,11 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   assert.equal(await dialog.locator('.payment-details').textContent({timeout:4000}),caption);
   await dialog.getByRole('button',{name:'Check transfer'}).click();
   await dialog.getByText(/No match in recent events/).waitFor();
+  await page.evaluate(()=>{window.fixture.receiptUnavailable=true;});
+  await dialog.getByRole('button',{name:'Check earlier events'}).click();
+  await dialog.getByText(/Check unavailable/).waitFor();
+  assert.equal(await dialog.getByText(/No match in recent events/).count(),0);
+  await page.evaluate(()=>{window.fixture.receiptUnavailable=false;});
   await page.evaluate(()=>{window.fixture.receiptMatches=[{eventId:'f'.repeat(64),timestamp:1770000000}];});
   await dialog.getByRole('button',{name:'Check earlier events'}).click();
   await dialog.getByText(/Incoming transfer found/).waitFor();

@@ -55,6 +55,6 @@ export default function ReceiptLookup({ address, currency, amount, reference, la
     {matches.length > 1 && <p role="status">{ru ? "Несколько совпадений. Проверьте вручную." : "Multiple matches. Review manually."}</p>}
     {matches.length === 1 && <p role="status">{ru ? "Найден входящий перевод. Сверьте в кошельке: " : "Incoming transfer found. Review in wallet: "}
       {new Date(matches[0].timestamp * 1000).toLocaleString(language)} · <bdi>{matches[0].eventId}</bdi></p>}
-    {scanned !== undefined && matches.length === 0 && <p role="status">{ru ? `На этой странице событий (${scanned}) совпадений нет. Проверьте историю кошелька.` : `No match in recent events (${scanned} on this page). Check wallet history.`}</p>}
+    {!busy && !error && scanned !== undefined && matches.length === 0 && <p role="status">{ru ? `На этой странице событий (${scanned}) совпадений нет. Проверьте историю кошелька.` : `No match in recent events (${scanned} on this page). Check wallet history.`}</p>}
   </>;
 }

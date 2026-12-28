@@ -12,19 +12,39 @@ export function observeInvoice(payload, { address, amount, reference, currency, 
       !/^BK-[0-9a-f]{32}$/.test(reference) || !/^[1-9]\d{0,19}$/.test(amount) || !['TON','USDT'].includes(currency) || (beforeLt !== undefined && !receiptCursor(beforeLt))) return null;
   const kind = currency === 'TON' ? 'TonTransfer' : 'JettonTransfer';
   const matches = [];
+  const seen = new Set();
   for (const event of payload.events.slice(0,20)) {
-    if (event?.in_progress !== false || event.is_scam !== false || !Array.isArray(event.actions) ||
+    if (!event || typeof event.in_progress !== 'boolean' || typeof event.is_scam !== 'boolean' ||
+        !Array.isArray(event.actions) || typeof event.event_id !== 'string' ||
         !/^[a-f0-9]{64}$/i.test(event.event_id) || normalizeTonAddress(event.account?.address) !== address ||
-        !Number.isSafeInteger(event.timestamp) || event.timestamp <= 0) continue;
+        !Number.isSafeInteger(event.timestamp) || event.timestamp <= 0 ||
+        event.timestamp > 8_640_000_000_000) return null;
+    if (event.in_progress || event.is_scam) continue;
+    const eventId = event.event_id.toLowerCase();
+    if (seen.has(eventId)) continue;
+    seen.add(eventId);
     for (const action of event.actions) {
-      if (action?.type !== kind || action.status !== 'ok') continue;
+      if (!action || typeof action.type !== 'string' || !['ok', 'failed'].includes(action.status)) return null;
+      if (action.type !== kind || action.status !== 'ok') continue;
       const transfer = action[kind];
-      if (!transfer || transfer.comment !== reference || transfer.refund || normalizeTonAddress(transfer.recipient?.address) !== address ||
-          !normalizeTonAddress(transfer.sender?.address) || normalizeTonAddress(transfer.sender.address) === address) continue;
-      if (currency === 'USDT' && (!master || normalizeTonAddress(transfer.jetton?.address) !== master || transfer.jetton.decimals !== 6)) continue;
-      if (typeof transfer.amount !== 'string' && !Number.isSafeInteger(transfer.amount)) continue;
+      if (!transfer || typeof transfer !== 'object' || Array.isArray(transfer)) return null;
+      if (transfer.comment !== undefined && typeof transfer.comment !== 'string') return null;
+      if (transfer.comment !== reference || transfer.refund) continue;
+      const recipient = normalizeTonAddress(transfer.recipient?.address);
+      const sender = normalizeTonAddress(transfer.sender?.address);
+      if (!recipient || !sender) return null;
+      if (recipient !== address || sender === address) continue;
+      if (currency === 'USDT') {
+        const token = normalizeTonAddress(transfer.jetton?.address);
+        if (!token || !Number.isSafeInteger(transfer.jetton?.decimals)) return null;
+        if (token !== master || transfer.jetton.decimals !== 6) continue;
+      }
+      if (!(typeof transfer.amount === 'string' && /^\d+$/.test(transfer.amount)) &&
+          !(Number.isSafeInteger(transfer.amount) && transfer.amount >= 0)) return null;
       if (String(transfer.amount) !== amount) continue;
-      matches.push({ eventId: event.event_id, timestamp: event.timestamp });
+      // A repeated event on the same page is counted once; two matching
+      // actions within one event still require manual review.
+      matches.push({ eventId, timestamp: event.timestamp });
     }
   }
   const result = { matches, scanned: Math.min(payload.events.length,20) };
