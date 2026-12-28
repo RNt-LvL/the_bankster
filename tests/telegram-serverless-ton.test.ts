@@ -128,7 +128,7 @@ test("spaces TON provider requests with a shared host cache key", async () => {
       return true;
     }
   };
-  assert.equal(await acquireProviderSlot(cache, "tonapi.io", 5, 0), true);
+  assert.equal(await acquireProviderSlot(cache, "tonapi.io", 5), true);
   assert.deepEqual(calls, [{
     key: "bankster:provider-rate:tonapi.io",
     value: 1,
@@ -138,12 +138,12 @@ test("spaces TON provider requests with a shared host cache key", async () => {
 
 test("fails open when provider limiter cache is unavailable", async () => {
   const cache = { async add() { throw new Error("cache unavailable"); } };
-  assert.equal(await acquireProviderSlot(cache, "tonapi.io", 5, 0), true);
+  assert.equal(await acquireProviderSlot(cache, "tonapi.io", 5), true);
 });
 
 test("rejects a provider slot when another request holds the shared lock", async () => {
   const cache = { async add() { return false; } };
-  assert.equal(await acquireProviderSlot(cache, "tonapi.io", 5, 0), false);
+  assert.equal(await acquireProviderSlot(cache, "tonapi.io", 5), false);
 });
 
 test("rate-limits TON account calls per verified Telegram user", async () => {
