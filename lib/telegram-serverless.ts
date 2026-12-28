@@ -63,7 +63,7 @@ const SERVERLESS_ORIGIN = "https://app8830868593.tgcloud.ai";
 export const TELEGRAM_REOPEN_URL = "https://t.me/bankster_cardbot?startapp=bankster";
 const LEGACY_ORIGIN = "https://bankster-cdn.onrender.com";
 const RELAY_ORIGIN = "https://br-little-pond-bg08380j-banksterrelay.compute.c-9.eu-central-1.aws.neon.tech";
-export const TELEGRAM_AUTH_REVISION = "TG-07";
+export const TELEGRAM_AUTH_REVISION = "TG-08";
 
 type LaunchContext = {
   location: { origin: string; hash: string };
@@ -136,10 +136,14 @@ export function createDirectTelegramServerlessClient(origin: string, signed: str
         let response: Response;
         let text: string;
         try {
-          response = await fetchImpl(`${target}/api/${name}?v=${Date.now()}`, {
-            method: "POST", cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal,
-            headers: { Authorization: "TMA " + btoa(signed), "Content-Type": "application/json", Accept: "application/json" },
-            body: JSON.stringify(input)
+          const authorization = "TMA " + btoa(signed);
+          const relayed = origin === LEGACY_ORIGIN;
+          // A simple POST (no custom headers or query) avoids WebView preflight
+          // failures. The same pinned relay forwards TMA to Telegram unchanged.
+          response = await fetchImpl(`${target}/api/${name}${relayed ? "" : `?v=${Date.now()}`}`, {
+            method: "POST", cache: relayed ? "default" : "no-store", credentials: "omit", redirect: "error", signal: controller.signal,
+            headers: relayed ? { "Content-Type": "text/plain;charset=UTF-8" } : { Authorization: authorization, "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify(relayed ? { authorization, input } : input)
           });
           text = await response.text();
         } catch {

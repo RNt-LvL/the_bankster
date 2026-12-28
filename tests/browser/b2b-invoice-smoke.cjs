@@ -24,10 +24,12 @@ for (const base of [canonical,legacy]) for (const config of [{...devices['iPhone
     if(u.pathname.startsWith('/api/')) {
       assert.equal(u.origin,base===legacy?relay:canonical);
       const cors={'access-control-allow-origin':base,'access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'authorization,content-type'};
-      if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers:cors});
-      assert.equal(r.request().headers().authorization, 'TMA ' + Buffer.from('synthetic-no-credentials').toString('base64'));
+      assert.notEqual(r.request().method(),'OPTIONS','relay must avoid CORS preflight');
+      const body=JSON.parse(r.request().postData());
+      const auth=base===legacy?JSON.parse(r.request().postData()).authorization:r.request().headers().authorization;
+      assert.equal(auth, 'TMA ' + Buffer.from('synthetic-no-credentials').toString('base64'));
       const name = u.pathname.slice(5);
-      const result = await page.evaluate(({name,input}) => window.fixture.call(name,input), {name,input:r.request().postDataJSON()});
+      const result = await page.evaluate(({name,input}) => window.fixture.call(name,input), {name,input:base===legacy?JSON.parse(r.request().postData()).input:body});
       return r.fulfill({json:{ok:true,result},headers:cors});
     }
     if(u.origin !== base) return r.abort();

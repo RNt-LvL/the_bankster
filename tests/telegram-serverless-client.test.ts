@@ -141,8 +141,10 @@ test("legacy origin uses only the pinned project relay, without automatic mutati
   let calls = 0;
   const client = createDirectTelegramServerlessClient("https://bankster-cdn.onrender.com", "opaque-synthetic", async (target, options) => {
     calls++;
-    assert.match(String(target), /^https:\/\/br-little-pond-bg08380j-banksterrelay\.compute\.c-9\.eu-central-1\.aws\.neon\.tech\/api\/b2bCustomers\?v=\d+$/);
-    assert.equal(new Headers(options?.headers).get("Authorization"), `TMA ${btoa("opaque-synthetic")}`);
+    assert.match(String(target), /^https:\/\/br-little-pond-bg08380j-banksterrelay\.compute\.c-9\.eu-central-1\.aws\.neon\.tech\/api\/b2bCustomers$/);
+    assert.equal(new Headers(options?.headers).get("Authorization"), null);
+    assert.equal(new Headers(options?.headers).get("Content-Type"), "text/plain;charset=UTF-8");
+    assert.deepEqual(JSON.parse(String(options?.body)), {authorization: `TMA ${btoa("opaque-synthetic")}`,input:{method:"POST",body:{name:"synthetic"}}});
     assert.equal(options?.credentials, "omit");
     assert.equal(options?.redirect, "error");
     return new Response("", { status: 502 });

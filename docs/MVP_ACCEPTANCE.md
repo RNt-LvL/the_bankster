@@ -74,3 +74,14 @@ NODE_PATH="$fixture_deps/node_modules" node tests/browser/b2b-invoice-smoke.cjs
   at both origins. These checks do not prove a real owner session. Validate
   both signed Telegram launch and wallet operation on the owner's affected
   networks before calling this regional fallback accepted.
+
+### TG-08 transport update
+
+The Render origin uses a CORS-safelisted `text/plain` POST with an opaque TMA
+credential and input in the body, without a cache-busting query or custom
+authorization header. Relay deployment 2 supports this and the previous
+header-based transport. It rejects ambiguous credentials and forwards only the
+validated request shape to Telegram; authorization and endpoint permissions
+are unchanged. Never log the body or credentials. Verify the browser does not
+need an OPTIONS request and that fake launch data is rejected by Telegram.
+The menu URL stays `https://bankster-cdn.onrender.com/` without query parameters.
