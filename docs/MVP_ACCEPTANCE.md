@@ -230,3 +230,20 @@ This is not a production freeze. The projection is not a real Telegram export;
 there is no distributed transaction, no coverage of asset tables, jobs or
 privileged DDL, no live SDK test and no proof of recovery from a host failure.
 No configuration is changed. The production cutover guard remains mandatory.
+
+### Schema coverage and auxiliary write barriers (isolated only)
+
+```sh
+node tests/rehearsals/schema-coverage.mjs "$sandbox/node_modules/@electric-sql/pglite/dist/index.js"
+```
+
+This applies the repository SQL migrations in a disposable PGlite database and
+checks column names against the Telegram schema declaration. There are 18
+shared tables and 18 extra SQLite columns within those tables. PostgreSQL
+sessions and replay records remain separate; SQLite migration markers and
+runtime configuration must not be copied as business data. The test blocks
+77 statements across 11 asset/checkpoint tables, a testnet watch registration
+and six SQLite control writes. The SQLite tables are simplified stand-ins.
+This does not validate production schema, types, record contents, live job
+coordination, or the availability of the trigger mechanism in Telegram.
+The two stores are not switched and no credit is issued.
