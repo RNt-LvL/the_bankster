@@ -223,6 +223,20 @@ This is not a production migration or an audit
 history merge. The fixture has no persistent checkpoint, durable write freeze,
 full data comparison or production archive. No live cutover is permitted.
 
+### Team replay after process loss (isolated only)
+
+The local PostgreSQL runner creates a separate fixture_restart database and a
+file-backed SQLite source. One identity is invited into two organizations. In A,
+removal and a new invitation change viewer to accountant; in B the member stays
+admin. Each scope has its own receipt containing exact source rows and target
+snapshots. The first process exits after inserting B's receipt before commit.
+After a stop and restart of PostgreSQL, a new process verifies A, detects the
+rollback of B, and applies B once. A third process checks both receipts and
+rejects source and target drift independently. The runtime cannot insert a
+foreign receipt or delete a receipt. The fixtures are disposable and the
+receipt contains sensitive fields, so it is not a deployable migration design.
+This does not test a live cutover, a server crash, or loss of both stores.
+
 ### Two-store write barrier and restart (isolated only)
 
 ```sh
