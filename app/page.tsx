@@ -24,15 +24,15 @@ function getTelegramWebApp(): TelegramMiniApp | undefined {
  * Wait briefly for that platform API instead of permanently failing auth on
  * the first React effect tick. Never substitute a browser-provided identity.
  */
-async function waitForTelegramServerlessClient(signal: AbortSignal) {
+async function waitForTelegramServerlessClient(signal: AbortSignal, onColdStart: () => void) {
   const deadline = Date.now() + 6_000;
   while (Date.now() < deadline) {
     if (signal.aborted) return null;
-    const client = getTelegramLaunchData() ? getTelegramServerlessClient() : null;
+    const client = getTelegramLaunchData() ? getTelegramServerlessClient(onColdStart) : null;
     if (client) return client;
     await new Promise<void>((resolve) => window.setTimeout(resolve, 100));
   }
-  return signal.aborted || !getTelegramLaunchData() ? null : getTelegramServerlessClient();
+  return signal.aborted || !getTelegramLaunchData() ? null : getTelegramServerlessClient(onColdStart);
 }
 
 type Mode = "personal" | "business";
@@ -84,6 +84,7 @@ export default function Home() {
   const [language, setLanguage] = useState<Language>("en");
   const [languageLoaded, setLanguageLoaded] = useState(false);
   const [telegramUserId, setTelegramUserId] = useState<number | null>(null);
+  const [startingGateway, setStartingGateway] = useState(false);
   const [telegramAuthWarning, setTelegramAuthWarning] = useState("");
   const [telegramAuthRetryKey, setTelegramAuthRetryKey] = useState(0);
   const t = (value: string) => TRANSLATIONS[language][value] ?? value;
@@ -809,7 +810,9 @@ export default function Home() {
 
     const controller = new AbortController();
     const loadSession = async () => {
-      const serverlessClient = await waitForTelegramServerlessClient(controller.signal);
+      const serverlessClient = await waitForTelegramServerlessClient(controller.signal, () => {
+        if (!controller.signal.aborted) setStartingGateway(true);
+      });
       if (controller.signal.aborted) return;
       if (!serverlessClient) {
         setTelegramAuthWarning(`${!getTelegramLaunchData()
@@ -833,7 +836,7 @@ export default function Home() {
         const code = describeTelegramFailure(error);
         setTelegramAuthWarning(`Не удалось подтвердить вход через Telegram. · ${code} · ${describeLaunchOrigin(window.location.origin)} · ${TELEGRAM_AUTH_REVISION}`);
       }
-    });
+    }).finally(() => { if (!controller.signal.aborted) setStartingGateway(false); });
     return () => controller.abort();
   }, [telegramAuthRetryKey]);
 
@@ -1082,7 +1085,10 @@ export default function Home() {
             <p className="demo-disclaimer" role="alert">{storageWarning}</p>
             {telegramUserId && active === "Team" && acceptInvitationForm}
             <button type="button" className="export-button" onClick={retryBusinessConnection}>{t("Retry connection")}</button>{!telegramUserId && storageWarning && <a className="export-button" href={TELEGRAM_REOPEN_URL} rel="noreferrer" referrerPolicy="no-referrer">{language === "ru" ? "Открыть заново в Telegram" : "Reopen in Telegram"}</a>}
-          </> : <p role="status">{t("Loading…")}</p>}
+          </> : <p role="status">{startingGateway && !telegramUserId
+            ? language === "ru" ? "Запускаем резервное соединение с Telegram. Это может занять около минуты. Не закрывайте приложение."
+              : "Starting the backup connection to Telegram. This can take about a minute. Keep the app open."
+            : t("Loading…")}</p>}
         </section>}
         {mode === "business" && storageReady && active === "Overview" && <section className="business-overview">
           <div className="business-overview-heading"><div><p className="overline">{t("BUSINESS WORKSPACE")}</p><h2>{t("Company operations")}</h2>{organizations.length > 1 && <label className="organization-switcher">{t("Organization")}<select value={selectedOrganizationId ?? organizationId ?? ""} disabled={!storageReady} onChange={(event) => setSelectedOrganizationId(event.target.value)}>{organizations.map((organization) => <option key={organization.organizationId} value={organization.organizationId}>{organization.name} · {t(organization.role === "owner" ? "Owner" : organization.role === "admin" ? "Administrator" : organization.role === "accountant" ? "Accountant" : "Viewer")}</option>)}</select></label>}</div><div className="demo-heading-actions"><span className="setup-status">{storageWarning ? t(telegramUserId ? "WORKSPACE UNAVAILABLE" : "TELEGRAM LOGIN REQUIRED") : storageReady ? t("SERVER DATABASE") : t("Loading…")}</span><button type="button" className="export-button" onClick={exportWorkspaceBackup} disabled={!storageReady}>{t("Backup ↓")}</button></div></div>

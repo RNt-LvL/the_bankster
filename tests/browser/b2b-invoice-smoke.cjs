@@ -27,6 +27,7 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   page.setDefaultTimeout(9_000);
   try {
   const errors = [];
+  let gatewayProbes = 0;
   page.on('pageerror', e=>errors.push(e.message));
   await page.route('**/*',async r=>{
     const u=new URL(r.request().url());
@@ -42,6 +43,15 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
         assert.equal(u.pathname,'/api/bankster-relay/getTelegramProfile');
         assert.equal(r.request().postData(),null);
         assert.equal(r.request().headers().authorization,undefined);
+        gatewayProbes++;
+        if (gatewayProbes === 1) {
+          if (width < 700) await page.locator('.mobile-workspace-controls select').first().selectOption('business');
+          else await page.getByRole('button',{name:'B2B',exact:true}).click();
+          await page.getByText(/Starting the backup connection to Telegram/).waitFor();
+          assert.equal(await page.evaluate(()=>window.fixture.calls.length),0);
+          if (width < 700) await page.locator('.mobile-workspace-controls select').first().selectOption('personal');
+          else await page.getByRole('button',{name:'B2C',exact:true}).click();
+        }
         return r.fulfill({json:{ready:true,service:'bankster-telegram-relay'},headers:{'access-control-allow-origin':base}});
       }
       assert.equal(u.origin,mode==='relay'?relay:mode==='gateway'?renderGateway:canonical);
@@ -83,6 +93,7 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   await page.goto(base + '/#tgWebAppData=synthetic-no-credentials'); await page.locator('main').waitFor();
   const widths=async()=>await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
   await page.getByText('Toncoin',{exact:true}).waitFor();
+  assert.equal(gatewayProbes, mode === 'gateway' ? 1 : 0);
   await page.locator('.asset-rows').getByText('1.100000001 TON',{exact:true}).waitFor();
   await page.locator('.asset-rows').getByText('2.000001 USDT',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='getTonAccount').length),1);

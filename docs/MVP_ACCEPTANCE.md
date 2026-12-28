@@ -136,6 +136,7 @@ TG-10 before these checks pass. No database or bot settings change is needed.
 On Render, a read-only profile check tries Neon, then the Telegram frame, as
 before. When both paths fail due to transport errors, the client can wake the
 additional Render gateway with credential-free GET requests up to 65 seconds.
+During the wait, Business shows a message that the backup can take about a minute.
 Only after the expected readiness response can it submit one profile request.
 A real credential rejection stops failover; no writes are replayed. A verified
 profile pins the route for the session. `BANKSTER_SMOKE_MODE=gateway` tests the

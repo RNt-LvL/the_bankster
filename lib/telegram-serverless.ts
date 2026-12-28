@@ -94,7 +94,7 @@ export function getTelegramLaunchData(): string {
   return typeof window === "undefined" ? "" : readTelegramLaunchData(window);
 }
 
-export function getTelegramServerlessClient() {
+export function getTelegramServerlessClient(onColdStart?: () => void) {
   if (typeof window === "undefined") return null;
   // Use the same signed TMA authorization protocol as Telegram's SDK. On the
   // deployed Mini App this works even when the CDN script is blocked, delayed,
@@ -102,7 +102,7 @@ export function getTelegramServerlessClient() {
   if (window.location.origin === SERVERLESS_ORIGIN || window.location.origin === LEGACY_ORIGIN) {
     const signed = getTelegramLaunchData();
     if (!signed) return null;
-    if (window.location.origin === LEGACY_ORIGIN) return getRenderTelegramClient(signed);
+    if (window.location.origin === LEGACY_ORIGIN) return getRenderTelegramClient(signed, onColdStart);
     return createDirectTelegramServerlessClient(SERVERLESS_ORIGIN, signed, window.fetch.bind(window));
   }
   const api = (window as Window & LaunchContext).Telegram?.WebApp?.Serverless;
@@ -161,7 +161,7 @@ export async function awaitRenderGateway(
 
 // Only the read-only profile call can switch routes. A rejected login is
 // never retried elsewhere, and an ambiguous write is never replayed.
-export function createRenderTelegramClient(primary: DirectClient, fallback: DirectClient, coldFallback?: DirectClient, awaitCold?: (signal?: AbortSignal) => Promise<void>) {
+export function createRenderTelegramClient(primary: DirectClient, fallback: DirectClient, coldFallback?: DirectClient, awaitCold?: (signal?: AbortSignal) => Promise<void>, onColdStart?: () => void) {
   const transports = [primary, fallback];
   let pinned: DirectClient | undefined;
   return {
@@ -183,6 +183,7 @@ export function createRenderTelegramClient(primary: DirectClient, fallback: Dire
           )) throw error;
           if (last) {
             if (!coldFallback || !awaitCold) throw error;
+            onColdStart?.();
             await awaitCold(options.signal);
             const profile = await coldFallback.call<T>(name, input, options);
             if (getVerifiedTelegramUserId(profile) !== null) pinned = coldFallback;
@@ -196,16 +197,18 @@ export function createRenderTelegramClient(primary: DirectClient, fallback: Dire
   };
 }
 
-let renderSession: { signed: string; client: DirectClient } | undefined;
-function getRenderTelegramClient(signed: string) {
+let renderSession: { signed: string; client: DirectClient; onColdStart?: () => void } | undefined;
+function getRenderTelegramClient(signed: string, onColdStart?: () => void) {
   if (renderSession?.signed !== signed) {
     renderSession = { signed, client: createRenderTelegramClient(
       createDirectTelegramServerlessClient(LEGACY_ORIGIN, signed, window.fetch.bind(window)),
       createDirectTelegramServerlessClient(SERVERLESS_ORIGIN, signed, fetchThroughTelegramFrame),
       createDirectTelegramServerlessClient(RENDER_GATEWAY, signed, window.fetch.bind(window)),
-      signal => awaitRenderGateway(window.fetch.bind(window), signal)
+      signal => awaitRenderGateway(window.fetch.bind(window), signal),
+      () => { if (renderSession?.signed === signed) renderSession.onColdStart?.(); }
     ) };
   }
+  if (onColdStart) renderSession.onColdStart = onColdStart;
   return renderSession.client;
 }
 
