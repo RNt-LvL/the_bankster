@@ -82,6 +82,8 @@ test('receipt check separates provider failure from a valid empty result', async
   await assert.rejects(checkInvoiceTransfer(query, {}), { code: 'TELEGRAM_USER_REQUIRED' });
   assert.equal(calls.length, 0);
   await assert.rejects(checkInvoiceTransfer(query, ctx), { code: 'PROVIDER_UNAVAILABLE' });
+  stub(() => body({ events: [null] }));
+  await assert.rejects(checkInvoiceTransfer(query, ctx), { code: 'PROVIDER_UNAVAILABLE' });
   stub(() => body({ events: [] }));
   assert.deepEqual(await checkInvoiceTransfer(query, ctx), { matches: [], scanned: 0 });
 });
