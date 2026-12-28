@@ -18,3 +18,18 @@ test("rejects malformed or stale wallet data", () => {
   assert.equal(isCurrentTonWalletResponse({ ...account, usdtBalance: "invalid" }, address), false);
   assert.equal(isCurrentTonWalletResponse({ ...account, fetchedAt: "invalid" }, address), false);
 });
+
+import { formatAtomicAmount } from "../lib/ton-wallet-response.ts";
+test('renders exact TON and USDT atomic amounts, including dust and unsafe integers', () => {
+  assert.equal(formatAtomicAmount('1',9,'en-US'),'0.000000001');
+  assert.equal(formatAtomicAmount('1',6,'en-US'),'0.000001');
+  assert.equal(formatAtomicAmount('1200010',6,'ru-RU'),'1,20001');
+  assert.equal(formatAtomicAmount('9007199254740993000001',6,'en-US'),'9,007,199,254,740,993.000001');
+  assert.equal(formatAtomicAmount('0',9,'en-US'),'0');
+});
+test('rejects malformed atomic amounts in transaction replies', () => {
+  const tx = {incomingNano:'1',timestamp:12345,outgoing:[{nano:'5'}]};
+  assert.equal(isCurrentTonWalletResponse({...account,transactions:[tx]},address),true);
+  assert.equal(isCurrentTonWalletResponse({...account,transactions:[{...tx,incomingNano:'not-a-number'}]},address),false);
+  assert.equal(isCurrentTonWalletResponse({...account,transactions:[{...tx,outgoing:[null]}]},address),false);
+});

@@ -7,7 +7,9 @@
   without parameters, while the endpoints run on Telegram Serverless.
 - Personal: connect a TON mainnet wallet to read balances; TON and USDT requests
   send funds directly to that wallet. The payer approves in their wallet.
-  Bankster never receives private keys, holds funds, or debits a payer.
+  Bankster never receives private keys, holds funds, or debits a payer. Personal
+  TON transfers require a fresh balance, a fee reserve and confirmation in the
+  connected wallet; an ambiguous wallet response is not a confirmation.
 - Business: manage an organization and its customers, draft invoices, members
   and audit log subject to the backend’s role checks. Neon remains authoritative.
 - On a draft, the owner can confirm the connected organization wallet, share
@@ -28,7 +30,8 @@
 - The optional UI smoke test (below) uses synthetic Telegram API responses and wallet callbacks and
   blocks external traffic. On both hostnames at 320, 390 and 1440 px it verifies
   wallet restoration before Telegram login, balance loading once verified,
-  wallet filters and exact personal TON/USDT share links, then checks that a draft selects
+  exact unrounded balances, wallet filters, personal TON/USDT share links, and
+  the exact TON transfer request to a simulated wallet that rejects it. It then checks that a draft selects
   the exact customer even if names coincide, shares the exact USDT amount and
   comment, and reports a simulated receipt without changing the draft status.
   It is not approval to move money or proof of a real Telegram session.

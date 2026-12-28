@@ -3,8 +3,27 @@ export function isCurrentTonWalletResponse(value: unknown, rawAddress: string): 
   if (!value || typeof value !== "object" || !rawAddress) return false;
   const data = value as Record<string, unknown>;
   const atomic = (v: unknown) => typeof v === "string" && /^[0-9]+$/.test(v);
+  const txShape = (value: unknown) => {
+    if (!value || typeof value !== 'object') return false;
+    const tx = value as Record<string, unknown>;
+    const timestamp = tx.timestamp;
+    return atomic(tx.incomingNano) && (timestamp === null || (typeof timestamp === 'number' && Number.isFinite(timestamp) && timestamp > 0)) &&
+      Array.isArray(tx.outgoing) && tx.outgoing.every((item: unknown) => item !== null && typeof item === 'object' && atomic((item as Record<string,unknown>).nano));
+  };
   return data.address === rawAddress.toLowerCase() && atomic(data.balanceNano) &&
     (data.usdtBalance === null || atomic(data.usdtBalance)) &&
-    Array.isArray(data.transactions) && typeof data.fetchedAt === "string" &&
+    Array.isArray(data.transactions) && data.transactions.every(txShape) && typeof data.fetchedAt === "string" &&
     Number.isFinite(Date.parse(data.fetchedAt));
+}
+
+/** Render the on-chain amount without float rounding or suppression of dust. */
+export function formatAtomicAmount(atomic: string | bigint, decimals: 6 | 9, locale: string): string {
+  const value = typeof atomic === 'bigint' ? atomic : BigInt(atomic);
+  const scale = 10n ** BigInt(decimals);
+  const whole = (value / scale).toLocaleString(locale);
+  const fraction = (value % scale).toString().padStart(decimals, '0').replace(/0+$/, '');
+  if (!fraction) return whole;
+  const separator = new Intl.NumberFormat(locale).formatToParts(1.1).find((part) => part.type === 'decimal')?.value ?? '.';
+  const digits = new Intl.NumberFormat(locale, {useGrouping:false,minimumIntegerDigits:fraction.length}).format(Number(fraction));
+  return whole + separator + digits;
 }

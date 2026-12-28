@@ -16,6 +16,8 @@ try {
 for (const [mode, base] of [['direct', canonical], ['relay', legacy], ['frame', legacy]]) for (const config of [{...devices['iPhone 13']},{viewport:{width:320,height:680}},{viewport:{width:1440,height:900}}]) {
   const context = await browser.newContext({...config,ignoreHTTPSErrors:true});
   const page = await context.newPage();
+  page.setDefaultTimeout(9_000);
+  try {
   const errors = [];
   page.on('pageerror', e=>errors.push(e.message));
   await page.route('**/*',async r=>{
@@ -42,8 +44,8 @@ for (const [mode, base] of [['direct', canonical], ['relay', legacy], ['frame', 
       const result = await page.evaluate(({name,input}) => window.fixture.call(name,input), {name,input:mode==='relay'?body.input:body});
       return r.fulfill({json:{ok:true,result},headers:cors});
     }
-    if(u.origin !== base && !(mode === 'frame' && u.origin === canonical && /^\/telegram-bridge\.(html|js)$/.test(u.pathname))) return r.abort();
-    const file = path.join(build,u.pathname==='/'?'index.html':u.pathname);
+    if(u.origin !== base && !(mode === 'frame' && u.origin === canonical && ['/telegram-bridge','/telegram-bridge.js'].includes(u.pathname))) return r.abort();
+    const file = path.join(build,u.pathname==='/'?'index.html':u.pathname==='/telegram-bridge'?'/telegram-bridge.html':u.pathname);
     if(!fs.existsSync(file)) return r.fulfill({status:404,body:''});
     return r.fulfill({path:file,contentType:types[path.extname(file)]||'application/octet-stream'});
   });
@@ -52,15 +54,17 @@ for (const [mode, base] of [['direct', canonical], ['relay', legacy], ['frame', 
     const org={organizationId:'synthetic-org',name:'Example organization',role:'owner'};
     const address='0:'+'1'.repeat(64);
     const invoice={id:'synthetic-invoice',customerId:'sample2',amount:'1.234567',currency:'USDT',status:'draft',description:'Synthetic UI test',dueDate:null,createdAt:'2026-03-01T00:00:00Z'};
-    window.fixture={calls:[],shared:null,receiptMatches:[],role:'owner'};
+    window.fixture={calls:[],shared:null,receiptMatches:[],role:'owner',walletRequests:[]};
     window.Telegram={WebApp:{ready(){},expand(){},initData:'stale-synthetic',openTelegramLink(u){window.fixture.shared=u;}}};
-    window.fixture.call=(name,input)=>{window.fixture.calls.push({name,input});const result={getTelegramProfile:{telegramUserId:42},b2bWorkspace:org,b2bOrganizations:{data:[{...org,role:window.fixture.role}]},b2bCustomers:{data:customers},b2bInvoices:{data:[invoice]},b2bMigrationImport:{matches:true,organizationId:org.organizationId},getTonAccount:{address,balanceNano:'0',usdtBalance:'0',priceUsd:null,usdtPriceUsd:null,transactions:[],fetchedAt:new Date().toISOString()},checkInvoiceTransfer:{matches:window.fixture.receiptMatches,scanned:input.beforeLt?6:20,...(input.beforeLt?{}:{nextCursor:"25713146000001"})}}; return result[name];};
-    window.tonkeeper={tonconnect:{deviceInfo:{appName:'tonkeeper'},isWalletBrowser:true,walletInfo:{name:'Synthetic Wallet',app_name:'tonkeeper',image:'',about_url:'https://example.test',platforms:['browser'],features:['SendTransaction']},restoreConnection: async()=>{return ({event:'connect',id:1,payload:{device:{platform:'browser',appName:'synthetic',appVersion:'1.0',maxProtocolVersion:2,features:['SendTransaction']},items:[{name:'ton_addr',address,network:'-239',publicKey:'0'.repeat(64),walletStateInit:''}]}});},listen(){return ()=>{};},send(){throw Error('Synthetic test cannot send funds');}}};
+    window.fixture.call=(name,input)=>{window.fixture.calls.push({name,input});const result={getTelegramProfile:{telegramUserId:42},b2bWorkspace:org,b2bOrganizations:{data:[{...org,role:window.fixture.role}]},b2bCustomers:{data:customers},b2bInvoices:{data:[invoice]},b2bMigrationImport:{matches:true,organizationId:org.organizationId},getTonAccount:{address,balanceNano:'1100000001',usdtBalance:'2000001',priceUsd:null,usdtPriceUsd:null,transactions:[],fetchedAt:new Date().toISOString()},checkInvoiceTransfer:{matches:window.fixture.receiptMatches,scanned:input.beforeLt?6:20,...(input.beforeLt?{}:{nextCursor:"25713146000001"})}}; return result[name];};
+    window.tonkeeper={tonconnect:{deviceInfo:{appName:'tonkeeper'},isWalletBrowser:true,walletInfo:{name:'Synthetic Wallet',app_name:'tonkeeper',image:'',about_url:'https://example.test',platforms:['browser'],features:['SendTransaction']},restoreConnection: async()=>{return ({event:'connect',id:1,payload:{device:{platform:'browser',appName:'synthetic',appVersion:'1.0',maxProtocolVersion:2,features:['SendTransaction']},items:[{name:'ton_addr',address,network:'-239',publicKey:'0'.repeat(64),walletStateInit:''}]}});},listen(){return ()=>{};},send(request){window.fixture.walletRequests.push(request);return {id:request.id,error:{code:300,message:'Synthetic wallet rejects all transfers'}};}}};
     localStorage.setItem('ton-connect-storage_bridge-connection',JSON.stringify({type:'injected',jsBridgeKey:'tonkeeper'}));
   });
   await page.goto(base + '/#tgWebAppData=synthetic-no-credentials'); await page.locator('main').waitFor();
   const widths=async()=>await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
   await page.getByText('Toncoin',{exact:true}).waitFor();
+  await page.locator('.asset-rows').getByText('1.100000001 TON',{exact:true}).waitFor();
+  await page.locator('.asset-rows').getByText('2.000001 USDT',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='getTonAccount').length),1);
   await page.getByRole('button',{name:'Stablecoins',exact:true}).click();
   assert.equal(await page.getByText('Toncoin',{exact:true}).count(),0);
@@ -85,6 +89,24 @@ for (const [mode, base] of [['direct', canonical], ['relay', legacy], ['frame', 
   assert.equal(usdtLink.searchParams.get('amount'),'2000001');
   assert.ok(usdtLink.searchParams.has('jetton'));
   await receive.getByRole('button',{name:'Close',exact:true}).click();
+  await page.locator('.quick-actions button').filter({hasText:'Withdraw'}).click();
+  const send = page.locator('.wallet-action-panel');
+  await send.getByRole('textbox',{name:'Recipient TON address'}).fill('0:'+'0'.repeat(64));
+  await send.getByRole('textbox',{name:'Amount (TON)',exact:true}).fill('1.000000002');
+  await send.getByRole('button',{name:'Review in wallet'}).click();
+  await send.getByText(/Insufficient TON balance/).waitFor();
+  assert.equal(await page.evaluate(()=>window.fixture.walletRequests.length),0);
+  await send.getByRole('textbox',{name:'Amount (TON)',exact:true}).fill('1.000000001');
+  await send.getByRole('button',{name:'Review in wallet'}).click();
+  await send.getByText(/wallet did not confirm the result/).waitFor();
+  const requests = await page.evaluate(()=>window.fixture.walletRequests);
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].method,'sendTransaction');
+  const transaction = JSON.parse(requests[0].params[0]);
+  assert.equal(transaction.network,'-239');
+  assert.equal(transaction.from,'0:'+'1'.repeat(64));
+  assert.deepEqual(transaction.messages,[{address:'EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c',amount:'1000000001'}]);
+  await send.getByRole('button',{name:'Close',exact:true}).click();
   const personal = await widths(); assert.equal(personal[0],personal[1]);
   const mobile = await page.locator('.mobile-workspace-controls').isVisible();
   if(mobile) await page.locator('.mobile-workspace-controls select').first().selectOption('business');
@@ -117,7 +139,10 @@ for (const [mode, base] of [['direct', canonical], ['relay', legacy], ['frame', 
   const b2b = await widths(); assert.equal(b2b[0],b2b[1]);
   assert.deepEqual(errors,[]);
   console.log(`${mode} ${personal[0]}px: personal + B2B + exact USDT + simulated Telegram share and receipt, no horizontal overflow`);
-  await context.close();
+  } finally {
+    await page.unrouteAll({behavior:'ignoreErrors'});
+    await context.close();
+  }
 }
 } finally { await browser.close(); }
-})().catch(e=>{console.error(e.message);process.exit(1);});
+})().catch(e=>{console.error(e.stack);process.exit(1);});

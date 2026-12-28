@@ -1,6 +1,6 @@
 // A direct HTTPS fallback on the project's Telegram origin. The frame gets
 // no credential until its exact origin and WindowProxy answer the handshake.
-const frameUrl = 'https://app8830868593.tgcloud.ai/telegram-bridge.html';
+const frameUrl = 'https://app8830868593.tgcloud.ai/telegram-bridge';
 const frameOrigin = new URL(frameUrl).origin;
 const messageType = 'bankster-telegram-bridge-v1';
 let readyFrame: Promise<HTMLIFrameElement> | undefined;
