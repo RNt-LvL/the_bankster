@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { receiveLink, telegramRequest } from "../lib/receive-link.ts";
+import { newPaymentReference, receiveLink, telegramRequest } from "../lib/receive-link.ts";
 
 const address = "UQDYzZmfsrGzhObKJUw4gzdeIxEai3jAFbiGKGwxvxHinf4K";
 const prefix = `https://app.tonkeeper.com/transfer/${address}?`;
@@ -26,4 +26,17 @@ test("Telegram keeps the full nested URL and exact asset in the share dialog", (
   }
   assert.equal(telegramRequest(address, "-3", "TON", "1", "Request"), null);
   assert.equal(telegramRequest(address, "-239", "USDT", "0.0000001", "Request"), null);
+});
+
+
+test("optional personal comment is retained exactly in both the link and manual details", () => {
+  const reference = newPaymentReference();
+  assert.match(reference, /^BK-[0-9a-f]{32}$/);
+  assert.notEqual(newPaymentReference(), reference);
+  const share = new URL(telegramRequest(address, "-239", "USDT", "2,000001", "Request", reference)!);
+  const link = new URL(share.searchParams.get("url")!);
+  assert.equal(link.searchParams.get("text"), reference);
+  assert.equal(link.searchParams.get("amount"), "2000001");
+  assert.ok(share.searchParams.get("text")?.endsWith(`💬 ${reference}`));
+  assert.equal(receiveLink(address, "-239", "USDT", "1", `${reference}&amount=1`), null);
 });

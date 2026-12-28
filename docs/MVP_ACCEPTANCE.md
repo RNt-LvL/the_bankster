@@ -7,6 +7,9 @@
   without parameters, while the endpoints run on Telegram Serverless.
 - Personal: connect a TON mainnet wallet to read balances; TON and USDT requests
   send funds directly to that wallet. The payer approves in their wallet.
+  The optional request comment lets the recipient look for an exact TON/USDT
+  receipt from Bankster in read-only mode. Save the comment with the request to
+  repeat the lookup later; Bankster does not store personal request details.
   Bankster never receives private keys, holds funds, or debits a payer. Personal
   TON transfers require a fresh balance, a fee reserve and confirmation in the
   connected wallet; an ambiguous wallet response is not a confirmation.
@@ -110,3 +113,4 @@ API hosts are inaccessible, the Render page can still load but cannot log in.
 The browser fixtures can force Neon to be unreachable, and then check the
 profile, personal wallet, and B2B on the Telegram frame path without production
 data. Set `BANKSTER_WEBKIT=1` to exercise the same cases in Playwright WebKit.
+Use `BANKSTER_SMOKE_MODE=direct|relay|frame` or `BANKSTER_SMOKE_WIDTH=320|390|1440` to run a subset.

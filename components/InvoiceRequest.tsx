@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getTelegramServerlessClient } from "../lib/telegram-serverless.ts";
+import ReceiptLookup from "./ReceiptLookup.tsx";
 import { invoiceRequest, paymentReference, type InvoiceRequestInput } from "../lib/invoice-request.ts";
 
 const messages = {
@@ -15,21 +15,20 @@ const messages = {
 export default function InvoiceRequest({ workspace, invoice, address, chain, role, language }: {
   workspace: string; invoice: InvoiceRequestInput & { id: string }; address: string; chain?: string; role?: string; language: keyof typeof messages;
 }) {
-  const [approved, setApproved] = useState(false);
+  const [approvedTarget, setApprovedTarget] = useState<string>();
   const [message, setMessage] = useState("");
-  const [reference, setReference] = useState("");
-  const [result, setResult] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [resolved, setResolved] = useState<{ scope: string; value: string }>();
+  const scope = JSON.stringify([workspace, invoice.id, address]);
+  const reference = resolved?.scope === scope ? resolved.value : "";
   const ru = language === "ru";
   useEffect(() => {
     let live = true;
     if (address && role === "owner" && invoice.status === "Draft") {
-      paymentReference(workspace, invoice.id, address).then(ref => { if (live) setReference(ref); })
-        .catch(() => { if (live) setReference("error"); });
+      paymentReference(workspace, invoice.id, address).then(ref => { if (live) setResolved({ scope, value: ref }); })
+        .catch(() => { if (live) setResolved({ scope, value: "error" }); });
     }
     return () => { live = false; };
-  }, [workspace, invoice.id, address, role, invoice.status]);
+  }, [workspace, invoice.id, address, role, invoice.status, scope]);
   if (role !== "owner" || invoice.status !== "Draft") return null;
   const [title, connect, invalid, confirm, copy, copied, manual, note] = messages[language];
   if (address && !reference) return <p role="status">…</p>;
@@ -37,27 +36,8 @@ export default function InvoiceRequest({ workspace, invoice, address, chain, rol
   const request = invoiceRequest(invoice, address, chain, role, title, reference);
   if (!request) return <p className="invoice-transfer">{!address || chain !== "-239" ? connect : invalid}</p>;
   const { link, share, amount, details } = request;
-  async function checkReceipt(beforeLt?: string) {
-    if (!approved || busy || !reference) return;
-    setBusy(true); setResult("");
-    try {
-      const client = getTelegramServerlessClient();
-      if (!client) throw new Error();
-      const data = await client.call<{matches: {eventId:string; timestamp:number}[]; scanned:number;nextCursor?:string}>("checkInvoiceTransfer", {
-        address, currency: invoice.currency, amount: new URL(link).searchParams.get("amount"), reference, ...(beforeLt ? {beforeLt} : {})
-      }, {timeoutMs: 15000});
-      if (!Array.isArray(data?.matches) || !Number.isSafeInteger(data.scanned) || data.scanned < 0 || data.scanned > 20) throw new Error();
-      setNextCursor(typeof data.nextCursor === "string" && /^[1-9]\d{0,15}$/.test(data.nextCursor) ? data.nextCursor : null);
-      if (data.matches.length > 1) setResult(ru ? "Несколько совпадений. Проверьте вручную." : "Multiple matches. Review manually.");
-      else if (!data.matches.length) setResult(ru ? `На этой странице событий (${data.scanned}) совпадений нет. Проверьте историю кошелька.` : `No match in recent events (${data.scanned} on this page). Check wallet history.`);
-      else {
-        const item = data.matches[0];
-        if (!/^[a-f0-9]{64}$/i.test(item.eventId)) throw new Error();
-        setResult((ru ? "Найден входящий перевод. Сверьте в кошельке: " : "Incoming transfer found. Review in wallet: ") + new Date(item.timestamp*1000).toLocaleString(language) + " · " + item.eventId);
-      }
-    } catch { setResult(ru ? "Проверка недоступна. Повторите через 15 секунд." : "Check unavailable. Retry in 15 seconds."); }
-    finally { setBusy(false); }
-  }
+  const approved = approvedTarget === link;
+  const atomic = new URL(link).searchParams.get("amount")!;
   function openChat() {
     if (!approved) return;
     const bridge = (window as unknown as { Telegram?: { WebApp?: { openTelegramLink?: (url: string) => void } } }).Telegram?.WebApp;
@@ -69,7 +49,7 @@ export default function InvoiceRequest({ workspace, invoice, address, chain, rol
   return <section className="invoice-transfer">
     <h3>{title} · <bdi>{amount} {invoice.currency}</bdi></h3>
     <code dir="ltr" className="wallet-address-value">{address}</code>
-    <label><input type="checkbox" checked={approved} onChange={e => { setApproved(e.target.checked); setMessage(""); }} /> {confirm}</label>
+    <label><input type="checkbox" checked={approved} onChange={e => { setApprovedTarget(e.target.checked ? link : undefined); setMessage(""); }} /> {confirm}</label>
     {approved && <>
       <div><button type="button" className="export-button" onClick={openChat}>Telegram ↗</button>
       <button type="button" className="export-button" onClick={async () => {
@@ -80,9 +60,7 @@ export default function InvoiceRequest({ workspace, invoice, address, chain, rol
         catch { setMessage(manual); }
       }}>{ru ? "Скопировать реквизиты" : "Copy payment details"}</button></div>
       <p>{ru ? "Сохраните комментарий в переводе. По нему проверяется до 20 событий TON за запрос:" : "Keep this transfer comment to search up to 20 TON events per request:"} <bdi>{reference}</bdi></p>
-      <button type="button" className="export-button" disabled={busy} onClick={() => checkReceipt()}>{busy ? "…" : ru ? "Проверить поступление" : "Check transfer"}</button>
-      {nextCursor && <button type="button" className="export-button" disabled={busy} onClick={() => checkReceipt(nextCursor)}>{ru ? "Проверить более ранние события" : "Check earlier events"}</button>}
-      {result && <p role="status">{result}</p>}
+      <ReceiptLookup key={link} address={address} currency={invoice.currency} amount={atomic} reference={reference} language={language} />
       {message && <p role="status">{message}</p>}
       {message === manual && <><code className="wallet-address-value" dir="ltr">{link}</code><code className="wallet-address-value payment-details" dir="ltr">{details}</code></>}
     </>}

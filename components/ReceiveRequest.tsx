@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { paymentRequestDetails, receiveLink, telegramRequest } from "../lib/receive-link.ts";
+import { newPaymentReference, paymentRequestDetails, receiveLink, telegramRequest } from "../lib/receive-link.ts";
+import ReceiptLookup from "./ReceiptLookup.tsx";
 
 const labels = {
   en: ["Request payment", "Copy link", "Copied", "Check receipt in your wallet. This link is not proof of payment.", "Enter a positive amount with up to 6 decimals for USDT or 9 for TON.", "Select and copy the link manually."],
@@ -27,10 +28,14 @@ export default function ReceiveRequest({ address, chain, language, amountLabel }
   const [asset, setAsset] = useState<"TON" | "USDT">("TON");
   const [amount, setAmount] = useState("");
   const [status, setStatus] = useState("");
+  const [reference, setReference] = useState("");
   const [title, copy, copied, notice, invalid, manual] = labels[language];
-  const link = receiveLink(address, chain, asset, amount);
-  const share = telegramRequest(address, chain, asset, amount, title);
-  const details = link ? paymentRequestDetails(address, asset, amount, title) : null;
+  const ru = language === "ru";
+  const validLink = receiveLink(address, chain, asset, amount);
+  const comment = reference.trim() || undefined;
+  const link = receiveLink(address, chain, asset, amount, comment);
+  const share = telegramRequest(address, chain, asset, amount, title, comment);
+  const details = link ? paymentRequestDetails(address, asset, amount, title, comment) : null;
   const [copyDetails, detailsCopied] = detailsLabels[language];
   function shareRequest() {
     if (!share) return;
@@ -61,7 +66,17 @@ export default function ReceiveRequest({ address, chain, language, amountLabel }
     {details && <button className="export-button" type="button" onClick={copyPaymentDetails}>{copyDetails}</button>}
     {details && status === manual && <code className="wallet-address-value payment-details" dir="ltr">{details}</code>}
     {link && <code className="wallet-address-value" dir="ltr">{link}</code>}
-    {amount && !link && <p role="alert">{invalid}</p>}
+    {amount && !validLink && <p role="alert">{invalid}</p>}
+    <details className="receipt-options">
+      <summary>{ru ? "Комментарий и поиск поступления" : "Comment and receipt lookup"}</summary>
+      <p>{ru ? "Создайте комментарий перед отправкой запроса или вставьте комментарий из прошлого запроса. Для поиска укажите ту же сумму и валюту." : "Create a comment before sharing, or paste it from an earlier request. Search using the same amount and asset."}</p>
+      <div className="demo-form">
+        <label>{ru ? "Комментарий к переводу" : "Transfer comment"}<input dir="ltr" value={reference} maxLength={35} spellCheck={false} onChange={(e) => { setReference(e.target.value); setStatus(""); }} /></label>
+        <button type="button" onClick={() => { setReference(newPaymentReference()); setStatus(""); }}>{ru ? "Новый комментарий" : "New transfer comment"}</button>
+      </div>
+      {comment && !/^BK-[a-f0-9]{32}$/.test(comment) && <p role="alert">{ru ? "Скопируйте комментарий целиком из сообщения с запросом." : "Paste the complete comment from the shared request."}</p>}
+      {link && comment && <ReceiptLookup key={link} address={address} currency={asset} amount={new URL(link).searchParams.get("amount")!} reference={comment} language={language} />}
+    </details>
     {status && <p role="status">{status}</p>}
     <p>{notice}</p>
   </>;

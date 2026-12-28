@@ -5,15 +5,22 @@ const path = require('node:path');
 // Use the production origin to exercise the exact transport. Interception below
 // serves every request from local fixture files; there is no production traffic.
 const canonical = 'https://app8830868593.tgcloud.ai';
-const legacy = 'https://bankster-cdn.onrender.com';
+const render = 'https://bankster-cdn.onrender.com';
 const relay = 'https://br-little-pond-bg08380j-banksterrelay.compute.c-9.eu-central-1.aws.neon.tech';
 // All application routes and wallet callbacks below are isolated fixtures.
 const build = path.resolve(__dirname, '../../dist');
 const types = {'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.svg':'image/svg+xml'};
+const modes = [['direct', canonical], ['relay', render], ['frame', render]];
+const sizes = [[390, {...devices['iPhone 13']}], [320, {viewport:{width:320,height:680}}], [1440, {viewport:{width:1440,height:900}}]];
+const modeFilter = process.env.BANKSTER_SMOKE_MODE;
+const sizeFilter = process.env.BANKSTER_SMOKE_WIDTH;
+const selectedModes = modes.filter(([mode]) => !modeFilter || modeFilter === mode);
+const selectedSizes = sizes.filter(([width]) => !sizeFilter || sizeFilter === String(width));
+if (!selectedModes.length || !selectedSizes.length) throw Error('Invalid Bankster browser smoke selection');
 (async()=>{
 const browser=await (process.env.BANKSTER_WEBKIT === "1" ? webkit : chromium).launch();
 try {
-for (const [mode, base] of [['direct', canonical], ['relay', legacy], ['frame', legacy]]) for (const config of [{...devices['iPhone 13']},{viewport:{width:320,height:680}},{viewport:{width:1440,height:900}}]) {
+for (const [mode, base] of selectedModes) for (const [width, config] of selectedSizes) {
   const context = await browser.newContext({...config,ignoreHTTPSErrors:true});
   const page = await context.newPage();
   page.setDefaultTimeout(9_000);
@@ -88,6 +95,23 @@ for (const [mode, base] of [['direct', canonical], ['relay', legacy], ['frame', 
   const usdtLink = new URL(new URL(await page.evaluate(()=>window.fixture.shared)).searchParams.get('url'));
   assert.equal(usdtLink.searchParams.get('amount'),'2000001');
   assert.ok(usdtLink.searchParams.has('jetton'));
+  await receive.getByText('Comment and receipt lookup',{exact:true}).click();
+  await receive.getByRole('button',{name:'New transfer comment'}).click();
+  const reference = await receive.getByRole('textbox',{name:'Transfer comment'}).inputValue();
+  assert.match(reference,/^BK-[0-9a-f]{32}$/);
+  await receive.getByRole('button',{name:/Request payment · Telegram/}).click();
+  const referenced = new URL(await page.evaluate(()=>window.fixture.shared));
+  assert.equal(new URL(referenced.searchParams.get('url')).searchParams.get('text'),reference);
+  await page.evaluate(()=>{window.fixture.receiptMatches=[{eventId:'a'.repeat(64),timestamp:1770000000}];});
+  await receive.getByRole('button',{name:'Check transfer'}).click();
+  await receive.getByText(/Incoming transfer found/).waitFor();
+  const receiptQuery = await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='checkInvoiceTransfer').at(-1).input);
+  assert.equal(receiptQuery.reference,reference);
+  assert.equal(receiptQuery.currency,'USDT');
+  assert.equal(receiptQuery.amount,'2000001');
+  await receive.getByRole('textbox',{name:'Amount',exact:true}).fill('2,000002');
+  assert.equal(await receive.getByText(/Incoming transfer found/).count(),0);
+  await page.evaluate(()=>{window.fixture.receiptMatches=[];});
   await receive.getByRole('button',{name:'Close',exact:true}).click();
   await page.locator('.quick-actions button').filter({hasText:'Withdraw'}).click();
   const send = page.locator('.wallet-action-panel');
@@ -146,7 +170,8 @@ for (const [mode, base] of [['direct', canonical], ['relay', legacy], ['frame', 
   assert.equal(await dialog.getByText('Draft',{exact:true}).count(),1);
   const b2b = await widths(); assert.equal(b2b[0],b2b[1]);
   assert.deepEqual(errors,[]);
-  console.log(`${mode} ${personal[0]}px: personal + B2B + exact USDT + simulated Telegram share and receipt, no horizontal overflow`);
+  assert.equal(personal[0], width);
+  console.log(`${mode} ${width}px: exact TON/USDT, simulated share, transfer and receipt; no overflow`);
   } finally {
     await page.unrouteAll({behavior:'ignoreErrors'});
     await context.close();
