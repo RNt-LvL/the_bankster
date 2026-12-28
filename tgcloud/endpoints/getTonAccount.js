@@ -113,7 +113,7 @@ export default async function (input, ctx) {
     getMarketPrices()
   ]);
   if (!balance) {
-    balance = await getJson(TONAPI + "/accounts/" + encoded, "bankster:ton-account:balance:" + address, 30, parseTonApiBalance);
+    balance = await getJson(TONAPI + "/accounts/" + encoded, "bankster:ton-account:balance:" + address, 30, payload => parseTonApiBalance(payload, address));
   }
 
 
@@ -122,9 +122,9 @@ export default async function (input, ctx) {
   if (!jettons) {
     jettons = await getJson(
       "https://toncenter.com/api/v3/jetton/wallets?owner_address=" + encoded +
-        "&jetton_address=" + encodeURIComponent(USDT_MASTER) + "&limit=1",
+        "&jetton_address=" + encodeURIComponent(USDT_MASTER) + "&limit=2",
       "bankster:ton-account:toncenter-jettons:" + address, 60,
-      payload => parseTonCenterJettonBalance(payload, USDT_MASTER));
+      payload => parseTonCenterJettonBalance(payload, USDT_MASTER, address));
   }
   const activity = await readActivity(encoded, address);
 
@@ -143,10 +143,10 @@ export default async function (input, ctx) {
 
 async function readActivity(encoded, address) {
   let activity = await getJson(TONAPI + "/blockchain/accounts/" + encoded + "/transactions?limit=" + MAX_TRANSACTIONS,
-    "bankster:ton-account:transactions:" + address, 30, parseTonApiTransactions);
+    "bankster:ton-account:transactions:" + address, 30, payload => parseTonApiTransactions(payload, address));
   if (!activity) {
     activity = await getJson(TONCENTER + "/getTransactions?address=" + encoded + "&limit=" + MAX_TRANSACTIONS,
-      "bankster:ton-account:toncenter-transactions:" + address, 30, parseTonCenterTransactions);
+      "bankster:ton-account:toncenter-transactions:" + address, 30, payload => parseTonCenterTransactions(payload, address));
   }
 
   return activity;

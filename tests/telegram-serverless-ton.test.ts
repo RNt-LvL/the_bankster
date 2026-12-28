@@ -71,7 +71,7 @@ test("accepts TON Center USDT only for the configured jetton master", () => {
   assert.equal(parseTonCenterJettonBalance({ jetton_wallets: [] }, USDT_MASTER), "0");
   assert.equal(parseTonCenterJettonBalance({
     jetton_wallets: [{ jetton: "0:" + "a".repeat(64), balance: "12345" }]
-  }, USDT_MASTER), "0");
+  }, USDT_MASTER), null);
   assert.equal(parseTonCenterJettonBalance(null, USDT_MASTER), null);
 });
 
@@ -212,4 +212,18 @@ test('malformed provider traffic cannot be displayed as zero TON or USDT', () =>
   }
   assert.equal(parseTonApiUsdtBalance({balances: [{}]}, USDT_MASTER), null);
   assert.equal(parseTonCenterJettonBalance({jetton_wallets: [null]}, USDT_MASTER), null);
+});
+
+test('rejects conflicting wallet identity, duplicate token wallets and wrong decimals', () => {
+  const owner = '0:' + 'a'.repeat(64), foreign = '0:' + 'b'.repeat(64);
+  const wallet = { jetton: USDT_MASTER, owner, balance: '42' };
+  assert.equal(parseTonCenterJettonBalance({jetton_wallets:[wallet]}, USDT_MASTER, owner), '42');
+  assert.equal(parseTonCenterJettonBalance({jetton_wallets:[wallet]}, USDT_MASTER, foreign), null);
+  assert.equal(parseTonCenterJettonBalance({jetton_wallets:[wallet,wallet]}, USDT_MASTER, owner), null);
+  const token = {jetton:{address:USDT_MASTER,decimals:6}, balance:'42'};
+  assert.equal(parseTonApiUsdtBalance({balances:[token,token]}, USDT_MASTER), null);
+  assert.equal(parseTonApiUsdtBalance({balances:[{...token,jetton:{address:USDT_MASTER,decimals:9}}]}, USDT_MASTER), null);
+  assert.equal(parseTonApiBalance({address:foreign,balance:123}, owner), null);
+  assert.equal(parseTonApiTransactions({transactions:[{account:{address:foreign},in_msg:{value:1}}]},owner),null);
+  assert.equal(parseTonCenterTransactions({ok:true,result:[{address:{account_address:foreign},in_msg:{value:'1'}}]},owner),null);
 });

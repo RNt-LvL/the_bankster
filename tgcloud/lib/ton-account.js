@@ -72,15 +72,20 @@ export function parseTonCenterBalance(payload) {
     : null;
 }
 
-export function parseTonApiBalance(payload) {
+function belongsTo(value, address) {
+  return address === undefined || value === undefined || normalizeTonAddress(value) === address;
+}
+
+export function parseTonApiBalance(payload, address) {
+  if (!belongsTo(payload?.address, address)) return null;
   return parseNanoAtomic(payload?.balance);
 }
 
-export function parseTonApiTransactions(payload) {
+export function parseTonApiTransactions(payload, address) {
   if (!payload || typeof payload !== "object" || !Array.isArray(payload.transactions)) return null;
   const transactions = payload.transactions.slice(0, 10).map((transaction) => {
     if (!transaction || typeof transaction !== 'object' || Array.isArray(transaction) ||
-        !validMessages(transaction)) return null;
+        !belongsTo(transaction.account?.address, address) || !validMessages(transaction)) return null;
     const source = transaction?.in_msg?.source;
     const incomingFrom = typeof source === "string"
       ? source
@@ -114,11 +119,13 @@ export function parseTonApiUsdtBalance(payload, masterAddress) {
   const expected = normalizeTonAddress(masterAddress);
   if (!expected) return null;
   if (payload.balances.some(item => !normalizeTonAddress(item?.jetton?.address))) return null;
-  const wallet = payload.balances.find((item) =>
+  const wallets = payload.balances.filter((item) =>
     item && typeof item === "object" && item.jetton &&
     normalizeTonAddress(item.jetton.address) === expected
   );
-  if (!wallet) return "0";
+  if (wallets.length === 0) return "0";
+  const wallet = wallets[0];
+  if (wallets.length !== 1 || (wallet.jetton.decimals !== undefined && wallet.jetton.decimals !== 6)) return null;
   return typeof wallet.balance === "string" && /^\d+$/.test(wallet.balance)
     ? wallet.balance
     : null;
@@ -142,14 +149,14 @@ function parseNanoAtomic(value) {
 
 function safeNano(value) { return parseNanoAtomic(value) ?? "0"; }
 
-export function parseTonCenterTransactions(payload) {
+export function parseTonCenterTransactions(payload, address) {
   if (!payload || payload.ok !== true || !Array.isArray(payload.result)) return null;
   const transactions = payload.result.slice(0, 10).map((item) => {
     const tx = item && typeof item === "object" && !Array.isArray(item) ? item : {};
     const transactionId = tx.transaction_id && typeof tx.transaction_id === "object" ? tx.transaction_id : {};
     const inMessage = tx.in_msg && typeof tx.in_msg === "object" ? tx.in_msg : {};
     const outMessages = Array.isArray(tx.out_msgs) ? tx.out_msgs.slice(0, 10) : [];
-    if (!validMessages(tx)) return null;
+    if (!belongsTo(tx.address?.account_address, address) || !validMessages(tx)) return null;
     return {
       hash: typeof transactionId.hash === "string" ? transactionId.hash : null,
       logicalTime: typeof transactionId.lt === "string" ? transactionId.lt : null,
@@ -168,16 +175,18 @@ export function parseTonCenterTransactions(payload) {
   return transactions.some((transaction) => transaction === null) ? null : transactions;
 }
 
-export function parseTonCenterJettonBalance(payload, masterAddress) {
+export function parseTonCenterJettonBalance(payload, masterAddress, address) {
   if (!payload || typeof payload !== "object" || !Array.isArray(payload.jetton_wallets)) return null;
   const expected = normalizeTonAddress(masterAddress);
   if (!expected) return null;
   if (payload.jetton_wallets.length === 0) return "0";
   if (payload.jetton_wallets.some(item => !normalizeTonAddress(item?.jetton))) return null;
-  const wallet = payload.jetton_wallets.find((item) =>
+  const wallets = payload.jetton_wallets.filter((item) =>
     item && typeof item === "object" && normalizeTonAddress(item.jetton) === expected
   );
-  if (!wallet) return "0";
+  if (wallets.length !== 1) return null;
+  const wallet = wallets[0];
+  if (!belongsTo(wallet.owner, address)) return null;
   return typeof wallet.balance === "string" && /^\d+$/.test(wallet.balance)
     ? wallet.balance
     : null;

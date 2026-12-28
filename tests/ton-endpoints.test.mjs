@@ -171,3 +171,18 @@ test('history-only request respects verification and rate limits and uses no bal
   await assert.rejects(getTonAccount(input,ctx), {code:'TOO_MANY_REQUESTS'});
   assert.equal(calls.length,1);
 });
+
+test('foreign balances and histories are not cached or presented as the selected wallet', async () => {
+  const foreign = '0:' + 'b'.repeat(64);
+  const {cache} = stub(url => url.hostname === 'toncenter.com' ? new Response(null,{status:429}) :
+    body({address:foreign,balance:'999',transactions:[{account:{address:foreign},in_msg:{value:'42'}}]}));
+  const result = await getTonAccount({address},ctx);
+  assert.equal(result.balanceNano,null);
+  assert.equal(result.fetchedAt,null);
+  assert.equal(result.usdtBalance,null);
+  for(const key of cache.keys()) if (key.startsWith('bankster:provider-rate:') || key.startsWith('bankster:rate:')) cache.delete(key);
+  const history=await getTonAccount({address,historyOnly:true},ctx);
+  assert.equal(history.transactionsAvailable,false);
+  assert.deepEqual(history.transactions,[]);
+  assert.equal([...cache.keys()].some(k=>k.includes('ton-account:balance:')||k.includes('ton-account:transactions:')),false);
+});
