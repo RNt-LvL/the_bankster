@@ -69,7 +69,7 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
     const invoice={id:'synthetic-invoice',customerId:'sample2',amount:'1.234567',currency:'USDT',status:'draft',description:'Synthetic UI test',dueDate:null,createdAt:'2026-03-01T00:00:00Z'};
     window.fixture={calls:[],shared:null,receiptMatches:[],role:'owner',walletRequests:[]};
     window.Telegram={WebApp:{ready(){},expand(){},initData:'stale-synthetic',openTelegramLink(u){window.fixture.shared=u;}}};
-    window.fixture.call=(name,input)=>{window.fixture.calls.push({name,input});const result={getTelegramProfile:{telegramUserId:42},b2bWorkspace:org,b2bOrganizations:{data:[{...org,role:window.fixture.role}]},b2bCustomers:{data:customers},b2bInvoices:{data:[invoice]},b2bMigrationImport:{matches:true,organizationId:org.organizationId},getTonAccount:{address,balanceNano:'1100000001',usdtBalance:'2000001',priceUsd:null,usdtPriceUsd:null,transactions:[],fetchedAt:new Date().toISOString()},checkInvoiceTransfer:{matches:window.fixture.receiptMatches,scanned:input.beforeLt?6:20,...(input.beforeLt?{}:{nextCursor:"25713146000001"})}}; return result[name];};
+    window.fixture.call=(name,input)=>{window.fixture.calls.push({name,input});const result={getTelegramProfile:{telegramUserId:42},b2bWorkspace:org,b2bOrganizations:{data:[{...org,role:window.fixture.role}]},b2bCustomers:{data:customers},b2bInvoices:{data:[invoice]},b2bMigrationImport:{matches:true,organizationId:org.organizationId},getTonAccount:{address,balanceNano:'1100000001',usdtBalance:'2000001',priceUsd:null,usdtPriceUsd:null,transactions:[],transactionsAvailable:window.fixture.historyAvailable === true,fetchedAt:new Date().toISOString()},checkInvoiceTransfer:{matches:window.fixture.receiptMatches,scanned:input.beforeLt?6:20,...(input.beforeLt?{}:{nextCursor:"25713146000001"})}}; return result[name];};
     window.tonkeeper={tonconnect:{deviceInfo:{appName:'tonkeeper'},isWalletBrowser:true,walletInfo:{name:'Synthetic Wallet',app_name:'tonkeeper',image:'',about_url:'https://example.test',platforms:['browser'],features:['SendTransaction']},restoreConnection: async()=>{return ({event:'connect',id:1,payload:{device:{platform:'browser',appName:'synthetic',appVersion:'1.0',maxProtocolVersion:2,features:['SendTransaction']},items:[{name:'ton_addr',address,network:'-239',publicKey:'0'.repeat(64),walletStateInit:''}]}});},listen(){return ()=>{};},send(request){window.fixture.walletRequests.push(request);return {id:request.id,error:{code:300,message:'Synthetic wallet rejects all transfers'}};}}};
     localStorage.setItem('ton-connect-storage_bridge-connection',JSON.stringify({type:'injected',jsBridgeKey:'tonkeeper'}));
   });
@@ -86,6 +86,17 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   await page.getByText('Toncoin',{exact:true}).waitFor();
   assert.equal(await page.getByText('Tether USD',{exact:true}).count(),0);
   await page.getByRole('button',{name:'All',exact:true}).click();
+  const isMobile = await page.locator('.mobile-workspace-controls').isVisible();
+  if (isMobile) await page.locator('.mobile-workspace-controls select').last().selectOption('Activity');
+  else await page.getByRole('button',{name:/Activity$/}).click();
+  const activity = page.locator('.activity-page');
+  await activity.getByText('Unavailable',{exact:true}).waitFor();
+  assert.equal(await activity.getByText('No verified transactions',{exact:true}).count(),0);
+  await page.evaluate(()=>{window.fixture.historyAvailable=true;});
+  await activity.getByRole('button',{name:'Refresh ↻',exact:true}).click();
+  await activity.getByText('No recent transactions returned by TON.',{exact:true}).waitFor();
+  if (isMobile) await page.locator('.mobile-workspace-controls select').last().selectOption('Accounts');
+  else await page.getByRole('button',{name:/Accounts$/}).click();
   await page.locator('.quick-actions button').filter({hasText:'Receive'}).click();
   const receive = page.locator('.wallet-action-panel');
   await receive.getByRole('textbox',{name:'Amount',exact:true}).fill('0.000000001');
