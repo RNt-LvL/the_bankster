@@ -77,6 +77,9 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
         return r.fulfill({status:503,headers:cors,json:{ok:false,error_type:'PROVIDER_UNAVAILABLE'}});
       }
       const result = await page.evaluate(({name,input}) => window.fixture.call(name,input), {name,input:relayed?body.input:body});
+      if (name==='b2bInvitations' && (relayed?body.input:body).method==='GET' && await page.evaluate(()=>window.fixture.inviteListUnavailable)) {
+        return r.fulfill({status:503,headers:cors,json:{ok:false,error_type:'TG_RELAY'}});
+      }
       if (name==='b2bTransferOwnership' && process.env.BANKSTER_SMOKE_TRANSFER_RESPONSE_LOST==='1') {
         return r.fulfill({status:503,headers:cors,json:{ok:false,error_type:'TG_RELAY'}});
       }
@@ -103,6 +106,10 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
     window.fixture={calls:[],shared:null,receiptMatches:[],role:'owner',walletRequests:[],hasWorkspace:!checkNew};
     window.Telegram={WebApp:{ready(){},expand(){},initData:'stale-synthetic',openTelegramLink(u){window.fixture.shared=u;}}};
     window.fixture.call=(name,input)=>{window.fixture.calls.push({name,input});
+      if(name==='b2bInvitations' && input.method==='POST') {
+        return {status:201,data:{id:'fixture-invitation',role:input.body.role,expiresAt:'2030-01-01T00:00:00Z',token:'A'.repeat(43)}};
+      }
+      if(name==='b2bInvitations' && input.method==='DELETE')return {data:{revoked:true}};
       if(name==='b2bTransferOwnership') {
         members.find(m=>m.role==='owner').role='admin';
         members.find(m=>m.userId===input.body.targetUserId).role='owner';
@@ -311,6 +318,23 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   assert.equal(await ownerRow.getByRole('button').count(),0);
   assert.equal(await adminRow.getByRole('combobox',{name:'Change role'}).count(),1);
   assert.equal(await viewerRow.getByRole('combobox',{name:'Change role'}).count(),1);
+  await page.evaluate(()=>{window.fixture.inviteListUnavailable=true;});
+  await page.getByRole('button',{name:'Create invitation',exact:true}).click();
+  await page.getByText('A'.repeat(43),{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Revoke',exact:true}).click();
+  await page.getByText('Invitation revoked.',{exact:true}).waitFor();
+  assert.equal(await page.getByText('A'.repeat(43),{exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Copy code'}).count(),0);
+  assert.deepEqual(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='b2bInvitations').map(x=>x.input.method)),['GET','POST','DELETE']);
+  const teamTab=async tab=>mobile ? page.locator('.mobile-workspace-controls select').last().selectOption(tab) : page.getByRole('button',{name:new RegExp(tab+'$')}).click();
+  await teamTab('Overview');
+  await teamTab('Team');
+  await page.getByText('Could not load invitations.',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Create invitation',exact:true}).isEnabled(),false);
+  assert.equal(await page.getByText('No invitations yet.').count(),0);
+  await page.evaluate(()=>{window.fixture.inviteListUnavailable=false;});
+  await page.getByRole('button',{name:'Refresh list',exact:true}).click();
+  await page.getByText('No invitations yet.').waitFor();
   page.once('dialog',dialog=>dialog.accept());
   await adminRow.getByRole('button',{name:'Transfer ownership',exact:true}).click();
   const lost=process.env.BANKSTER_SMOKE_TRANSFER_RESPONSE_LOST==='1';
