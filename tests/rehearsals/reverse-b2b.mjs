@@ -3,12 +3,17 @@
 // absolute dist/index.js path as the first argument. Run from the repo root.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { writeB2BToSQLite } from '../../tgcloud/lib/bankster-sqlite-b2b-write.js';
 const { PGlite } = await import(process.argv[2]);
 const pg = new PGlite();
 const local = new DatabaseSync(':memory:');
-const db = Object.fromEntries(['get','all','run'].map(op => [op, (sql, args) => local.prepare(sql)[op](args)]));
+const db = Object.fromEntries(['get','all','run'].map(op => [op, (sql, args={}) => sql.includes("RETURNING") && op==="run" ? {rows:local.prepare(sql).all(args)} : local.prepare(sql)[op](args)]));
+globalThis.fixtureDB = db;
+const hook = registerHooks({resolve(s,c,next){return s==='sdk' ? {shortCircuit:true,url:'data:text/javascript,export const db=globalThis.fixtureDB'} : next(s,c)}});
+const {default:install} = await import('../../tgcloud/tasks/installBanksterB2BTriggers.js');
+hook.deregister();delete globalThis.fixtureDB;
 const org = 'fixture-a', actor = 'owner-a';
 const read = (tx, sql, args = []) => tx.query(sql, args).then(r => r.rows);
 const scoped = fn => pg.transaction(async tx => {
@@ -30,7 +35,7 @@ function expected() {
 // This journal exists only in the rehearsal. Capture row changes in the same
 // SQLite transaction as the write, not in a second application-level call.
 function installJournal() {
-  local.exec('CREATE TABLE changes(seq INTEGER PRIMARY KEY, org TEXT NOT NULL, actor TEXT NOT NULL, event TEXT, subject TEXT, id TEXT, body TEXT, auditId TEXT UNIQUE)');
+  local.exec('CREATE TABLE changes(seq INTEGER PRIMARY KEY, org TEXT NOT NULL, actor TEXT NOT NULL, event TEXT, subject TEXT, id TEXT, body TEXT)');
   for (const [table, subject, action, event, body] of [
     ['business_customers','customer','INSERT','created',"json_object('name',NEW.name,'email',NEW.email)"],
     ['business_customers','customer','UPDATE','updated',"json_object('name',NEW.name,'email',NEW.email)"],
@@ -41,11 +46,20 @@ function installJournal() {
     const condition = event==='updated' ? 'NEW.deleted_at IS NULL' : event==='deleted' ? 'OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL' : event==='voided' ? "OLD.status='draft' AND NEW.status='void'" : '1';
     const who = event === "created" ? "created_by_user_id" : event === "voided" ? "voided_by_user_id" : event === "deleted" ? "deleted_by_user_id" : "updated_by_user_id";
     local.exec(`CREATE TRIGGER log_${subject}_${event} AFTER ${action} ON ${table} WHEN ${condition} BEGIN
-      INSERT INTO changes(org,actor,event,subject,id,body,auditId) VALUES (NEW.organization_id,NEW.${who},'${subject}.${event}','${subject}',NEW.id,${body},lower(hex(randomblob(16)))); END;`);
+      INSERT INTO changes(org,actor,event,subject,id,body) VALUES (NEW.organization_id,NEW.${who},'${subject}.${event}','${subject}',NEW.id,${body}); END;`);
   }
 }
 function changes() {
-  return local.prepare('SELECT * FROM changes ORDER BY seq').all().map(row=>({...row,body:JSON.parse(row.body)}));
+  const events=local.prepare('SELECT * FROM organization_audit_events ORDER BY rowid').all();
+  const journal=local.prepare('SELECT * FROM changes ORDER BY seq').all();
+  assert.equal(events.length,journal.length,'audit count drift');
+  for(const [i,e] of journal.entries()) {
+    const a=events[i];
+    assert.deepEqual([a.organization_id,a.actor_user_id,a.event_type,a.subject_type,a.subject_id],[e.org,e.actor,e.event,e.subject,e.id],'audit mismatch');
+    assert.deepEqual(JSON.parse(a.metadata),{});
+    assert.ok(Number.isSafeInteger(a.created_at) && a.created_at>0);
+  }
+  return journal.map((row,i)=>({...row,body:JSON.parse(row.body),auditId:events[i]?.id,time:events[i]?.created_at}));
 }
 async function write(route, method, body, event, subject) {
   const result = await writeB2BToSQLite({route,method,body,query:{organizationId:org},telegramUserId:42,db});
@@ -61,10 +75,12 @@ async function replay(baseline, target, failAt) {
     assert.deepEqual(owner,{owner_user_id:actor,role:'owner',auth_subject:'telegram:42'});
     const entries = changes();
     assert.ok(entries.every(e => e.org === org && e.actor === actor), "unexpected actor or tenant");
+    assert.deepEqual(entries,journal,'source journal drift');
+    assert.deepEqual(expected(),{customers:target.customers,invoices:target.invoices},'source content drift');
     const current = await snapshot(tx);
     if (JSON.stringify(current) === JSON.stringify(target)) return 'already-applied';
     assert.deepEqual(current,baseline,'target diverged');
-    for (const [i,{id,body,event,subject,auditId}] of entries.entries()) {
+    for (const [i,{id,body,event,subject,auditId,time}] of entries.entries()) {
       const args = [org,id];
       let sql;
       switch(event) {
@@ -76,13 +92,14 @@ async function replay(baseline, target, failAt) {
         default: throw Error('unsupported event');
       }
       assert.equal((await tx.query(sql + " RETURNING id",args)).rows.length,1,event);
-      await tx.query('INSERT INTO organization_audit_events(id,organization_id,actor_user_id,event_type,subject_type,subject_id) VALUES ($1,$2,$3,$4,$5,$6)', [auditId,org,actor,event,subject,id]);
+      await tx.query('INSERT INTO organization_audit_events(id,organization_id,actor_user_id,event_type,subject_type,subject_id,created_at) VALUES ($1,$2,$3,$4,$5,$6,to_timestamp($7))', [auditId,org,actor,event,subject,id,time]);
       if (failAt === i) throw Error('injected failure');
     }
     assert.deepEqual(await snapshot(tx),target);
     return 'applied';
   });
 }
+let journal;
 try {
   for (const file of readdirSync('db/migrations').sort().filter(f=>/^00(0\d|10)_/.test(f))) await pg.exec(readFileSync('db/migrations/'+file,'utf8'));
   await pg.exec(readFileSync("db/migrations/0022_customer_update_rls_policy.sql", "utf8"));
@@ -92,8 +109,12 @@ try {
     INSERT INTO organization_memberships(organization_id,user_id,role) VALUES ('fixture-a','owner-a','owner'),('fixture-b','owner-b','owner');
     INSERT INTO business_customers(id,organization_id,name,email,created_by_user_id) VALUES ('old','fixture-a','Old','old@example.test','owner-a'),('old','fixture-b','Other','other@example.test','owner-b'); COMMIT;`);
   local.exec(`CREATE TABLE app_users(id TEXT,auth_subject TEXT); INSERT INTO app_users VALUES ('owner-a','telegram:42');
-    CREATE TABLE organization_memberships(organization_id TEXT,user_id TEXT,role TEXT,deleted_at INTEGER); INSERT INTO organization_memberships VALUES ('fixture-a','owner-a','owner',NULL);
-    CREATE TABLE bankster_migration_runs(id TEXT,status TEXT); INSERT INTO bankster_migration_runs VALUES ('fixture-a','complete');
+    CREATE TABLE organizations(id TEXT PRIMARY KEY,name TEXT,owner_user_id TEXT,updated_by_user_id TEXT,created_at INTEGER,updated_at INTEGER);
+    CREATE TABLE bankster_migration_runs(id TEXT PRIMARY KEY,source_version INTEGER,source_digest TEXT,status TEXT,row_counts TEXT,imported_at INTEGER);
+    CREATE TABLE organization_memberships(id TEXT PRIMARY KEY,organization_id TEXT,user_id TEXT,role TEXT,invited_by_user_id TEXT,joined_at INTEGER,updated_by_user_id TEXT,created_at INTEGER,deleted_at INTEGER,deleted_by_user_id TEXT,UNIQUE(organization_id,user_id));
+    CREATE TABLE organization_invitations(id TEXT PRIMARY KEY,organization_id TEXT,token_hash TEXT,role TEXT,created_by_user_id TEXT,created_at INTEGER,expires_at INTEGER,accepted_at INTEGER,accepted_by_user_id TEXT,revoked_at INTEGER,revoked_by_user_id TEXT);
+    CREATE TABLE organization_audit_events(id TEXT PRIMARY KEY,organization_id TEXT,actor_user_id TEXT,event_type TEXT,subject_type TEXT,subject_id TEXT,metadata TEXT,created_at INTEGER);
+    INSERT INTO organization_memberships(id,organization_id,user_id,role) VALUES ('fixture-a:owner-a','fixture-a','owner-a','owner'); INSERT INTO bankster_migration_runs(id,status) VALUES ('fixture-a','complete');
     CREATE TABLE business_customers(id TEXT PRIMARY KEY,organization_id TEXT,name TEXT,email TEXT,created_by_user_id TEXT,updated_by_user_id TEXT,deleted_at INTEGER,deleted_by_user_id TEXT,created_at INTEGER,updated_at INTEGER);
     CREATE UNIQUE INDEX emails ON business_customers(organization_id,lower(email));
     INSERT INTO business_customers(id,organization_id,name,email,created_by_user_id) VALUES ('old','fixture-a','Old','old@example.test','owner-a');
@@ -101,24 +122,39 @@ try {
   const baseline = await scoped(snapshot);
   assert.deepEqual({...expected(),audit:[]},baseline);
   await scoped(async tx => assert.deepEqual(await read(tx,"SELECT id FROM business_customers WHERE organization_id='fixture-b'"),[]));
+
+  assert.equal((await install()).installed,17);
   installJournal();
   local.exec("BEGIN; UPDATE business_customers SET name='Rollback',updated_by_user_id='owner-a' WHERE id='old'; ROLLBACK;");
   assert.deepEqual(changes(), []);
   const customer = await write('b2bCustomers','POST',{name:'New',email:'new@example.test'},'customer.created','customer');
   await write('b2bCustomers','PATCH',{customerId:customer,name:'Updated',email:'updated@example.test'},'customer.updated','customer');
   await write('b2bCustomers','DELETE',{customerId:'old'},'customer.deleted','customer');
+  for(const [method,body] of [['PATCH',{customerId:'old',name:'Ignored',email:'ignored@example.test'}],['DELETE',{customerId:'old'}]]) {
+    const result = await writeB2BToSQLite({route:'b2bCustomers',method,body,query:{organizationId:org},telegramUserId:42,db});
+    assert.equal(result.status,404,method+' on a removed customer must fail');
+  }
   const invoice = await write('b2bInvoices','POST',{customerId:customer,amount:'1.000000001',currency:'TON',description:'Fixture',dueDate:'2027-01-01'},'invoice.created','invoice');
   await write('b2bInvoices','PATCH',{invoiceId:invoice},'invoice.voided','invoice');
-  const journal = changes();
+  journal = changes();
   assert.equal(journal.length,5);
+  const native = local.prepare('SELECT id,actor_user_id,event_type,subject_type,subject_id,created_at,metadata FROM organization_audit_events ORDER BY rowid').all();
+  assert.equal(native.length,journal.length);
   const target = {...expected(),audit:journal.map(({id,auditId,event,subject})=>({id:auditId,actor_user_id:actor,event_type:event,subject_type:subject,subject_id:id})).sort((a,b)=>a.id<b.id?-1:1)};
   local.exec("BEGIN; UPDATE changes SET actor='owner-b' WHERE seq=2");
-  await assert.rejects(replay(baseline,target),/unexpected actor or tenant/);
+  await assert.rejects(replay(baseline,target),/unexpected actor or tenant|audit mismatch/);
   local.exec("ROLLBACK; BEGIN; UPDATE changes SET org='fixture-b' WHERE seq=2");
-  await assert.rejects(replay(baseline,target),/unexpected actor or tenant/);
+  await assert.rejects(replay(baseline,target),/unexpected actor or tenant|audit mismatch/);
   local.exec("ROLLBACK");
   assert.deepEqual(await scoped(snapshot),baseline);
   console.log('PASS foreign actor and tenant rejected');
+  for(const mutation of ["DELETE FROM organization_audit_events WHERE rowid=2", "UPDATE organization_audit_events SET actor_user_id='owner-b' WHERE rowid=2", "UPDATE organization_audit_events SET created_at=created_at+1 WHERE rowid=2", "UPDATE changes SET body='{}' WHERE seq=2", "UPDATE business_customers SET email='changed@example.test' WHERE id<>'old'"]) {
+    local.exec('BEGIN; '+mutation);
+    await assert.rejects(replay(baseline,target));
+    local.exec('ROLLBACK');
+    assert.deepEqual(await scoped(snapshot),baseline);
+  }
+  console.log('PASS five source mutations rejected without target writes');
   await assert.rejects(replay(baseline,target,2),/injected failure/);
   assert.deepEqual(await scoped(snapshot),baseline);
   console.log('PASS partial failure rolled back all business and audit rows');
@@ -133,5 +169,8 @@ try {
   assert.equal(await replay(baseline,target),'already-applied');
   assert.deepEqual(await scoped(snapshot),target);
   assert.deepEqual(await read(pg,"SELECT name FROM business_customers WHERE organization_id='fixture-b'"),[{name:'Other'}]);
+  const restored=await scoped(tx=>read(tx,'SELECT id,extract(epoch from created_at)::bigint::text AS time,metadata FROM organization_audit_events WHERE organization_id=$1 ORDER BY id COLLATE "C"',[org]));
+  assert.deepEqual(restored,native.map(a=>({id:a.id,time:String(a.created_at),metadata:{}})).sort((a,b)=>a.id<b.id?-1:1));
+  console.log('PASS native audit IDs, metadata and times preserved; removed customers rejected');
   console.log('PASS SQLite trigger journal, 5 events, exact amount, audit, reread, idempotent retry, tenant isolation');
 } finally { local.close(); await pg.close(); }

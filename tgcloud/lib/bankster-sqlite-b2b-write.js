@@ -122,11 +122,11 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
     const customer = normalizeCustomerInput({ name: body.name, email: body.email });
     if (!validId(id) || !customer) return result(400, { error: "invalid_customer" });
     const name = customer.name, email = customer.email;
-    const row = await db.get("SELECT id FROM business_customers WHERE id = :id AND organization_id = :org", { ":id": id, ":org": organizationId });
-    if (!row) return result(404, { error: "customer_not_found" });
-    try { await db.run("UPDATE business_customers SET name=:name,email=:email,updated_by_user_id=:actor,updated_at=:now WHERE id=:id AND organization_id=:org AND deleted_at IS NULL",
+    let updated;
+    try { updated = await db.run("UPDATE business_customers SET name=:name,email=:email,updated_by_user_id=:actor,updated_at=:now WHERE id=:id AND organization_id=:org AND deleted_at IS NULL RETURNING id",
       { ":name": name, ":email": email, ":actor": actor, ":now": nowSeconds(), ":id": id, ":org": organizationId }); }
     catch { return result(400, { error: "customer_email_conflict" }); }
+    if (!updated.rows?.length) return result(404, { error: "customer_not_found" });
     return { data: { id, name, email } };
   }
   if (route === "b2bCustomers" && method === "DELETE") {
@@ -135,9 +135,8 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
     if (!validId(id)) return result(400, { error: "invalid_customer" });
     const linked = await db.get("SELECT id FROM business_invoices WHERE organization_id=:org AND customer_id=:id LIMIT 1", { ":org": organizationId, ":id": id });
     if (linked) return result(409, { error: "customer_has_invoices" });
-    const row = await db.get("SELECT id FROM business_customers WHERE organization_id=:org AND id=:id", { ":org": organizationId, ":id": id });
-    if (!row) return result(404, { error: "customer_not_found" });
-    await db.run("UPDATE business_customers SET deleted_at=:now,deleted_by_user_id=:actor,updated_by_user_id=:actor,updated_at=:now WHERE organization_id=:org AND id=:id AND deleted_at IS NULL", { ":now": nowSeconds(), ":actor": actor, ":org": organizationId, ":id": id });
+    const deleted = await db.run("UPDATE business_customers SET deleted_at=:now,deleted_by_user_id=:actor,updated_by_user_id=:actor,updated_at=:now WHERE organization_id=:org AND id=:id AND deleted_at IS NULL RETURNING id", { ":now": nowSeconds(), ":actor": actor, ":org": organizationId, ":id": id });
+    if (!deleted.rows?.length) return result(404, { error: "customer_not_found" });
     return { data: { deleted: true } };
   }
   if (route === "b2bInvoices" && method === "POST") {

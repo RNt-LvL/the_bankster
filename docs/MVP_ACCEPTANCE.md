@@ -180,7 +180,10 @@ experiment adds SQLite triggers to the fixture, not to Telegram. Only a
 single owner and five events are supported: customer create, edit, soft-delete,
 invoice create and void. A soft deletion becomes a PostgreSQL deletion plus an
 audit event. It compares the visible customer/invoice fields and audit identities,
-not timestamps or raw row equivalence. The test checks a rolled-back source
+including native audit timestamps and metadata, not raw business row equivalence.
+The rehearsal runs the 17 application triggers alongside a fixture journal.
+It rejects five source mutations and repeat edits or deletes of removed customers.
+The test checks a rolled-back source
 write, foreign actor and tenant rejection, target drift with equal counts,
 partial failure, read-back and retry without duplication.
 
