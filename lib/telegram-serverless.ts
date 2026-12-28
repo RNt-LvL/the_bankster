@@ -61,7 +61,7 @@ export function createTelegramServerlessClient(api: TelegramServerlessApi) {
 
 const SERVERLESS_ORIGIN = "https://app8830868593.tgcloud.ai";
 export const TELEGRAM_REOPEN_URL = "https://t.me/bankster_cardbot?startapp=bankster";
-export const TELEGRAM_AUTH_REVISION = "TG-05";
+export const TELEGRAM_AUTH_REVISION = "TG-06";
 
 type LaunchContext = {
   location: { origin: string; hash: string };
@@ -77,6 +77,12 @@ export function readTelegramLaunchData(context: LaunchContext): string {
   const candidates = params.getAll("tgWebAppData");
   const signed = candidates.length ? (candidates.length === 1 ? candidates[0] : "") : context.Telegram?.WebApp?.initData;
   return typeof signed === "string" && signed.length > 0 && signed.length <= 8192 ? signed : "";
+}
+
+export function describeLaunchOrigin(origin: string): string {
+  if (origin === SERVERLESS_ORIGIN) return "TG_CLOUD";
+  if (origin === "https://bankster-cdn.onrender.com") return "TG_LEGACY";
+  return "TG_OTHER_ORIGIN";
 }
 
 export function getTelegramLaunchData(): string {

@@ -21,3 +21,13 @@ test('show retry on delayed bundle; mounted UI remains untouched', () => {
   delete nodes['startup-status'];
   runInNewContext(recovery, ctx);
 });
+
+
+test('legacy project mirror navigates to the canonical Telegram host, retaining only the launch fragment', () => {
+  const urls = [];
+  const hash = '#tgWebAppData=synthetic%26launch';
+  runInNewContext(early, { window: { location: { origin: 'https://bankster-cdn.onrender.com', hash, replace: url => urls.push(url) } } });
+  assert.deepEqual(urls, ['https://app8830868593.tgcloud.ai/' + hash]);
+  runInNewContext(early, { window: { location: { origin: 'https://other.invalid', hash, replace: url => urls.push(url) } } });
+  assert.equal(urls.length, 1);
+});

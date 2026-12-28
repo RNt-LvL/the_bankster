@@ -11,7 +11,7 @@ import TonTestnetDeposits from "../components/TonTestnetDeposits";
 import { isCurrentTonWalletResponse } from "../lib/ton-wallet-response.ts";
 import { isTonAddress, parseTonAmountToNano } from "../lib/ton-transfer.ts";
 import { isOverdueInvoice } from "../lib/invoice-status.ts";
-import { describeTelegramFailure, getTelegramLaunchData, getTelegramServerlessClient, getVerifiedTelegramUserId, loadVerifiedSession, TELEGRAM_AUTH_REVISION, TELEGRAM_REOPEN_URL } from "../lib/telegram-serverless.ts";
+import { describeLaunchOrigin, describeTelegramFailure, getTelegramLaunchData, getTelegramServerlessClient, getVerifiedTelegramUserId, loadVerifiedSession, TELEGRAM_AUTH_REVISION, TELEGRAM_REOPEN_URL } from "../lib/telegram-serverless.ts";
 import { banksterApiFetch } from "../lib/serverless-api.ts";
 
 type TelegramMiniApp = { ready: () => void; expand: () => void; initData?: string };
@@ -810,14 +810,14 @@ export default function Home() {
       if (!serverlessClient) {
         setTelegramAuthWarning(`${!getTelegramLaunchData()
           ? "Telegram не передал данные входа. Закройте окно и откройте приложение заново из бота. · TG_NO_LAUNCH"
-          : "Связь с Telegram Serverless недоступна. · TG_NO_TRANSPORT"} · ${TELEGRAM_AUTH_REVISION}`);
+          : "Связь с Telegram Serverless недоступна. · TG_NO_TRANSPORT"} · ${describeLaunchOrigin(window.location.origin)} · ${TELEGRAM_AUTH_REVISION}`);
         return;
       }
       const profile: unknown = await loadVerifiedSession(serverlessClient, getTelegramLaunchData(), controller.signal);
       if (controller.signal.aborted) return;
       const verifiedUserId = getVerifiedTelegramUserId(profile);
       if (verifiedUserId === null) {
-        setTelegramAuthWarning(`Telegram Serverless не подтвердил профиль. · TG_PROFILE · ${TELEGRAM_AUTH_REVISION}`);
+        setTelegramAuthWarning(`Telegram Serverless не подтвердил профиль. · TG_PROFILE · ${describeLaunchOrigin(window.location.origin)} · ${TELEGRAM_AUTH_REVISION}`);
         return;
       }
       setTelegramAuthWarning("");
@@ -827,7 +827,7 @@ export default function Home() {
     loadSession().catch((error: unknown) => {
       if (!controller.signal.aborted) {
         const code = describeTelegramFailure(error);
-        setTelegramAuthWarning(`Не удалось подтвердить вход через Telegram. · ${code} · ${TELEGRAM_AUTH_REVISION}`);
+        setTelegramAuthWarning(`Не удалось подтвердить вход через Telegram. · ${code} · ${describeLaunchOrigin(window.location.origin)} · ${TELEGRAM_AUTH_REVISION}`);
       }
     });
     return () => controller.abort();
