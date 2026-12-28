@@ -16,7 +16,7 @@
   The experimental guard checks mode, membership and import completion in
   each SQLite mutation at both runtime entry points. It does not provide a
   transaction across a page, prevent partial progress or establish the hosted
-  SDK's affected-row contract. The smoke fixtures are not runtime entry points.
+  SDK's actual deployed behavior. The smoke fixtures are not runtime entry points.
 * `.github/workflows/telegram-serverless-access-check.yml`: deployments can
   migrate schema, install triggers and run write/cleanup tasks. Exclude these,
   manual imports, checkpoint pinning and other administrative writers before
@@ -26,3 +26,16 @@
 Run `node --test tests/isolated-write-paths.test.mjs` with Node 22. Uses a
 memory-only SQLite fixture and mocked network and SDK; never use it to switch
 live storage. Neither unchanged counts nor these tests establish a safe cutover.
+
+## Testnet recovery and SDK contract
+
+The [Telegram Serverless SDK reference](https://core.telegram.org/bots/serverless/)
+documents `db.run` as returning `rowsAffected`, `lastInsertRowid` and `rows`.
+The runtime adapter fails closed on unknown counts. The local adapter maps
+Node SQLite's `changes` to `rowsAffected`. The history page size is 100; a
+page with 10 entries is not a full page. `tests/testnet-recovery.test.mjs`
+starts a fresh child process on a disposable file after a simulated exit at
+50 or 100 saved observations, before cursor update. The replay inserts only
+missing records, then advances the cursor. The next page overlaps by one,
+leaving 109 distinct unverified observations. This tests explicit re-entry,
+not the cloud queue's retry policy or loss after the cursor commit.

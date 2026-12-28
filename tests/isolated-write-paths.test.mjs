@@ -39,7 +39,7 @@ CREATE TABLE asset_chain_observations(id,organization_id,watch_address_id,networ
       get: (q, p) => db.prepare(q).get(p),
       run: (q, p) => {
         writes++;
-        return db.prepare(q).run(p)
+        return { rowsAffected: db.prepare(q).run(p).changes, lastInsertRowid: 0, rows: [] }
       }
     },
     cache: {

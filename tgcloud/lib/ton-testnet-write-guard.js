@@ -28,8 +28,8 @@ export function guardTestnetWrites(db, organizationId, telegramUserId) {
       const result = await db.run(guarded, { ...values, ...scope });
       // A duplicate observation is a valid no-op. The final cursor update
       // still has to succeed before reporting success or queuing a new page.
-      if (!Number.isSafeInteger(result?.changes) || result.changes < 0) throw new Error("TESTNET_WRITE_RESULT_UNKNOWN");
-      if (result.changes === 0 && !query.startsWith('INSERT INTO asset_chain_observations ')) {
+      if (!Number.isSafeInteger(result?.rowsAffected) || result.rowsAffected < 0) throw new Error("TESTNET_WRITE_RESULT_UNKNOWN");
+      if (result.rowsAffected === 0 && !query.startsWith('INSERT INTO asset_chain_observations ')) {
         throw new Error('TESTNET_WRITE_AUTHORITY_CHANGED');
       }
       return result;
