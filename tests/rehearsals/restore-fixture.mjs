@@ -1,0 +1,22 @@
+// Synthetic fixture for offline snapshot and projection rehearsals only.
+export const addr='0:'+'a'.repeat(64), hash='b'.repeat(64), amount='9'.repeat(78);
+export const seed=`BEGIN;
+ INSERT INTO app_users(id,auth_subject) VALUES ('owner','telegram:42'),('other','telegram:43');
+ INSERT INTO organizations(id,name,owner_user_id) VALUES ('org','Org','owner');
+ INSERT INTO organization_memberships(organization_id,user_id,role) VALUES ('org','owner','owner');
+ INSERT INTO business_customers(id,organization_id,name,email,created_by_user_id) VALUES ('c','org','A','a@example.test','owner');
+ INSERT INTO business_invoices(id,organization_id,customer_id,amount,currency,created_by_user_id) VALUES ('i','org','c',1.000000001,'TON','owner');
+ INSERT INTO organization_invitations(id,organization_id,role,token_hash,created_by_user_id,expires_at) VALUES ('v','org','viewer','${hash}','owner','2030-01-01');
+ INSERT INTO organization_audit_events(id,organization_id,actor_user_id,event_type,subject_type) VALUES ('e','org','owner','customer.created','customer');
+ INSERT INTO asset_accounts(id,organization_id,owner_user_id,asset_code,network,account_kind) VALUES ('a','org','owner','TON','ton-testnet','available'),('b','org','owner','TON','ton-testnet','platform_suspense');
+ INSERT INTO asset_ledger_transactions(id,organization_id,idempotency_key,operation_type) VALUES ('l','org','fixture-key','internal_transfer');
+ INSERT INTO asset_ledger_entries(id,organization_id,transaction_id,account_id,asset_code,network,direction,amount_atomic) VALUES ('d','org','l','a','TON','ton-testnet','debit',${amount}),('r','org','l','b','TON','ton-testnet','credit',${amount});
+ INSERT INTO asset_chain_watch_addresses(id,organization_id,network,address) VALUES ('w','org','ton-testnet','${addr}');
+ INSERT INTO asset_chain_observations(id,organization_id,watch_address_id,network,transaction_hash,destination_address,amount_atomic) VALUES ('o','org','w','ton-testnet','${hash}','${addr}',${amount});
+ INSERT INTO asset_chain_observation_checks(id,organization_id,observation_id,provider,check_result) VALUES ('k','org','o','toncenter-v2-testnet','provider_seen');
+ INSERT INTO asset_chain_verified_proofs(id,organization_id,asset_code,network,transaction_hash,logical_time,destination_address,amount_atomic,shard_block_root_hash,masterchain_root_hash,masterchain_seqno,proof_digest,verifier_version) VALUES ('p','org','TON','ton-testnet','${hash}','1','${addr}',${amount},'${hash}','${hash}',1,'${hash}','fixture');
+ INSERT INTO asset_deposits(id,organization_id,account_id,asset_code,network,deposit_address,transaction_hash,amount_atomic) VALUES ('z','org','a','TON','ton-testnet','${addr}','${hash}',${amount});
+ INSERT INTO asset_receive_addresses(id,organization_id,account_id,network,address) VALUES ('x','org','a','ton-testnet','${addr}');
+ INSERT INTO asset_staking_positions(id,organization_id,account_id,asset_code,network,principal_atomic) VALUES ('s','org','a','TON','ton-testnet',${amount});
+ INSERT INTO ton_keyblock_checkpoints(network,masterchain_seqno,root_hash,file_hash) VALUES ('ton-testnet',1,decode('${hash}','hex'),decode('${hash}','hex'));
+ COMMIT;`;

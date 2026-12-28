@@ -293,3 +293,12 @@ tables, with a balanced synthetic ledger and a 78-digit atomic amount. The
 owner check catches a changed observation amount, but ignores a changed
 SQLite-only creation timestamp. Checkpoints are global, not imported by the
 organization handler. This is not a proof of real deposits or crediting.
+
+Run `bash tests/rehearsals/restore-snapshot.sh` from the repository root as an
+unprivileged user with PostgreSQL 17 tools and Node on PATH. The script starts
+its own socket-only cluster and restores a synthetic archive into a second
+local database. It compares all 20 populated tables, including sessions,
+replays and checkpoints, plus owners, effective table grants, row policies and
+custom triggers. It rejects a one-microsecond change after the snapshot.
+This tests PostgreSQL recovery only, not a SQLite write replay, restoring to a
+new cluster without existing roles, or a synchronized production backup.
