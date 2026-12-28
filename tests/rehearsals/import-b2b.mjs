@@ -6,13 +6,40 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { registerHooks } from 'node:module';
 import { importBanksterOrganizationFromNeon as load, verifyOrganizationReplica as verify } from '../../tgcloud/lib/bankster-neon-import.js';
-const { PGlite } = await import(process.argv[2]);
+const concurrent = process.argv[2] === '--local-postgres';
+let PGlite, other, change = false;
+if (concurrent) {
+  // Only for the disposable, freshly initialized cluster in run-local-postgres.sh.
+  const {default: postgres} = await import('postgres');
+  const host = process.env.PGHOST;
+  assert.match(host, /^\/tmp\/bankster-pg\.[A-Za-z0-9]{8}$/);
+  const connect = () => postgres({host, database:'postgres', user:'postgres', max:1, prepare:false, ssl:false});
+  const main = connect();
+  other = connect();
+  PGlite = class {
+    async query(q,p=[]) { return {rows:await main.unsafe(q,p)}; }
+    async exec(q) { await main.unsafe(q); }
+    async close() { await main.end(); await other.end(); }
+  };
+} else ({PGlite} = await import(process.argv[2]));
 const pg = new PGlite(), local = new DatabaseSync(':memory:');
 const key = randomBytes(32).toString('hex');
 process.env.TELEGRAM_BOT_TOKEN=key;
 process.env.BANKSTER_DATABASE_URL='fixture-only';
+let snapshotChecks = 0;
 globalThis.fixturePool = class {
-  async connect(){return {query:async(...a)=>pg.query(...a),release(){}}}
+  async connect(){return {query:async(...a)=>{
+    if (a[0].startsWith('SELECT organization_id, name, role, joined_at FROM public.list_telegram_user_organizations')) {
+      const state = (await pg.query("SELECT current_setting('transaction_isolation') AS isolation, current_setting('transaction_read_only') AS read_only")).rows[0];
+      assert.deepEqual(state,{isolation:'repeatable read',read_only:'on'});
+      snapshotChecks++;
+    }
+    if (change && a[0].startsWith('SELECT id, organization_id, name, email')) {
+      change = false;
+      await other.unsafe("UPDATE business_customers SET name='Concurrent' WHERE id='client-a'");
+    }
+    return pg.query(...a);
+  },release(){}}}
 };
 const hook=registerHooks({resolve(s,c,next){return s==='pg'?{shortCircuit:true,url:'data:text/javascript,export default {Pool:globalThis.fixturePool}'}:next(s,c)}});
 const {default: api}=await import('../../neon-functions/bankster-api/index.mjs');
@@ -44,6 +71,20 @@ try {
   }
   local.exec('CREATE UNIQUE INDEX fixture_identity ON app_users(auth_subject)');
   const a=context('org-a',42), b=context('org-b',43);
+  if (concurrent) {
+    const exportSnapshot = async () => {
+      const response = await a.fetch('',{method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({initData:a.initData,route:'b2bMigrationExport',method:'GET',query:{organizationId:'org-a'},body:{}})});
+      assert.equal(response.status,200);
+      return (await response.json()).data.tables.business_customers[0].name;
+    };
+    change = true;
+    assert.equal(await exportSnapshot(),'A');
+    assert.equal(change,false);
+    assert.equal(await exportSnapshot(),'Concurrent');
+    await other.unsafe("UPDATE business_customers SET name='A' WHERE id='client-a'");
+    console.log('PASS concurrent customer update visible only to next export');
+  }
   assert.equal((await verify(context('org-b',42))).status,403);
   interrupt=true;
   await assert.rejects(load(a),/interrupted/);
@@ -74,6 +115,8 @@ try {
   local.exec("UPDATE business_invoices SET amount='1.000000001' WHERE organization_id='org-a'");
   local.exec("INSERT INTO business_customers(id,organization_id,name) VALUES ('extra-client','org-a','Extra')");
   assert.equal((await load(a)).payload.error,'replica_mismatch');
+  assert.ok(snapshotChecks >= 10);
+  console.log(`PASS ${snapshotChecks} exports used read-only repeatable-read snapshots`);
   console.log('PASS source drift during and after import rejected; stale marker rejected without writes; owner check ignores unrelated identities');
   console.log('PASS real export handler and importer: two tenants, denied foreign owner, interrupted import, retry, exact amount and isolated drift');
 } finally {local.close();await pg.close()}

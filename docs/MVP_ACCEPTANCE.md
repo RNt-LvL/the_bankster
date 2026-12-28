@@ -250,6 +250,9 @@ The two stores are not switched and no credit is issued.
 
 ### Two-organization import and verification (isolated only)
 
+Each source export reads under `REPEATABLE READ READ ONLY`. This supplies
+one PostgreSQL snapshot per export, not a common snapshot between databases.
+
 ```sh
 node tests/rehearsals/import-b2b.mjs "$sandbox/node_modules/@electric-sql/pglite/dist/index.js"
 ```
@@ -262,3 +265,9 @@ exact invoice amount, and read-only detection of drift isolated to one tenant.
 A completed marker with an unchanged source digest now requires a fresh row
 comparison before returning `alreadyCurrent`. An unrelated local user is outside
 the scope of the owner check. Neither response proves global equivalence.
+
+With local PostgreSQL 17 tools on PATH, run `bash tests/rehearsals/run-local-postgres.sh`
+from the repository root as an unprivileged user. The script starts a private,
+Unix-socket-only cluster, runs the same import suite plus a second-connection
+update between export reads, runs the five RLS concurrency tests and removes
+its temporary directory. The change must appear only in the next export.

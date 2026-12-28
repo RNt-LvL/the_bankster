@@ -24,11 +24,11 @@ function json(body, status = 200) {
   });
 }
 
-async function withTransaction(work) {
+async function withTransaction(work, { readOnlySnapshot = false } = {}) {
   if (!pool) throw new Error("DATABASE_UNAVAILABLE");
   const client = await pool.connect();
   try {
-    await client.query("BEGIN");
+    await client.query(readOnlySnapshot ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY" : "BEGIN");
     const result = await work(client);
     await client.query("COMMIT");
     return result;
@@ -148,7 +148,7 @@ async function readB2B(route, query, identity) {
         totalRows,
         exportedAt: new Date().toISOString()
       }};
-      });
+      }, { readOnlySnapshot: true });
     } catch (error) {
       return { status: 500, payload: { error: "migration_export_failed", stage, code: typeof error?.code === "string" ? error.code.slice(0, 32) : "unknown" } };
     }
