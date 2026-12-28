@@ -42,3 +42,13 @@ test('invalid or ambiguous provider evidence is unavailable, not an empty page',
  const ton={type:'TonTransfer',status:'ok',TonTransfer:{...transfer,amount:value}};
  assert.equal(observeInvoice({events:[{...event,actions:[ton]}]},{...query,currency:'TON',amount:String(value)}),null);
 });
+
+test('oversized pages and conflicting versions of the same event cannot prove a receipt',()=>{
+ assert.equal(observeInvoice({events:Array(21).fill(event)},query),null);
+ for (const other of [{...event,in_progress:true},{...event,is_scam:true},{...event,actions:[]},
+   {...event,timestamp:event.timestamp+1},{...event,actions:[{...action,status:'failed'}]}]) {
+   assert.equal(observeInvoice({events:[event,other]},query),null);
+   assert.equal(observeInvoice({events:[other,event]},query),null);
+ }
+ assert.equal(observeInvoice({events:[event,{...event,event_id:event.event_id.toUpperCase()}]},query).matches.length,1);
+});

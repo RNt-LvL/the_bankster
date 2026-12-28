@@ -8,21 +8,27 @@ export function receiptCursor(value) {
   return /^[1-9]\d{0,15}$/.test(text) && Number.isSafeInteger(Number(text)) ? text : null;
 }
 export function observeInvoice(payload, { address, amount, reference, currency, beforeLt }) {
-  if (!Array.isArray(payload?.events) || !normalizeTonAddress(address) ||
+  if (!Array.isArray(payload?.events) || payload.events.length > 20 || !normalizeTonAddress(address) ||
       !/^BK-[0-9a-f]{32}$/.test(reference) || !/^[1-9]\d{0,19}$/.test(amount) || !['TON','USDT'].includes(currency) || (beforeLt !== undefined && !receiptCursor(beforeLt))) return null;
   const kind = currency === 'TON' ? 'TonTransfer' : 'JettonTransfer';
   const matches = [];
-  const seen = new Set();
-  for (const event of payload.events.slice(0,20)) {
+  const seen = new Map();
+  for (const event of payload.events) {
     if (!event || typeof event.in_progress !== 'boolean' || typeof event.is_scam !== 'boolean' ||
         !Array.isArray(event.actions) || typeof event.event_id !== 'string' ||
         !/^[a-f0-9]{64}$/i.test(event.event_id) || normalizeTonAddress(event.account?.address) !== address ||
         !Number.isSafeInteger(event.timestamp) || event.timestamp <= 0 ||
         event.timestamp > 8_640_000_000_000) return null;
-    if (event.in_progress || event.is_scam) continue;
     const eventId = event.event_id.toLowerCase();
-    if (seen.has(eventId)) continue;
-    seen.add(eventId);
+    // Identical repeats are harmless. Conflicting evidence for the same ID
+    // must not depend on which version arrived first.
+    const evidence = JSON.stringify([event.timestamp, event.in_progress, event.is_scam, event.actions]);
+    if (seen.has(eventId)) {
+      if (seen.get(eventId) !== evidence) return null;
+      continue;
+    }
+    seen.set(eventId, evidence);
+    if (event.in_progress || event.is_scam) continue;
     for (const action of event.actions) {
       if (!action || typeof action.type !== 'string' || !['ok', 'failed'].includes(action.status)) return null;
       if (action.type !== kind || action.status !== 'ok') continue;
@@ -47,7 +53,7 @@ export function observeInvoice(payload, { address, amount, reference, currency, 
       matches.push({ eventId, timestamp: event.timestamp });
     }
   }
-  const result = { matches, scanned: Math.min(payload.events.length,20) };
+  const result = { matches, scanned: payload.events.length };
   const next = receiptCursor(payload.next_from);
   if (result.scanned === 20 && next && (beforeLt === undefined || BigInt(next) < BigInt(beforeLt))) result.nextCursor = next;
   return result;
