@@ -900,10 +900,10 @@ export default function Home() {
     };
     loadTonAccount()
       .then((data) => { if (!controller.signal.aborted) setTonAccount({ address, data }); })
-      .catch((error: unknown) => {
+      .catch(() => {
         if (!controller.signal.aborted) {
           setTonAccount(null);
-          setTonError(error instanceof Error ? error.message : t("Could not load TON data."));
+          setTonError(t("Could not load TON data.") + " " + t("Retry later"));
         }
       })
       .finally(() => { if (!controller.signal.aborted) setTonLoading(false); });
@@ -921,7 +921,7 @@ export default function Home() {
     ? Number(BigInt(tonAccount.usdtBalance)) / 1_000_000 : null;
   const usdtValueUsd = usdtAmount !== null && tonAccount?.usdtPriceUsd !== null && tonAccount?.usdtPriceUsd !== undefined
     ? usdtAmount * tonAccount.usdtPriceUsd : null;
-  const verifiedAssetCount = tonAccount ? Number(showTonAsset) + Number(showUsdtAsset && usdtAmount !== null) : 0;
+  const verifiedAssetCount = tonAccount ? Number(showTonAsset) + Number(showUsdtAsset && usdtAmount !== null) : null;
   const totalValueUsd = tonValueUsd !== null || usdtValueUsd !== null
     ? (tonValueUsd ?? 0) + (usdtValueUsd ?? 0) : null;
   const formatUsd = (value: number) => value.toLocaleString(locale, {
@@ -1183,10 +1183,10 @@ export default function Home() {
         </section>}
         {mode === "personal" && (active === "Accounts" || active === "Home") && <div className="content-grid">
           <section className="data-card asset-card">
-            <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? t("My assets") : t("Connected wallet")}</h2></div><div className="asset-card-actions"><span className="count">{verifiedAssetCount} {t(verifiedAssetCount === 1 ? "ASSET" : "ASSETS")}</span>{address && <button className="refresh-button" onClick={() => setRefreshKey((key) => key + 1)} disabled={tonLoading}>{tonLoading ? t("Refreshing…") : t("Refresh ↻")}</button>}</div></div>
+            <div className="card-heading"><div><span className="card-icon">▣</span><h2>{mode === "personal" ? t("My assets") : t("Connected wallet")}</h2></div><div className="asset-card-actions"><span className="count">{verifiedAssetCount === null ? "—" : `${verifiedAssetCount} ${t(verifiedAssetCount === 1 ? "ASSET" : "ASSETS")}`}</span>{address && <button className="refresh-button" onClick={() => setRefreshKey((key) => key + 1)} disabled={tonLoading}>{tonLoading ? t("Refreshing…") : t("Refresh ↻")}</button>}</div></div>
             <div className="asset-filters">{(["All", "Stablecoins", "Crypto"] as const).map(filter => <button key={filter} type="button" className={assetFilter === filter ? "filter-active" : ""} aria-pressed={assetFilter === filter} onClick={() => setAssetFilter(filter)}>{t(filter)}</button>)}<span className="filter-note">{t("Verified data only")}</span></div>
             <div className="table-head"><span>{t("ASSET")}</span><span>{t("BALANCE")}</span><span>{t("PRICE")}</span><span>{t("ALLOCATION")}</span></div>
-            {tonAccount ? <div className="asset-rows">{showTonAsset && <div className="asset-live-row"><span><b>{t("Toncoin")}</b><small>{t("TON · TON mainnet")}</small></span><b>{tonBalance} TON</b><small>{tonAccount.priceUsd !== null ? `${formatUsd(tonAccount.priceUsd)} / TON` : t("Market price unavailable")}</small><small className="asset-allocation">{formatAllocation(tonValueUsd)}</small></div>}{showUsdtAsset && usdtAmount !== null && <div className="asset-live-row"><span><b>Tether USD</b><small>{t("USDT · verified TON jetton")}</small></span><b>{usdtBalance} USDT</b><small>{tonAccount.usdtPriceUsd !== null ? `${formatUsd(tonAccount.usdtPriceUsd)} / USDT` : t("Market price unavailable")}</small><small className="asset-allocation">{formatAllocation(usdtValueUsd)}</small></div>}{showUsdtAsset && tonAccount.usdtBalance === null && <div className="asset-live-row"><span><b>Tether USD</b><small>{t("USDT · TON mainnet")}</small></span><b>{t("Unavailable")}</b><small>{t("Jetton data provider did not return a verified balance.")}</small><small>{t("Retry later")}</small></div>}</div> : <div className="empty-assets"><span className="empty-mark">◇</span><b>{tonLoading ? t("Loading wallet data") : t("No verified assets to display")}</b><small>{tonError || (address && !telegramUserId && telegramAuthWarning ? telegramAuthWarning : t("Connect a wallet to load supported assets."))}</small></div>}
+            {tonAccount ? <div className="asset-rows">{showTonAsset && <div className="asset-live-row"><span><b>{t("Toncoin")}</b><small>{t("TON · TON mainnet")}</small></span><b>{tonBalance} TON</b><small>{tonAccount.priceUsd !== null ? `${formatUsd(tonAccount.priceUsd)} / TON` : t("Market price unavailable")}</small><small className="asset-allocation">{formatAllocation(tonValueUsd)}</small></div>}{showUsdtAsset && usdtAmount !== null && <div className="asset-live-row"><span><b>Tether USD</b><small>{t("USDT · verified TON jetton")}</small></span><b>{usdtBalance} USDT</b><small>{tonAccount.usdtPriceUsd !== null ? `${formatUsd(tonAccount.usdtPriceUsd)} / USDT` : t("Market price unavailable")}</small><small className="asset-allocation">{formatAllocation(usdtValueUsd)}</small></div>}{showUsdtAsset && tonAccount.usdtBalance === null && <div className="asset-live-row"><span><b>Tether USD</b><small>{t("USDT · TON mainnet")}</small></span><b>{t("Unavailable")}</b><small>{t("Jetton data provider did not return a verified balance.")}</small><small>{t("Retry later")}</small></div>}</div> : <div className="empty-assets"><span className="empty-mark">◇</span><b>{tonLoading ? t("Loading wallet data") : address ? t("Unavailable") : t("No verified assets to display")}</b><small>{tonError || (address && !telegramUserId && telegramAuthWarning ? telegramAuthWarning : t("Connect a wallet to load supported assets."))}</small></div>}
           </section>
 
           <section className="data-card transactions-card">

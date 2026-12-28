@@ -70,6 +70,9 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
         await page.getByRole('button',{name:'Wallet connected',exact:true}).waitFor();
         assert.equal(await page.evaluate(()=>window.fixture.calls.some(x=>x.name==='getTonAccount')),false);
       }
+      if (name === 'getTonAccount' && await page.evaluate(()=>window.fixture.balanceUnavailable === true)) {
+        return r.fulfill({status:503,headers:cors,json:{ok:false,error_type:'TON_PROVIDER_UNAVAILABLE'}});
+      }
       if (name === 'checkInvoiceTransfer' && await page.evaluate(()=>window.fixture.receiptUnavailable === true)) {
         return r.fulfill({status:503,headers:cors,json:{ok:false,error_type:'PROVIDER_UNAVAILABLE'}});
       }
@@ -104,6 +107,16 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   await page.locator('.asset-rows').getByText('1.100000001 TON',{exact:true}).waitFor();
   await page.locator('.asset-rows').getByText('2.000001 USDT',{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='getTonAccount').length),1);
+  const assets = page.locator('.asset-card');
+  await page.evaluate(()=>{window.fixture.balanceUnavailable=true;});
+  await assets.locator('.refresh-button').evaluate(button=>button.click());
+  await assets.getByText('Unavailable',{exact:true}).waitFor();
+  assert.equal(await assets.locator('.count').innerText(),'—');
+  assert.equal(await assets.locator('.asset-rows').count(),0);
+  await page.evaluate(()=>{window.fixture.balanceUnavailable=false;});
+  await assets.locator('.refresh-button').evaluate(button=>button.click());
+  await assets.getByText('1.100000001 TON',{exact:true}).waitFor();
+  assert.equal(await assets.locator('.count').innerText(),'2 ASSETS');
   await page.getByRole('button',{name:'Stablecoins',exact:true}).click();
   assert.equal(await page.getByText('Toncoin',{exact:true}).count(),0);
   await page.getByText('Tether USD',{exact:true}).waitFor();
