@@ -210,6 +210,8 @@ export default function Home() {
   const roleLabel = (role: UserOrganization["role"]) => t(({ owner: "Owner", admin: "Administrator", accountant: "Accountant", viewer: "Viewer" } as const)[role]);
   const canManageCustomers = currentOrganizationRole === "owner" || currentOrganizationRole === "admin";
   const canManageInvoices = canManageCustomers || currentOrganizationRole === "accountant";
+  const limitedLists = demoCustomers.length >= 500 || demoInvoices.length >= 500 || demoInvoices.some(invoice => !demoCustomers.some(customer => customer.id === invoice.customerId));
+  const listNotice = limitedLists && <p className="business-note" role="status">{language === "ru" ? "Возможно, загружены не все данные. Сервер возвращает до 500 последних клиентов и 500 последних счетов. Итоги и экспорт относятся только к загруженным записям." : "Some data may be missing. The server returns up to 500 recent customers and 500 recent invoices. Totals and exports cover loaded records only."}</p>;
   const draftInvoices = demoInvoices.filter((invoice) => invoice.status === "Draft");
   const voidInvoices = demoInvoices.filter((invoice) => invoice.status === "Void");
   const overdueInvoices = draftInvoices.filter((invoice) => isOverdueInvoice(invoice.dueDate, invoice.status, new Date()));
@@ -366,9 +368,8 @@ export default function Home() {
         const customers = customersData.data as Array<{id:string;name:string;email:string;createdAt:string}>;
         const customerNames = new Map(customers.map((item) => [item.id, item.name]));
         const invoices = (invoicesData.data as Array<{id:string;customerId:string;amount:string;currency:"USDT"|"TON";status:"draft"|"void";description:string|null;dueDate:string|null;createdAt:string}>)
-          .filter((item) => customerNames.has(item.customerId))
           .map((item) => ({
-            id: item.id, customerId: item.customerId, customer: customerNames.get(item.customerId)!, amount: item.amount,
+            id: item.id, customerId: item.customerId, customer: customerNames.get(item.customerId) ?? (language === "ru" ? "Клиент не загружен" : "Customer not loaded"), amount: item.amount,
             currency: item.currency, description: item.description, dueDate: item.dueDate ?? null, createdAt: item.createdAt, status: item.status === "void" ? "Void" as const : "Draft" as const
           }));
         setDemoCustomers(customers.map(({id,name,email}) => ({id,name,email})));
@@ -718,8 +719,8 @@ export default function Home() {
 
   function exportInvoices() {
     downloadCsv("the-bankster-draft-invoices.csv", [
-      ["Customer", "Amount", "Currency", "Description", "Due date", "Status", "Created at"],
-      ...demoInvoices.map((invoice) => [invoice.customer, invoice.amount, invoice.currency, invoice.description ?? "", invoice.dueDate ?? "", invoice.status, invoice.createdAt])
+      ["Customer", "Amount", "Currency", "Description", "Due date", "Status", "Created at", "Customer ID"],
+      ...demoInvoices.map((invoice) => [invoice.customer, invoice.amount, invoice.currency, invoice.description ?? "", invoice.dueDate ?? "", invoice.status, invoice.createdAt, invoice.customerId])
     ]);
   }
 
@@ -1215,6 +1216,7 @@ export default function Home() {
         </section>}
         {mode === "business" && storageReady && active === "Overview" && <section className="business-overview">
           <div className="business-overview-heading"><div><p className="overline">{t("BUSINESS WORKSPACE")}</p><h2>{t("Company operations")}</h2>{organizations.length > 1 && <label className="organization-switcher">{t("Organization")}<select value={selectedOrganizationId ?? organizationId ?? ""} disabled={!storageReady} onChange={(event) => setSelectedOrganizationId(event.target.value)}>{organizations.map((organization) => <option key={organization.organizationId} value={organization.organizationId}>{organization.name} · {roleLabel(organization.role)}</option>)}</select></label>}</div><div className="demo-heading-actions"><span className="setup-status">{storageWarning ? t(telegramUserId ? "WORKSPACE UNAVAILABLE" : "TELEGRAM LOGIN REQUIRED") : storageReady ? t("SERVER DATABASE") : t("Loading…")}</span><button type="button" className="export-button" onClick={exportWorkspaceLists} disabled={!storageReady || b2bSaving || !!invoiceVoidingId || !!customerDeletingId}>{language === "ru" ? "Клиенты и счета ↓" : "Customers & invoices ↓"}</button></div></div>
+          {listNotice}
           <p className="business-note">{language === "ru" ? "В JSON попадут только загруженные клиенты и счета. Это не резервная копия базы." : "JSON includes only loaded customers and invoices. It is not a database backup."}</p>
           {currentOrganizationRole && <p className="business-note">{language === "ru" ? "Ваша роль" : "Your role"}: <strong>{roleLabel(currentOrganizationRole)}</strong></p>}
           {organizationId && currentOrganizationRole === "owner" && <div>
@@ -1234,6 +1236,7 @@ export default function Home() {
         {mode === "business" && storageReady && active === "Analytics" && <section className="business-overview">
           <div className="business-overview-heading"><div><p className="overline">{t("BUSINESS WORKSPACE")}</p><h2>{t("Operational analytics")}</h2><p className="business-note">{t("These figures are calculated from this organization’s PostgreSQL records. Drafts are not payments or revenue.")}</p></div><span className="setup-status">{storageWarning ? t(telegramUserId ? "WORKSPACE UNAVAILABLE" : "TELEGRAM LOGIN REQUIRED") : storageReady ? t("SERVER DATABASE") : t("Loading…")}</span></div>
           {storageWarning ? <p className="demo-disclaimer" role="alert">{storageWarning}</p> : !storageReady ? <div className="empty-transactions"><b>{t("Loading business records…")}</b></div> : <>
+            {listNotice}
             <div className="business-metrics">
               <div><small>{t("CUSTOMERS")}</small><b>{demoCustomers.length}</b><span>{t("Server records")}</span></div>
               <div><small>{t("DRAFT INVOICES")}</small><b>{draftInvoices.length}</b><span>{t("Not paid")}</span></div>
@@ -1266,6 +1269,7 @@ export default function Home() {
           {tonAccount?.transactions.length ? <div className="live-transactions">{tonAccount.transactions.map((tx, index) => <div className="live-transaction" key={tx.hash ?? index}><span><b>{tx.outgoing.length ? t("Outgoing") : t("Incoming")}</b><small>{formatTransactionDate(tx.timestamp)}</small></span><span>{tx.outgoing.length ? `−${formatAtomicAmount(tx.outgoing.reduce((sum, item) => sum + BigInt(item.nano), 0n), 9, locale)} TON` : `+${formatAtomicAmount(tx.incomingNano, 9, locale)} TON`}</span><a href={transactionExplorerLink(tx.hash)} target="_blank" rel="noreferrer">{transactionExplorerLink(tx.hash) ? t("View ↗") : "—"}</a></div>)}</div> : activityEmpty}
         </section>}
         {mode === "business" && storageReady && active === "Customers" && <section className="data-card workspace-placeholder">
+          {listNotice}
           <div className="card-heading"><div><span className="card-icon">♙</span><h2>{t("Customers")}</h2></div><div className="demo-heading-actions"><span className="count">{t("SERVER DATABASE")}</span><button type="button" className="export-button" onClick={exportCustomers} disabled={!demoCustomers.length}>{t("Export CSV ↓")}</button></div></div>
           {canManageCustomers && <form className="demo-form" onSubmit={addDemoCustomer}>
             <label>{t("Customer name")}<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder={t("Company or person")} maxLength={80} required /></label>
@@ -1341,6 +1345,7 @@ export default function Home() {
         </section>}
         {mode === "business" && storageReady && active === "Deposits" && <TonTestnetDeposits organizationId={organizationId} connectedAddress={address} language={language} enabled={storageReady} />}
         {mode === "business" && storageReady && active === "Invoices" && <section className="data-card workspace-placeholder">
+          {listNotice}
           <div className="card-heading"><div><span className="card-icon">▧</span><h2>{t("Invoices")}</h2></div><div className="demo-heading-actions"><span className="count">{t("DRAFTS ONLY")}</span><button type="button" className="export-button" onClick={exportInvoices} disabled={!demoInvoices.length}>{t("Export CSV ↓")}</button></div></div>
           <div className="demo-heading-actions invoice-filters" aria-label={t("Filter invoices")}><label>{t("Show")}<select value={invoiceFilter} onChange={(event) => setInvoiceFilter(event.target.value as InvoiceFilter)}><option value="all">{t("All invoices")}</option><option value="draft">{t("Draft")}</option><option value="overdue">{t("Overdue")}</option><option value="void">{t("Void")}</option></select></label><span className="count">{filteredInvoices.length} / {demoInvoices.length}</span></div>
 {canManageInvoices &&           <form className="demo-form" onSubmit={addDemoInvoice}>

@@ -93,7 +93,8 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
     if(!fs.existsSync(file)) return r.fulfill({status:404,body:''});
     return r.fulfill({path:file,contentType:types[path.extname(file)]||'application/octet-stream'});
   });
-  await context.addInitScript((checkNew)=>{
+  const testLimit = process.env.BANKSTER_SMOKE_LIMIT === "1";
+  await context.addInitScript(({checkNew,testLimit})=>{
     const customers=[{id:'sample1',name:'Example Customer',email:'first@example.test',createdAt:'2026-03-01T00:00:00Z'},{id:'sample2',name:'Example Customer',email:'second@example.test',createdAt:'2026-03-01T00:00:00Z'}];
     const org={organizationId:'synthetic-org',name:'Example organization',role:'owner'};
     const members=[
@@ -116,10 +117,10 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
         window.fixture.role='admin';
         return {data:{transferred:true,newOwnerUserId:input.body.targetUserId}};
       }
-      if(name==='b2bWorkspace'&&input.method==='POST')window.fixture.hasWorkspace=true; const result={getTelegramProfile:{telegramUserId:42},b2bWorkspace:{...org,role:window.fixture.role},b2bMembers:{data:members},b2bInvitations:{data:[]},b2bOrganizations:{data:window.fixture.hasWorkspace?[{...org,role:window.fixture.role}]:[]},b2bCustomers:{data:customers},b2bInvoices:{data:[invoice]},b2bMigrationImport:window.fixture.replicaFailure ?? {matches:true,organizationId:org.organizationId},getTonAccount:{address,balanceNano:window.fixture.partial?null:'1100000001',usdtBalance:'2000001',priceUsd:null,usdtPriceUsd:null,transactions:window.fixture.txRows ?? [],transactionsAvailable:window.fixture.historyAvailable === true,fetchedAt:window.fixture.partial?null:new Date().toISOString()},checkInvoiceTransfer:{matches:window.fixture.receiptMatches,scanned:input.beforeLt?6:20,...(input.beforeLt?{}:{nextCursor:"25713146000001"})}}; return result[name];};
+      if(name==='b2bWorkspace'&&input.method==='POST')window.fixture.hasWorkspace=true; const result={getTelegramProfile:{telegramUserId:42},b2bWorkspace:{...org,role:window.fixture.role},b2bMembers:{data:members},b2bInvitations:{data:[]},b2bOrganizations:{data:window.fixture.hasWorkspace?[{...org,role:window.fixture.role}]:[]},b2bCustomers:{data:customers},b2bInvoices:{data:testLimit?[invoice,{...invoice,id:"older-invoice",customerId:"older-customer"}]:[invoice]},b2bMigrationImport:window.fixture.replicaFailure ?? {matches:true,organizationId:org.organizationId},getTonAccount:{address,balanceNano:window.fixture.partial?null:'1100000001',usdtBalance:'2000001',priceUsd:null,usdtPriceUsd:null,transactions:window.fixture.txRows ?? [],transactionsAvailable:window.fixture.historyAvailable === true,fetchedAt:window.fixture.partial?null:new Date().toISOString()},checkInvoiceTransfer:{matches:window.fixture.receiptMatches,scanned:input.beforeLt?6:20,...(input.beforeLt?{}:{nextCursor:"25713146000001"})}}; return result[name];};
     window.tonkeeper={tonconnect:{deviceInfo:{appName:'tonkeeper'},isWalletBrowser:true,walletInfo:{name:'Synthetic Wallet',app_name:'tonkeeper',image:'',about_url:'https://example.test',platforms:['browser'],features:['SendTransaction']},restoreConnection: async()=>{return ({event:'connect',id:1,payload:{device:{platform:'browser',appName:'synthetic',appVersion:'1.0',maxProtocolVersion:2,features:['SendTransaction']},items:[{name:'ton_addr',address,network:'-239',publicKey:'0'.repeat(64),walletStateInit:''}]}});},listen(){return ()=>{};},send(request){window.fixture.walletRequests.push(request);return {id:request.id,error:{code:300,message:'Synthetic wallet rejects all transfers'}};}}};
     localStorage.setItem('ton-connect-storage_bridge-connection',JSON.stringify({type:'injected',jsBridgeKey:'tonkeeper'}));
-  }, checkNew);
+  }, {checkNew,testLimit});
   await page.goto(base + '/#tgWebAppData=synthetic-no-credentials'); await page.locator('main').waitFor();
   const widths=async()=>await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
   const exportOnly = process.env.BANKSTER_SMOKE_EXPORT_ONLY === '1';
@@ -305,7 +306,12 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   assert.equal(data.organizationId,'synthetic-org');
   assert.equal(data.scope,'loaded_customers_and_invoices');
   assert.equal(data.customers.length,2);
-  assert.ok(data.invoices.length>0);
+  assert.equal(data.invoices.length,testLimit?2:1);
+  if(testLimit){
+    assert.equal(data.invoices[1].customerId,'older-customer');
+    assert.equal(data.invoices[1].customer,'Customer not loaded');
+    await page.getByText(/Some data may be missing/).waitFor();
+  }
   assert.deepEqual(Object.keys(data).sort(),['customers','exportedAt','format','invoices','organizationId','scope','version']);
   await page.getByRole('button',{name:'Compare with Telegram'}).click();
   await page.getByText('Checked organization records match. Storage unchanged.').waitFor({timeout:4000});
@@ -314,6 +320,18 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   await page.getByRole('button',{name:'Compare with Telegram'}).click();
   await page.getByText('This organization has no completed Telegram copy. Neon remains the active database.').waitFor({timeout:4000});
   assert.equal(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='b2bMigrationImport' && x.input.body.verifyOnly===true).length),2);
+  if (testLimit) {
+    if(mobile) await page.locator('.mobile-workspace-controls select').last().selectOption('Invoices');
+    else await page.getByRole('button',{name:/Invoices$/}).click();
+    await page.getByText('Customer not loaded',{exact:true}).waitFor();
+    if(process.env.BANKSTER_WEBKIT !== '1') {
+      const download = page.waitForEvent('download');
+      await page.getByRole('button',{name:'Export CSV ↓'}).click();
+      const csv = require('node:fs').readFileSync(await (await download).path(),'utf8');
+      assert.match(csv,/Customer ID/);
+      assert.match(csv,/Customer not loaded.*older-customer/);
+    }
+  }
   if (exportOnly) {
     assert.deepEqual(errors,[]);
     const [viewport,content] = await widths();
