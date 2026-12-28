@@ -209,3 +209,24 @@ same transaction as the target changes. Interruption, retry, denied deletion
 and archive drift are tested. This is not a production migration or an audit
 history merge. The fixture has no persistent checkpoint, durable write freeze,
 full data comparison or production archive. No live cutover is permitted.
+
+### Two-store write barrier and restart (isolated only)
+
+```sh
+node tests/rehearsals/freeze-b2b.mjs "$sandbox/node_modules/@electric-sql/pglite/dist/index.js"
+```
+
+This test creates disposable on-disk databases, with two organizations and a
+SQLite projection of the seven PostgreSQL B2B tables. Comparison includes every
+shared field (timestamps reduced to seconds, decimals kept as text) and rejects
+non-null SQLite-only attribution and deletion fields. It detects equal-count
+changes in the second organization, extra identities and unmapped fields. A
+snapshot taken while only one store is frozen is explicitly unsafe. The test
+installs independent triggers in both fixtures, interrupts an uncommitted
+trigger removal in a child process, reopens both stores and verifies 49 blocked
+statements plus workspace creation and invoice voiding. Neither store changes.
+
+This is not a production freeze. The projection is not a real Telegram export;
+there is no distributed transaction, no coverage of asset tables, jobs or
+privileged DDL, no live SDK test and no proof of recovery from a host failure.
+No configuration is changed. The production cutover guard remains mandatory.
