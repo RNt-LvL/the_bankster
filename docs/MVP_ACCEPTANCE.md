@@ -151,3 +151,22 @@ single-organization accounts. The owner-only comparison never imports data. It
 reports an absent completed Telegram replica separately from content drift, a
 rejected session, rate limits and service failures. A successful response for
 one organization is not permission to switch backend modes.
+
+### Storage rollback rehearsal
+
+Run `node --test tests/storage-rehearsal.test.mjs` with the same Node 22
+version as CI. It uses an in-memory SQLite fixture and an isolated Neon
+response fixture. The real cutover and rollback tasks preserve routing and
+reads when both stores start aligned and there are no writes. The cutover
+refuses to proceed without the TON credit guards. After a successful
+SQLite-only customer creation, switching back does **not** make that customer
+visible on Neon: the record survives in SQLite but is not replayed. A further
+cutover attempt detects the count mismatch and leaves Neon active.
+
+Do not promote production based on a successful comparison alone. Before a
+read-only trial, freeze mutating endpoints and jobs in both stores and repeat
+the content comparison while frozen. Before enabling writes on SQLite, prove a
+reverse reconciliation that preserves identities, B2B records, role changes and
+audit events; exercise restore and tenant isolation on disposable data. Keep
+Neon active until those conditions are met. None of these rehearsals authorizes
+an import, a storage switch or a real payment.
