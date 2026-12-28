@@ -209,7 +209,17 @@ visible state matches but strict replay rolls back: SQLite has 10 events and
 PostgreSQL has 7, with different identities and payloads. In a separate test
 mode all 10 original rows are saved in a fixture archive, in sequence, in the
 same transaction as the target changes. Interruption, retry, denied deletion
-and archive drift are tested. This is not a production migration or an audit
+and archive drift are tested. The same test runs on a private PostgreSQL 17
+socket via run-local-postgres.sh. It compares actors, subjects and metadata in
+seven logical groups: accepting an invitation includes adding the member, and
+ownership transfer includes both role changes. It preserves a prior PG event
+with microsecond precision, verifies source order and rejects corruption of
+both journals, including a one-microsecond PG change. A second connection
+changes the organization during replay: the transaction aborts and does not
+overwrite that change. Five simulated SQLite interleavings test revoked invites,
+removed targets and changed actor permissions. This is a fixed fixture, not a
+general journal decoder: new timestamps are replay times, not original times.
+This is not a production migration or an audit
 history merge. The fixture has no persistent checkpoint, durable write freeze,
 full data comparison or production archive. No live cutover is permitted.
 

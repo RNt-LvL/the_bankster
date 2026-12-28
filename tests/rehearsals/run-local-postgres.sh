@@ -9,6 +9,8 @@ pg_ctl -D "$root/db" -l "$root/log" -o "-k $root -h ''" start >/dev/null
 unset PGPORT PGSERVICE PGOPTIONS PGHOSTADDR PGSSLMODE
 export PGHOST=$root PGUSER=postgres PGDATABASE=postgres
 export BANKSTER_RUN_POSTGRES_INTEGRATION=1 DATABASE_URL=postgresql:///postgres
+createdb fixture_team
+node tests/rehearsals/team-b2b.mjs --local-postgres
 createdb fixture_reverse
 node tests/rehearsals/reverse-b2b.mjs --local-postgres
 node tests/rehearsals/import-b2b.mjs --local-postgres

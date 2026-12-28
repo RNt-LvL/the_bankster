@@ -169,17 +169,19 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
     if (userId === actor) return result(400, { error: "cannot_change_own_role" });
     const target = await db.get("SELECT role FROM organization_memberships WHERE organization_id=:org AND user_id=:user AND deleted_at IS NULL", { ":org": organizationId, ":user": userId });
     if (!target || target.role === "owner" || (role === "admin" && (target.role === "admin" || newRole === "admin"))) return result(403, { error: "member_not_found_or_not_editable" });
-    await db.run("UPDATE organization_memberships SET role=:role,updated_by_user_id=:actor WHERE organization_id=:org AND user_id=:user AND deleted_at IS NULL",
-      { ":role": newRole, ":actor": actor, ":org": organizationId, ":user": userId });
+    const updated = await db.run("UPDATE organization_memberships SET role=:role,updated_by_user_id=:actor WHERE organization_id=:org AND user_id=:user AND role=:expected AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id=:org AND m.user_id=:actor AND m.role=:actorRole AND m.deleted_at IS NULL) RETURNING user_id",
+      { ":role": newRole, ":actor": actor, ":org": organizationId, ":user": userId, ":expected": target.role, ":actorRole": role });
+    if (updated?.rows?.length !== 1) return result(409, { error: "member_state_changed" });
     return { data: { userId, role: newRole } };
   }
   if (route === "b2bMembers" && method === "DELETE") {
     if (!allowed(role, ["owner", "admin"])) return result(403, { error: "insufficient_role" });
     const userId = clean(body.userId, 128);
     if (!validId(userId) || userId === actor) return result(400, { error: "invalid_member" });
-    const target = await db.get("SELECT role FROM organization_memberships WHERE organization_id=:org AND user_id=:user", { ":org": organizationId, ":user": userId });
+    const target = await db.get("SELECT role FROM organization_memberships WHERE organization_id=:org AND user_id=:user AND deleted_at IS NULL", { ":org": organizationId, ":user": userId });
     if (!target || target.role === "owner" || (role === "admin" && target.role === "admin")) return result(404, { error: "member_not_found_or_not_removable" });
-    await db.run("UPDATE organization_memberships SET deleted_at=:now,deleted_by_user_id=:actor,updated_by_user_id=:actor WHERE organization_id=:org AND user_id=:user AND role <> 'owner' AND deleted_at IS NULL", { ":now": nowSeconds(), ":actor": actor, ":org": organizationId, ":user": userId });
+    const removed = await db.run("UPDATE organization_memberships SET deleted_at=:now,deleted_by_user_id=:actor,updated_by_user_id=:actor WHERE organization_id=:org AND user_id=:user AND role=:expected AND role <> 'owner' AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id=:org AND m.user_id=:actor AND m.role=:actorRole AND m.deleted_at IS NULL) RETURNING user_id", { ":now": nowSeconds(), ":actor": actor, ":org": organizationId, ":user": userId, ":expected": target.role, ":actorRole": role });
+    if (removed?.rows?.length !== 1) return result(404, { error: "member_not_found_or_not_removable" });
     return { data: { removed: true } };
   }
   if (route === "b2bInvitations" && method === "POST") {
@@ -202,8 +204,9 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
     const invite = await db.get("SELECT id FROM organization_invitations WHERE id=:id AND organization_id=:org AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>:now",
       { ":id": id, ":org": organizationId, ":now": nowSeconds() });
     if (!invite) return result(409, { error: "invitation_not_active" });
-    await db.run("UPDATE organization_invitations SET revoked_at=:now,revoked_by_user_id=:actor WHERE id=:id AND organization_id=:org",
-      { ":now": nowSeconds(), ":actor": actor, ":id": id, ":org": organizationId });
+    const revoked = await db.run("UPDATE organization_invitations SET revoked_at=:now,revoked_by_user_id=:actor WHERE id=:id AND organization_id=:org AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>:now AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id=:org AND m.user_id=:actor AND m.role=:actorRole AND m.deleted_at IS NULL) RETURNING id",
+      { ":now": nowSeconds(), ":actor": actor, ":id": id, ":org": organizationId, ":actorRole": role });
+    if (revoked?.rows?.length !== 1) return result(409, { error: "invitation_not_active" });
     return { data: { revoked: true } };
   }
   if (route === "b2bTransferOwnership" && method === "POST") {
@@ -213,8 +216,9 @@ export async function writeB2BToSQLite({ route, method, query, body, telegramUse
     const target = await db.get("SELECT id, role FROM organization_memberships WHERE organization_id=:org AND user_id=:user AND deleted_at IS NULL",
       { ":org": organizationId, ":user": targetUserId });
     if (!target) return result(404, { error: "target_member_not_found" });
-    await db.run("UPDATE organizations SET owner_user_id=:target,updated_by_user_id=:actor,updated_at=:now WHERE id=:org",
-      { ":target": targetUserId, ":actor": actor, ":now": nowSeconds(), ":org": organizationId });
+    const transferred = await db.run("UPDATE organizations SET owner_user_id=:target,updated_by_user_id=:actor,updated_at=:now WHERE id=:org AND owner_user_id=:actor AND EXISTS (SELECT 1 FROM organization_memberships WHERE organization_id=:org AND user_id=:target AND deleted_at IS NULL) AND EXISTS (SELECT 1 FROM organization_memberships m WHERE m.organization_id=:org AND m.user_id=:actor AND m.role=:actorRole AND m.deleted_at IS NULL) RETURNING id",
+      { ":target": targetUserId, ":actor": actor, ":now": nowSeconds(), ":org": organizationId, ":actorRole": role });
+    if (transferred?.rows?.length !== 1) return result(409, { error: "ownership_state_changed" });
     return { data: { transferred: true, newOwnerUserId: targetUserId } };
   }
   return result(501, { error: "endpoint_not_migrated" });
