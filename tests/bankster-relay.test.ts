@@ -71,3 +71,16 @@ test('relay rejects invalid upstream payloads and never replays requests', async
     assert.equal(calls, 1);
   }
 });
+
+
+test('unauthenticated readiness checks only the deployed relay and never call upstream', async () => {
+  const res = await handleTelegramRelay(makeRequest('getTelegramProfile', { method: 'GET' }), unreachable);
+  assert.equal(res.headers.get('access-control-allow-origin'), origin);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ready: true, service: 'bankster-telegram-relay' });
+  assert.equal((await handleTelegramRelay(makeRequest('b2bWorkspace', { method: 'GET' }), unreachable)).status, 405);
+  const outside = await handleTelegramRelay(makeRequest('getTelegramProfile', { method: 'GET', headers: { origin: 'https://other.invalid' } }), unreachable);
+  assert.equal(outside.status, 403);
+  assert.equal(outside.headers.get('access-control-allow-origin'), null);
+});

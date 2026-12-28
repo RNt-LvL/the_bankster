@@ -26,6 +26,11 @@ export async function handleTelegramRelay(request: Request, fetchUpstream = fetc
   const method = pathname.startsWith(prefix) ? pathname.slice(prefix.length) : '';
   if (request.headers.get('origin') !== origin) return error(403, responseHeaders);
   if (!methods.has(method) || search) return error(404);
+  // Credential-free readiness probe: identifies the actual deployed handler,
+  // not a Render wake-up page, before the client sends the Telegram launch.
+  if (request.method === 'GET' && method === 'getTelegramProfile') {
+    return new Response('{"ready":true,"service":"bankster-telegram-relay"}', { status: 200, headers: cors });
+  }
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: {
     ...cors, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Max-Age': '600'
   } });
