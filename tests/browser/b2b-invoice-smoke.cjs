@@ -77,6 +77,9 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
         return r.fulfill({status:503,headers:cors,json:{ok:false,error_type:'PROVIDER_UNAVAILABLE'}});
       }
       const result = await page.evaluate(({name,input}) => window.fixture.call(name,input), {name,input:relayed?body.input:body});
+      if (name==='b2bTransferOwnership' && process.env.BANKSTER_SMOKE_TRANSFER_RESPONSE_LOST==='1') {
+        return r.fulfill({status:503,headers:cors,json:{ok:false,error_type:'TG_RELAY'}});
+      }
       if (ambiguousCreate && name === 'b2bWorkspace' && (relayed?body.input:body).method === 'POST') {
         return r.fulfill({status:503,headers:cors,json:{ok:false,error_type:'TG_RELAY'}});
       }
@@ -90,11 +93,23 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   await context.addInitScript((checkNew)=>{
     const customers=[{id:'sample1',name:'Example Customer',email:'first@example.test',createdAt:'2026-03-01T00:00:00Z'},{id:'sample2',name:'Example Customer',email:'second@example.test',createdAt:'2026-03-01T00:00:00Z'}];
     const org={organizationId:'synthetic-org',name:'Example organization',role:'owner'};
+    const members=[
+      {userId:'neon-owner-uuid',displayName:'Fixture Owner',role:'owner',joinedAt:null},
+      {userId:'neon-admin-uuid',displayName:'Fixture Admin',role:'admin',joinedAt:null},
+      {userId:'neon-viewer-uuid',displayName:'Fixture Viewer',role:'viewer',joinedAt:null}
+    ];
     const address='0:'+'1'.repeat(64);
     const invoice={id:'synthetic-invoice',customerId:'sample2',amount:'1.234567',currency:'USDT',status:'draft',description:'Synthetic UI test',dueDate:null,createdAt:'2026-03-01T00:00:00Z'};
     window.fixture={calls:[],shared:null,receiptMatches:[],role:'owner',walletRequests:[],hasWorkspace:!checkNew};
     window.Telegram={WebApp:{ready(){},expand(){},initData:'stale-synthetic',openTelegramLink(u){window.fixture.shared=u;}}};
-    window.fixture.call=(name,input)=>{window.fixture.calls.push({name,input});if(name==='b2bWorkspace'&&input.method==='POST')window.fixture.hasWorkspace=true; const result={getTelegramProfile:{telegramUserId:42},b2bWorkspace:org,b2bOrganizations:{data:window.fixture.hasWorkspace?[{...org,role:window.fixture.role}]:[]},b2bCustomers:{data:customers},b2bInvoices:{data:[invoice]},b2bMigrationImport:window.fixture.replicaFailure ?? {matches:true,organizationId:org.organizationId},getTonAccount:{address,balanceNano:window.fixture.partial?null:'1100000001',usdtBalance:'2000001',priceUsd:null,usdtPriceUsd:null,transactions:window.fixture.txRows ?? [],transactionsAvailable:window.fixture.historyAvailable === true,fetchedAt:window.fixture.partial?null:new Date().toISOString()},checkInvoiceTransfer:{matches:window.fixture.receiptMatches,scanned:input.beforeLt?6:20,...(input.beforeLt?{}:{nextCursor:"25713146000001"})}}; return result[name];};
+    window.fixture.call=(name,input)=>{window.fixture.calls.push({name,input});
+      if(name==='b2bTransferOwnership') {
+        members.find(m=>m.role==='owner').role='admin';
+        members.find(m=>m.userId===input.body.targetUserId).role='owner';
+        window.fixture.role='admin';
+        return {data:{transferred:true,newOwnerUserId:input.body.targetUserId}};
+      }
+      if(name==='b2bWorkspace'&&input.method==='POST')window.fixture.hasWorkspace=true; const result={getTelegramProfile:{telegramUserId:42},b2bWorkspace:{...org,role:window.fixture.role},b2bMembers:{data:members},b2bInvitations:{data:[]},b2bOrganizations:{data:window.fixture.hasWorkspace?[{...org,role:window.fixture.role}]:[]},b2bCustomers:{data:customers},b2bInvoices:{data:[invoice]},b2bMigrationImport:window.fixture.replicaFailure ?? {matches:true,organizationId:org.organizationId},getTonAccount:{address,balanceNano:window.fixture.partial?null:'1100000001',usdtBalance:'2000001',priceUsd:null,usdtPriceUsd:null,transactions:window.fixture.txRows ?? [],transactionsAvailable:window.fixture.historyAvailable === true,fetchedAt:window.fixture.partial?null:new Date().toISOString()},checkInvoiceTransfer:{matches:window.fixture.receiptMatches,scanned:input.beforeLt?6:20,...(input.beforeLt?{}:{nextCursor:"25713146000001"})}}; return result[name];};
     window.tonkeeper={tonconnect:{deviceInfo:{appName:'tonkeeper'},isWalletBrowser:true,walletInfo:{name:'Synthetic Wallet',app_name:'tonkeeper',image:'',about_url:'https://example.test',platforms:['browser'],features:['SendTransaction']},restoreConnection: async()=>{return ({event:'connect',id:1,payload:{device:{platform:'browser',appName:'synthetic',appVersion:'1.0',maxProtocolVersion:2,features:['SendTransaction']},items:[{name:'ton_addr',address,network:'-239',publicKey:'0'.repeat(64),walletStateInit:''}]}});},listen(){return ()=>{};},send(request){window.fixture.walletRequests.push(request);return {id:request.id,error:{code:300,message:'Synthetic wallet rejects all transfers'}};}}};
     localStorage.setItem('ton-connect-storage_bridge-connection',JSON.stringify({type:'injected',jsBridgeKey:'tonkeeper'}));
   }, checkNew);
@@ -286,6 +301,34 @@ for (const [mode, base] of selectedModes) for (const [width, config] of selected
   await dialog.getByText(/Incoming transfer found/).waitFor();
   assert.equal(await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='checkInvoiceTransfer'&&x.input.beforeLt==='25713146000001').length),2);
   assert.equal(await dialog.getByText('Draft',{exact:true}).count(),1);
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  if(mobile) await page.locator('.mobile-workspace-controls select').last().selectOption('Team');
+  else await page.getByRole('button',{name:/Team$/}).click();
+  const ownerRow=page.locator('.demo-record').filter({hasText:'Fixture Owner'});
+  const adminRow=page.locator('.demo-record').filter({hasText:'Fixture Admin'});
+  const viewerRow=page.locator('.demo-record').filter({hasText:'Fixture Viewer'});
+  await adminRow.getByRole('button',{name:'Transfer ownership',exact:true}).waitFor();
+  assert.equal(await ownerRow.getByRole('button').count(),0);
+  assert.equal(await adminRow.getByRole('combobox',{name:'Change role'}).count(),1);
+  assert.equal(await viewerRow.getByRole('combobox',{name:'Change role'}).count(),1);
+  page.once('dialog',dialog=>dialog.accept());
+  await adminRow.getByRole('button',{name:'Transfer ownership',exact:true}).click();
+  const lost=process.env.BANKSTER_SMOKE_TRANSFER_RESPONSE_LOST==='1';
+  await page.getByText(lost ? 'Transfer not confirmed. Check roles before trying again.' : 'Ownership transferred. You are now an Administrator.',{exact:true}).waitFor();
+  await ownerRow.getByText('Administrator',{exact:true}).waitFor();
+  if(lost) assert.equal((await workspaceCalls()).filter(m=>m==='GET').length,2);
+  assert.equal(await ownerRow.getByText('Administrator',{exact:true}).count(),1);
+  assert.equal(await adminRow.getByText('Owner',{exact:true}).count(),1);
+  assert.equal(await page.getByRole('button',{name:'Transfer ownership',exact:true}).count(),0);
+  assert.equal(await ownerRow.getByRole('combobox').count(),0);
+  assert.equal(await adminRow.getByRole('combobox').count(),0);
+  assert.equal(await viewerRow.getByRole('combobox',{name:'Change role'}).count(),1);
+  const transferCalls=await page.evaluate(()=>window.fixture.calls.filter(x=>x.name==='b2bTransferOwnership'));
+  assert.equal(transferCalls.length,1);
+  assert.deepEqual(transferCalls[0].input.body,{targetUserId:'neon-admin-uuid'});
+  if(mobile) await page.locator('.mobile-workspace-controls select').last().selectOption('Overview');
+  else await page.getByRole('button',{name:/Overview$/}).click();
+  await page.getByText('Your role: Administrator',{exact:true}).waitFor();
   const b2b = await widths(); assert.equal(b2b[0],b2b[1]);
   assert.deepEqual(errors,[]);
   assert.equal(personal[0], width);

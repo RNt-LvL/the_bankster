@@ -187,6 +187,7 @@ export default function Home() {
   const [memberTransferId, setMemberTransferId] = useState<string | null>(null);
   const [customerDeletingId, setCustomerDeletingId] = useState<string | null>(null);
   const [memberMessage, setMemberMessage] = useState("");
+  const uncertainTransfer = useRef<string | null>(null);
   const [invitationRole, setInvitationRole] = useState<"admin" | "accountant" | "viewer">("viewer");
   const [invitationToken, setInvitationToken] = useState("");
   const [invitationBusy, setInvitationBusy] = useState(false);
@@ -263,7 +264,8 @@ export default function Home() {
       setMemberRoleDrafts({});
       setMembersError("");
       setMembersLoading(false);
-      setMemberMessage("");
+      setMemberMessage(uncertainTransfer.current ?? "");
+      uncertainTransfer.current = null;
       setMemberSavingId(null);
       setInvoiceVoidingId(null);
       setInvitationBusy(false);
@@ -331,6 +333,12 @@ export default function Home() {
                   ? "B2B endpoint is not deployed in Telegram Serverless."
                   : "Не удалось открыть рабочее пространство. Проверьте подключение базы данных.");
         }
+        // The workspace is a newer authorization snapshot than the organization list.
+        if (!["owner", "admin", "accountant", "viewer"].includes(workspaceData.role)) {
+          throw new Error(language === "ru" ? "Не удалось подтвердить роль в организации." : "Could not verify your organization role.");
+        }
+        setOrganizations((current) => current.map((item) => item.organizationId === workspaceId
+          ? { ...item, role: workspaceData.role } : item));
         setOrganizationId(workspaceData.organizationId);
 
         const encodedOrganizationId = encodeURIComponent(workspaceData.organizationId);
@@ -500,17 +508,21 @@ export default function Home() {
       });
       const payload = await response.json();
       if (workspaceEpochRef.current !== requestEpoch || organizationId !== requestOrganizationId) return;
-      if (!response.ok || payload.data?.transferred !== true) throw new Error("OWNERSHIP_TRANSFER_FAILED");
+      if (!response.ok || payload.data?.transferred !== true || payload.data.newOwnerUserId !== userId) throw new Error("OWNERSHIP_TRANSFER_FAILED");
       setOrganizationMembers((current) => current.map((member) =>
         member.userId === userId ? { ...member, role: "owner" } :
-        member.userId === `tg_${telegramUserId}` ? { ...member, role: "admin" } : member
+        member.role === "owner" ? { ...member, role: "admin" } : member
       ));
       setOrganizations((current) => current.map((organization) =>
         organization.organizationId === requestOrganizationId ? { ...organization, role: "admin" } : organization
       ));
       setMemberMessage(t("Ownership transferred. You are now an Administrator."));
     } catch {
-      if (workspaceEpochRef.current === requestEpoch && organizationId === requestOrganizationId) setMemberMessage(t("Could not transfer ownership."));
+      if (workspaceEpochRef.current !== requestEpoch || organizationId !== requestOrganizationId) return;
+      // A lost response may follow a committed transfer. Never retry a write.
+      setOrganizationMembers([]);
+      uncertainTransfer.current = language === "ru" ? "Результат передачи не подтверждён. Проверьте роли перед повтором." : "Transfer not confirmed. Check roles before trying again.";
+      setWorkspaceReloadKey((key) => key + 1);
     } finally {
       if (workspaceEpochRef.current === requestEpoch && organizationId === requestOrganizationId) setMemberTransferId(null);
     }
@@ -1272,15 +1284,14 @@ export default function Home() {
           {memberMessage && <p className="demo-disclaimer" role="status">{memberMessage}</p>}
           {membersLoading ? <div className="empty-transactions"><b>{t("Loading…")}</b></div> : organizationMembers.length ? <div className="demo-records">
             {organizationMembers.map((member) => {
-              const currentMember = organizationMembers.find((item) => item.userId === `tg_${telegramUserId}`);
-              const canManage = currentMember?.role === "owner" || currentMember?.role === "admin";
-              const editable = canManage && member.role !== "owner" && member.userId !== currentMember?.userId && !(currentMember?.role === "admin" && member.role === "admin");
+              const editable = canManageCustomers && member.role !== "owner" &&
+                !(currentOrganizationRole === "admin" && member.role === "admin");
               return <div className="demo-record" key={member.userId}>
                 <span><b>{member.displayName || member.email || t("Telegram account")}</b><small>{t("Member ID")}: {member.userId}</small>{member.joinedAt && <small>{t("Joined")}: {new Date(member.joinedAt).toLocaleDateString(locale)}</small>}</span>
-                {currentMember?.role === "owner" && member.role !== "owner" && <button type="button" className="export-button" disabled={memberTransferId !== null || memberRemovingId !== null || memberSavingId !== null} onClick={() => void transferTeamOwnership(member.userId)}>{t(memberTransferId === member.userId ? "Transferring…" : "Transfer ownership")}</button>}
+                {currentOrganizationRole === "owner" && member.role !== "owner" && <button type="button" className="export-button" disabled={memberTransferId !== null || memberRemovingId !== null || memberSavingId !== null} onClick={() => void transferTeamOwnership(member.userId)}>{t(memberTransferId === member.userId ? "Transferring…" : "Transfer ownership")}</button>}
                 {editable ? <span className="member-role-controls">
                   <select aria-label={t("Change role")} value={memberRoleDrafts[member.userId] ?? member.role} onChange={(event) => setMemberRoleDrafts((current) => ({ ...current, [member.userId]: event.target.value as "admin" | "accountant" | "viewer" }))}>
-                    {currentMember?.role === "owner" && <option value="admin">{t("Administrator")}</option>}
+                    {currentOrganizationRole === "owner" && <option value="admin">{t("Administrator")}</option>}
                     <option value="accountant">{t("Accountant")}</option><option value="viewer">{t("Viewer")}</option>
                   </select>
                   <button type="button" className="export-button" disabled={memberSavingId === member.userId || memberRoleDrafts[member.userId] === member.role} onClick={() => void saveMemberRole(member.userId)}>{t(memberSavingId === member.userId ? "Saving role…" : "Save role")}</button><button type="button" className="export-button" disabled={memberRemovingId !== null || memberSavingId === member.userId} onClick={() => void removeTeamMember(member.userId)}>{t(memberRemovingId === member.userId ? "Removing…" : "Remove")}</button>
