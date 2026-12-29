@@ -18,7 +18,10 @@ export default async function () {
       "INNER JOIN bankster_migration_runs r ON r.id=w.organization_id AND r.status='complete' " +
       "INNER JOIN organization_memberships m ON m.organization_id=w.organization_id AND m.role IN ('owner','admin','accountant') AND m.deleted_at IS NULL " +
       "INNER JOIN app_users u ON u.id=m.user_id " +
-      "WHERE w.network='ton-testnet' AND w.history_backfill_complete=1 " +
+      // Include incomplete backfills as well as completed watches. If a worker
+      // exits after persisting observations/cursor but before enqueueing the
+      // next page, the next scheduled sweep must rediscover this address.
+      "WHERE w.network='ton-testnet' " +
       "AND w.last_seen_at <= unixepoch()-:age AND u.auth_subject GLOB 'telegram:[0-9]*' " +
       "GROUP BY w.organization_id,w.address ORDER BY MIN(w.last_seen_at) ASC,w.organization_id,w.address LIMIT :limit",
       { ":age": MIN_AGE_SECONDS, ":limit": MAX_PER_SWEEP }

@@ -46,7 +46,7 @@ test("persists unverified observations idempotently and advances history cursor"
     async run(query, values) {
       statements.push({ query, values });
       if (query.includes("INSERT INTO asset_chain_watch_addresses")) exists = true;
-      return { changes: query.includes("INSERT INTO asset_chain_observations") ? 1 : 0 };
+      return { rowsAffected: query.includes("INSERT INTO asset_chain_observations") ? 1 : 0 };
     }
   };
   const page = { transfers: [{ transactionHash: "A".repeat(32), logicalTime: "123", timestamp: 1760000000,
@@ -68,7 +68,7 @@ test("testnet sync route checks tenant role and queues history continuation", as
       if (query.includes("asset_chain_watch_addresses")) return null;
       return null;
     },
-    async run(query) { calls.push(query); return { changes: 1 }; }
+    async run(query) { calls.push(query); return { rowsAffected: 1 }; }
   };
   let queued = null;
   const tasks = { enqueue: async (...args) => { queued = args; } };
@@ -91,7 +91,7 @@ test("incremental polling of a completed watch does not restart historical backf
   const updates = [];
   const db = {
     async get() { return { id: "watch-1", history_backfill_complete: 1 }; },
-    async run(query, values) { updates.push({ query, values }); return { changes: 0 }; }
+    async run(query, values) { updates.push({ query, values }); return { rowsAffected: 0 }; }
   };
   const page = { transfers: [], transactionCount: 100, cursor: { lt: "55", hash: "D".repeat(32) } };
   const saved = await persistTonTestnetPage({ db, organizationId: "org-1", address, page });

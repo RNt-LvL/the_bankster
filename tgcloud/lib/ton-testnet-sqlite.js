@@ -105,9 +105,9 @@ export async function persistTonTestnetPage({ db, organizationId, address, page 
       "VALUES " + tuples.join(",") + " ON CONFLICT(organization_id,network,transaction_hash) DO NOTHING",
       values
     );
-    inserted += Number(result?.changes ?? 0);
+    inserted += Number(result?.rowsAffected ?? 0);
   }
-  const complete = (existing?.history_backfill_complete === 1 || existing?.history_backfill_complete === true) || page.transactionCount < 10;
+  const complete = (existing?.history_backfill_complete === 1 || existing?.history_backfill_complete === true) || page.transactionCount < 100;
   const cursor = complete ? null : page.cursor;
   if (!complete && !cursor) throw new Error("TON_TESTNET_CURSOR_MISSING");
   await db.run(
