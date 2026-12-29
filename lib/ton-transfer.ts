@@ -40,6 +40,23 @@ export function isTonAddress(value: string): boolean {
   return /^(?:-1|0):[a-fA-F0-9]{64}$/.test(address) || isFriendlyTonAddress(address);
 }
 
+/** TON Connect requires a user-friendly destination; preserve supplied bounce flags. */
+export function tonConnectRecipient(value: string): string | null {
+  const address = value.trim();
+  if (isFriendlyTonAddress(address)) return address;
+  const raw = /^(-1|0):([a-fA-F0-9]{64})$/.exec(address);
+  if (!raw) return null;
+  // Raw addresses carry no flags. Default to bounceable for uninitialized destinations.
+  const bytes = new Uint8Array(36);
+  bytes[0] = 0x11;
+  bytes[1] = raw[1] === '-1' ? 0xff : 0;
+  for (let i = 0; i < 32; i++) bytes[i + 2] = Number.parseInt(raw[2].slice(i * 2, i * 2 + 2), 16);
+  const crc = crc16Xmodem(bytes.subarray(0, 34));
+  bytes[34] = crc >> 8;
+  bytes[35] = crc & 0xff;
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_');
+}
+
 export function parseTonAmountToNano(value: string): bigint | null {
   const input = value.trim();
   if (!/^(?:0|[1-9]\d*)(?:\.\d{1,9})?$/.test(input)) return null;

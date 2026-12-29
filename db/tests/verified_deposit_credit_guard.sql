@@ -52,6 +52,17 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Deposit credit must require both ledger transaction and proof';
   END IF;
+
+  -- Migration 0018 is the fail-closed baseline. The dedicated verifier
+  -- role and the testnet credit function are introduced only by the later,
+  -- separately reviewed migration 0024. Do not assume either exists here.
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'bankster_ton_verifier'
+  ) OR pg_catalog.to_regprocedure(
+    'public.credit_verified_ton_testnet_deposit(text,text,text,integer,text,text,numeric,text,text,bigint,text,text)'
+  ) IS NOT NULL THEN
+    RAISE EXCEPTION 'Testnet credit path must remain absent before migration 0024';
+  END IF;
 END;
 $$;
 

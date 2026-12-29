@@ -90,7 +90,7 @@ For each requested transaction, the verifier:
 4. pages backwards through the account transaction history, requiring the SDK to verify the transaction hash chain and checking page cursor continuity;
 5. binds the exact requested hash + logical time + account, then applies the native-TON inbound semantic checks.
 
-The scan is capped at 2,000 transactions and uses a sticky liteserver context for the complete verification. The result is a `VerifiedTONDepositObservation` for testnet only. It is not a ledger authorization, it does not persist proof records, it does not post customer balances, and it is not wired to a public deposit-credit endpoint. The application still treats observed deposits as uncredited until a separately reviewed proof-writer, replay protection, finality/reorg policy, and audited ledger integration exist.
+The scan is capped at 2,000 transactions and uses a sticky liteserver context for the complete verification. The result is a `VerifiedTONDepositObservation` for testnet only. It is not a ledger authorization, it does not persist proof records, it does not post customer balances, and it is not wired to a public deposit-credit endpoint. The application still treats observed deposits as uncredited unless a dedicated proof-verifier identity calls the fixed-purpose SQL credit function. The test-branch-only function currently supports TON testnet only; it is not wired to this Go verifier, and mainnet credit remains impossible.
 
 Unit tests exercise exact transaction matching, backwards pagination, hash-chain discontinuity, malformed anchors, and wrong-network rejection. They test orchestration logic with a fake history source; they are not substitutes for adversarial fixtures from a live TON testnet liteserver.
 
@@ -116,3 +116,10 @@ The transaction inclusion wrapper also rejects nil augmented-dictionary backing 
 
 
 The same adapter exposes `ValidateToncenterShardBlockProofEnvelope` for the parsed TON Center v2 `getShardBlockProof` response. It bounds shard and masterchain proof-link counts, requires all proof cells and complete 32-byte root/file hashes, and binds the response's shard `from` identity to the exact requested shard block. This is only a transport-envelope gate: TON Center's `mc_id` remains untrusted, parsed cells still need bounded BOC decoding at the transport boundary, and every proof must still be passed through the authenticated masterchain/key-block and shard-commitment verifiers. Passing this check does not establish finality or authorize deposits.
+
+
+## Isolated testnet ledger-credit SQL boundary
+
+Migration `db/migrations/0024_atomic_testnet_deposit_credit.sql` adds a fixed-purpose `credit_verified_ton_testnet_deposit` SECURITY DEFINER function owned by a NOLOGIN role. The `bankster_ton_verifier` role receives EXECUTE only and has no direct table DML. The function checks the pre-registered receive address/account, immutable proof identity, amount and replay key, then posts a balanced ledger transaction and marks the deposit credited atomically. It rejects mainnet by construction because the function accepts no network parameter and hard-codes `ton-testnet`.
+
+This migration and its SQL integration test have been applied only to the isolated Neon test branch. The test used synthetic proof metadata and validates the SQL boundary, not cryptographic correctness. The Go liteserver verifier is not yet connected to this function, no verifier login/checkpoint has been provisioned, and no real-chain deposit was credited. Do not copy migration 0024 to production or enable mainnet until the full verifier worker, real testnet proof fixtures, replay/finality/reorg tests and a separate production review are complete.

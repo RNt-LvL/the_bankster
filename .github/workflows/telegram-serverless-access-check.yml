@@ -1,20 +1,284 @@
-name: Telegram Serverless access check
+name: Telegram Serverless static Mini App
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - migration/telegram-serverless
+    paths:
+      - "app/page.tsx"
+      - "app/globals.css"
+      - "app/providers.tsx"
+      - "components/**"
+      - "lib/serverless-api.ts"
+      - "package.json"
+      - "neon-functions/bankster-api/**"
+      - "tests/neon-authorization.test.mjs"
+      - "tests/neon-ton-testnet.test.mjs"
+      - "tests/neon-ton-testnet-reconcile.test.mjs"
+      - "neon-functions/bankster-api/ton-testnet-reconcile.mjs"
+      - "tests/neon-b2b-validation.test.mjs"
+      - "tgcloud/endpoints/banksterApi.js"
+      - "tgcloud/endpoints/b2b*.js"
+      - "tgcloud/endpoints/tonTestnet*.js"
+      - "tgcloud/tasks/syncTonTestnetObservations.js"
+      - "tgcloud/lib/ton-testnet-sync-task.js"
+      - "tests/telegram-serverless-task.test.mjs"
+      - "tgcloud/lib/bankster-api.js"
+      - "tgcloud/lib/bankster-api-core.js"
+      - "tgcloud/lib/bankster-neon-import.js"
+      - "tgcloud/lib/bankster-sqlite-b2b.js"
+      - "tgcloud/lib/bankster-sqlite-b2b-write.js"
+      - "tgcloud/lib/ton-testnet-sqlite.js"
+      - "tgcloud/lib/backend-config.js"
+      - "tests/serverless-bankster-api.test.mjs"
+      - "tests/serverless-backend-config.test.mjs"
+      - "db/migrations/0008_b2b_customer_update_grant.sql"
+      - "db/migrations/0021_atomic_member_role_updates.sql"
+      - "db/migrations/0022_customer_update_rls_policy.sql"
+      - "db/migrations/0023_preserve_invitation_attribution.sql"
+      - "db/migrations/0024_atomic_testnet_deposit_credit.sql"
+      - "db/tests/verified_deposit_credit_guard.sql"
+      - "db/tests/verified_testnet_deposit_credit.sql"
+      - "docs/TELEGRAM_SERVERLESS_STAGE4_TON_PAYMENTS.md"
+      - "tests/neon-telegram-initdata.test.mjs"
+      - "tests/neon-live-smoke.mjs"
+      - "lib/telegram-serverless.ts"
+      - "miniapp-vite/**"
+      - "tests/serverless-api.test.ts"
+      - "docs/TELEGRAM_SERVERLESS_MIGRATION_PROGRESS.md"
+      - "services/ton-proof-verifier/**"
+      - "docs/TELEGRAM_SERVERLESS_STAGE2_ROUTE_STATUS.md"
+      - "docs/TELEGRAM_SERVERLESS_STAGE2_SECURITY_DESIGN.md"
+      - "tsconfig.json"
+      - "public/**"
+      - "tgcloud.jsonc"
+      - "tgcloud/schema.js"
+      - "tgcloud/endpoints/getTelegramProfile.js"
+      - "tgcloud/endpoints/getTonAccount.js"
+      - "tgcloud/lib/authorization.js"
+      - "tgcloud/tasks/refreshTonMarketPrices.js"
+      - "tgcloud/tasks/syncTonTestnetObservations.js"
+      - "neon-functions/bankster-api/package.json"
+      - "tests/serverless-authorization.test.ts"
+      - "tgcloud/lib/telegram-profile.js"
+      - "tgcloud/lib/ton-address.js"
+      - "tgcloud/lib/ton-account.js"
+      - "tests/telegram-serverless-ton.test.ts"
+      - "tests/ton-deposit-policy.test.mjs"
+      - "tests/ton-validator-signatures.test.mjs"
+      - "tests/ton-boc.test.mjs"
+      - "tgcloud/lib/ton-deposit-policy.js"
+      - "tgcloud/lib/ton-validator-signatures.js"
+      - "tgcloud/lib/ton-boc.js"
+      - "tgcloud/lib/ton-cell-hash.js"
+      - "tgcloud/lib/ton-validator-set.js"
+      - "tgcloud/lib/ton-trust-anchors.js"
+      - "tgcloud/tasks/**"
+      - "tests/ton-validator-set.test.mjs"
+      - "tests/ton-trust-anchors.test.mjs"
+      - "tests/ton-cell-hash.test.mjs"
+      - ".github/workflows/telegram-serverless-access-check.yml"
 
 permissions:
   contents: read
 
+# Serialize the only workflow that can push the Mini App/Serverless snapshot
+# with the backend deploy workflow. Both mutate the same tgcloud revision.
+concurrency:
+  group: bankster-telegram-serverless-deploy
+  cancel-in-progress: false
+
 jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: services/ton-proof-verifier/go.mod
+          cache-dependency-path: services/ton-proof-verifier/go.sum
+
+      - name: Verify pinned TON verifier dependencies
+        working-directory: services/ton-proof-verifier
+        run: go mod tidy -diff
+
+      - name: Run TON verifier unit tests and static analysis
+        working-directory: services/ton-proof-verifier
+        run: |
+          go test ./...
+          go vet ./...
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install reference app dependencies
+        run: npm ci
+
+      - name: Syntax-check Serverless and Neon modules
+        run: |
+          node --check neon-functions/bankster-api/index.mjs
+          node --input-type=module --check < neon-functions/bankster-api/ton-testnet-reconcile.mjs
+          node --check neon-functions/bankster-api/telegram-initdata.mjs
+          node --check neon-functions/bankster-api/b2b-validation.mjs
+          node --check neon-functions/bankster-api/authorization.mjs
+          node --check neon-functions/bankster-api/ton-address.mjs
+          node --check neon-functions/bankster-api/ton-testnet.mjs
+          node --input-type=module --check < tgcloud/tasks/syncTonTestnetObservations.js
+          node --input-type=module --check < tgcloud/tasks/enqueueTonTestnetObservationSync.js
+          node --input-type=module --check < tgcloud/tasks/smokeTonTestnetSQLite.js
+          node --input-type=module --check < tgcloud/tasks/smokeTonProofPrimitives.js
+          node --input-type=module --check < tgcloud/lib/ton-testnet-sync-task.js
+          node --input-type=module --check < tgcloud/lib/ton-deposit-policy.js
+          node --input-type=module --check < tgcloud/lib/ton-validator-signatures.js
+          node --input-type=module --check < tgcloud/lib/ton-boc.js
+          node --input-type=module --check < tgcloud/lib/ton-cell-hash.js
+          node --input-type=module --check < tgcloud/lib/ton-validator-set.js
+          node --input-type=module --check < tgcloud/lib/ton-trust-anchors.js
+          node --input-type=module --check < tgcloud/lib/ton-masterchain-signature-check.js
+          node --input-type=module --check < tgcloud/lib/ton-config-params.js
+          node --input-type=module --check < tgcloud/lib/ton-validator-selection.js
+          node --input-type=module --check < tgcloud/lib/ton-block-parser.js
+          node --input-type=module --check < tgcloud/schema.js
+          node --input-type=module --check < tgcloud/tasks/installBanksterB2BTriggers.js
+          node --input-type=module --check < tgcloud/tasks/installBanksterTonCreditGuard.js
+          node --input-type=module --check < tgcloud/tasks/smokeTonCreditGuard.js
+          node --input-type=module --check < tgcloud/tasks/migrateTonObservationUniqueIndex.js
+          node --input-type=module --check < tgcloud/tasks/smokeBanksterB2BSQLite.js
+          node --input-type=module --check < tgcloud/tasks/smokeBanksterNeonImport.js
+          node --input-type=module --check < tgcloud/tasks/checkBanksterMigrationStatus.js
+          node --input-type=module --check < tgcloud/tasks/activateBanksterSQLiteOnly.js
+          node --input-type=module --check < tgcloud/tasks/pinTONOfficialTrustAnchors.js
+          node --input-type=module --check < tgcloud/tasks/rollbackBanksterToNeon.js
+          node --input-type=module --check < tgcloud/tasks/cleanupServerlessSmokeData.js
+          node --input-type=module --check < tgcloud/tasks/verifyBanksterDatabase.js
+          for file in tgcloud/endpoints/banksterApi.js tgcloud/endpoints/b2b*.js tgcloud/endpoints/tonTestnet*.js tgcloud/lib/bankster-api.js; do
+            node --input-type=module --check < "$file"
+          done
+
+      - name: Run existing test suite
+        run: npm test
+
+      - name: Type-check reference app
+        run: npm run lint
+
+      - name: Build Next.js rollback reference
+        run: npm run build
+
+      - name: Install Vite Mini App dependencies
+        run: npm install --prefix miniapp-vite --no-audit --no-fund
+
+      - name: Build static Bankster Mini App
+        run: npm run build --prefix miniapp-vite
+
+      - name: Verify static output
+        run: |
+          test -s dist/index.html
+          test -d dist/assets
+          test -s dist/tonconnect-manifest.json
+          test -s dist/bankster-icon.svg
+          node -e 'const fs=require("node:fs"); const m=JSON.parse(fs.readFileSync("dist/tonconnect-manifest.json","utf8")); if(m.url!=="https://app8830868593.tgcloud.ai" || m.iconUrl!=="https://app8830868593.tgcloud.ai/bankster-icon.svg") process.exit(1)'
+          ! grep -R -E 'X-Frame-Options|frame-ancestors' dist
+
+  live-test-branch-smoke:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: bankster-neon-test-branch-smoke
+      cancel-in-progress: false
+    steps:
+      - name: Check out migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run isolated Neon B2B and TON observation smoke
+        env:
+          BANKSTER_API_URL: https://br-gentle-salad-bgd000mg-banksterapi.compute.c-9.eu-central-1.aws.neon.tech
+        run: node tests/neon-live-smoke.mjs
+
+  bundle-neon-function:
+    needs: validate
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install Neon Function runtime dependencies
+        working-directory: neon-functions/bankster-api
+        run: npm install --omit=dev --no-audit --no-fund
+
+      - name: Bundle Neon Function and dependencies
+        working-directory: neon-functions/bankster-api
+        run: |
+          mkdir -p dist
+          cp index.mjs telegram-initdata.mjs b2b-validation.mjs authorization.mjs ton-address.mjs ton-testnet.mjs ton-testnet-reconcile.mjs package.json dist/
+          cp -R node_modules dist/node_modules
+          test -s dist/index.mjs
+          test -s dist/node_modules/pg/package.json
+          test -s dist/ton-testnet-reconcile.mjs
+          cd dist
+          zip -qr banksterapi.zip index.mjs telegram-initdata.mjs b2b-validation.mjs authorization.mjs ton-address.mjs ton-testnet.mjs ton-testnet-reconcile.mjs package.json node_modules
+
+      - name: Upload Neon Function deployment bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: banksterapi-neon-function
+          path: neon-functions/bankster-api/dist/banksterapi.zip
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Stage temporary bundle on isolated branch
+        env:
+          BUNDLE_BRANCH: migration/neon-bundle-${{ github.run_id }}
+        run: |
+          mkdir -p /tmp/bankster-neon-bundle
+          base64 -w0 neon-functions/bankster-api/dist/banksterapi.zip > /tmp/bankster-neon-bundle/banksterapi.zip.b64
+          git checkout --orphan "$BUNDLE_BRANCH"
+          git rm -rf . >/dev/null 2>&1 || true
+          mkdir -p .github/deploy-artifacts
+          cp /tmp/bankster-neon-bundle/banksterapi.zip.b64 .github/deploy-artifacts/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/deploy-artifacts/banksterapi.zip.b64
+          git commit -m "build: stage isolated Neon function bundle"
+          git push origin HEAD:refs/heads/"$BUNDLE_BRANCH"
+
+
   check-access:
+    needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Check out migration branch
         uses: actions/checkout@v4
         with:
-          ref: migration/telegram-serverless
+          ref: ${{ github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -30,3 +294,83 @@ jobs:
             exit 1
           fi
           npx --yes @tgcloud/cli fetch
+
+  deploy-static:
+    needs: [validate, check-access]
+    concurrency:
+      group: bankster-stage2-live-smoke
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build static Mini App
+        run: |
+          npm install --prefix miniapp-vite --no-audit --no-fund
+          npm run build --prefix miniapp-vite
+
+      - name: Deploy the static Mini App and production API modules
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+        run: |
+          if [ -z "$TGCLOUD_TOKEN" ]; then
+            echo "::error::Repository secret TGCLOUD_TOKEN is missing or unavailable to this workflow."
+            exit 1
+          fi
+          npx --yes @tgcloud/cli fetch
+          npx --yes @tgcloud/cli migrate --safe
+          npx --yes @tgcloud/cli push
+          npx --yes @tgcloud/cli tasks
+          npx --yes @tgcloud/cli run tasks/migrateTonObservationUniqueIndex '{}'
+          npx --yes @tgcloud/cli run tasks/installBanksterB2BTriggers '{}'
+          npx --yes @tgcloud/cli run tasks/installBanksterTonCreditGuard '{}'
+          npx --yes @tgcloud/cli run tasks/smokeTonCreditGuard '{}'
+          npx --yes @tgcloud/cli run tasks/smokeBanksterB2BSQLite '{}'
+          npx --yes @tgcloud/cli run tasks/smokeBanksterNeonImport '{}'
+          npx --yes @tgcloud/cli run tasks/smokeTonTestnetSQLite '{}'
+          npx --yes @tgcloud/cli run tasks/smokeTonProofPrimitives '{}'
+          npx --yes @tgcloud/cli run tasks/verifyBanksterDatabase '{}'
+          npx --yes @tgcloud/cli run tasks/cleanupServerlessSmokeData '{}'
+          npx --yes @tgcloud/cli run tasks/checkBanksterMigrationStatus '{}'
+
+      - name: Smoke-test hosted static Mini App
+        run: |
+          url="https://app8830868593.tgcloud.ai/"
+          code=""
+          for attempt in $(seq 1 12); do
+            code="$(curl -sS -o /tmp/bankster-miniapp.html -w '%{http_code}' "$url" || true)"
+            if [ "$code" = "200" ]; then break; fi
+            sleep 3
+          done
+          test "$code" = "200"
+          grep -q 'id="root"' /tmp/bankster-miniapp.html
+          asset="$(grep -oE 'src="/assets/[^"]+"' /tmp/bankster-miniapp.html | head -n 1 | cut -d '"' -f 2)"
+          test -n "$asset"
+          curl --fail --silent --show-error "$url$asset" -o /dev/null
+          curl --fail --silent --show-error "$url/tonconnect-manifest.json" -o /tmp/tonconnect-manifest.json
+          node -e 'const m=require("/tmp/tonconnect-manifest.json"); if(m.url!=="https://app8830868593.tgcloud.ai" || m.iconUrl!=="https://app8830868593.tgcloud.ai/bankster-icon.svg") process.exit(1)'
+          curl --fail --silent --show-error "$url/bankster-icon.svg" -o /dev/null
+
+      - name: Smoke-test production Neon Function
+        run: |
+          base="https://br-little-pond-bg08380j-banksterapi.compute.c-9.eu-central-1.aws.neon.tech"
+          url="$base/health"
+          code="$(curl --silent --show-error --max-time 15 -o /tmp/neon-health.json -w '%{http_code}' "$url" || true)"
+          echo "HTTP status: $code"
+          cat /tmp/neon-health.json || true
+          test "$code" = "200"
+          node -e 'const x=require("/tmp/neon-health.json"); if(x.ok!==true || x.service!=="bankster-api" || x.databaseConfigured!==true || x.databaseReady!==true) process.exit(1)'
+          auth_code="$(curl --silent --show-error --max-time 15 -o /tmp/neon-auth-probe.json -w '%{http_code}' -X POST "$base/v1/b2b/dispatch" -H 'content-type: application/json' --data '{"initData":"invalid","route":"b2bOrganizations","method":"GET"}' || true)"
+          echo "Invalid initData probe HTTP status: $auth_code"
+          cat /tmp/neon-auth-probe.json || true
+          test "$auth_code" = "401"
+

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type Customer = { id: string; name: string; email: string; createdAt: string };
 type Invoice = { id: string; customerId: string; amount: string; currency: "USDT" | "TON"; status: "draft" | "void"; description: string | null; createdAt: string };
@@ -54,11 +54,24 @@ export function B2BWorkspace({ organizationId, role }: { organizationId: string;
   const [invoiceDescription, setInvoiceDescription] = useState("");
   const [inviteRole, setInviteRole] = useState<"admin" | "accountant" | "viewer">("viewer");
   const [inviteToken, setInviteToken] = useState("");
+  const migrationAttempted = useRef(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
+      if (role === "owner" && !migrationAttempted.current) {
+        migrationAttempted.current = true;
+        try {
+          const migration = await api<{ imported: boolean; alreadyCurrent?: boolean }>(
+            "/api/b2b/migrate",
+            { method: "POST", body: JSON.stringify({ organizationId }) }
+          );
+          if (migration.imported) setNotice("Legacy workspace data copied and verified; this workspace now uses Telegram SQLite.");
+        } catch {
+          setNotice("Legacy data import is pending; existing workspace remains available.");
+        }
+      }
       const org = encodeURIComponent(organizationId);
       const [c, i, m, a, inv] = await Promise.all([
         api<{ data: Customer[] }>(`/api/b2b/customers?organizationId=${org}`),
@@ -80,7 +93,22 @@ export function B2BWorkspace({ organizationId, role }: { organizationId: string;
     }
   }, [organizationId, role]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { migrationAttempted.current = false; void load(); }, [load]);
+
+  async function importLegacyData() {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const result = await api<{ imported: boolean; alreadyCurrent?: boolean; counts?: Record<string, number> }>(
+        "/api/b2b/migrate",
+        { method: "POST", body: JSON.stringify({ organizationId }) }
+      );
+      const total = Object.values(result.counts ?? {}).reduce((sum, value) => sum + value, 0);
+      setNotice(result.alreadyCurrent
+        ? "Legacy data is already synchronized."
+        : "Legacy import verified. " + total + " rows checked across the workspace.");
+      await load();
+    } catch (e) { setError(messageFor(e)); } finally { setBusy(false); }
+  }
 
   async function submitCustomer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -139,7 +167,8 @@ export function B2BWorkspace({ organizationId, role }: { organizationId: string;
 
   return (
     <section className="b2b-panel">
-      <div className="section-title"><h2>Business tools</h2><span>POSTGRESQL WORKSPACE</span></div>
+      <div className="section-title"><h2>Business tools</h2><span>WORKSPACE</span></div>
+      {role === "owner" && <button type="button" className="refresh-button" disabled={busy || loading} onClick={() => void importLegacyData()}>IMPORT LEGACY DATA</button>}
       <nav className="b2b-tabs" aria-label="Business sections">
         {(["customers", "invoices", "team", "activity"] as Tab[]).map((item) => <button key={item} type="button" className={tab === item ? "selected" : ""} onClick={() => setTab(item)}>{item === "team" ? "Team" : item[0].toUpperCase() + item.slice(1)}</button>)}
       </nav>

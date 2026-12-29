@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { banksterApiFetch } from "../lib/serverless-api.ts";
 
 type Language = "en" | "ru" | "tt" | "zh" | "hi" | "es" | "ar";
 type Observation = {
@@ -98,26 +99,38 @@ export default function TonTestnetDeposits({
   const [checkingHash, setCheckingHash] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const pending = useRef<AbortController | null>(null);
+
+  function beginRequest() {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    return controller.signal;
+  }
 
   useEffect(() => {
     if (!address.trim() && connectedAddress) setAddress(connectedAddress);
   }, [connectedAddress, address]);
 
-  async function loadHistory(signal?: AbortSignal) {
-    if (!organizationId) return;
+  async function loadHistory() {
+    if (!enabled || !organizationId) return;
+    const signal = beginRequest();
+    setObservations([]);
+    setSyncing(false);
+    setCheckingHash(null);
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`/api/ton/testnet-observations?organizationId=${encodeURIComponent(organizationId)}&limit=100`, {
+      const response = await banksterApiFetch(`/api/ton/testnet-observations?organizationId=${encodeURIComponent(organizationId)}&limit=100`, {
         credentials: "same-origin", cache: "no-store", signal
       });
       const payload = await response.json();
       if (!response.ok || !Array.isArray(payload.observations)) throw new Error("history");
-      if (!signal?.aborted) setObservations(payload.observations as Observation[]);
+      if (!signal.aborted) setObservations(payload.observations as Observation[]);
     } catch {
-      if (!signal?.aborted) setError(tr("historyError"));
+      if (!signal.aborted) { setMessage(""); setError(tr("historyError")); }
     } finally {
-      if (!signal?.aborted) setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }
 
@@ -126,52 +139,57 @@ export default function TonTestnetDeposits({
       setObservations([]);
       return;
     }
-    const controller = new AbortController();
-    void loadHistory(controller.signal);
-  return () => controller.abort();
+    void loadHistory();
+    return () => pending.current?.abort();
   }, [enabled, organizationId]);
 
   async function sync() {
     const value = address.trim();
     if (!organizationId) { setError(tr("noOrg")); return; }
     if (!value) { setError(tr("invalid")); return; }
+    const signal = beginRequest();
     setSyncing(true);
     setError("");
     setMessage("");
     try {
-      const response = await fetch("/api/ton/testnet-deposits", {
-        method: "POST",
+      const response = await banksterApiFetch("/api/ton/testnet-deposits", {
+        method: "POST", signal,
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ organizationId, address: value })
       });
       const payload = await response.json();
+      if (signal.aborted) return;
       if (!response.ok || payload.observationOnly !== true || payload.ledgerCredited !== false) {
         throw new Error(typeof payload.error === "string" ? payload.error : "sync");
       }
       setMessage(`${tr("stored")}: ${payload.newlyStored ?? 0} · ${tr("total")}: ${payload.observed ?? 0} · ${tr("page")}: ${payload.pageTransactions ?? 0} · ${tr(payload.historyPageComplete ? "historyDone" : "moreHistory")}`);
       await loadHistory();
     } catch (cause) {
+      if (signal.aborted) return;
+      setObservations([]);
       setError(cause instanceof Error && cause.message !== "sync" ? cause.message : tr("error"));
     } finally {
-      setSyncing(false);
+      if (!signal.aborted) setSyncing(false);
     }
   }
 
 async function recheck(transactionHash: string) {
   if (!organizationId) { setError(tr("noOrg")); return; }
+  const signal = beginRequest();
   setCheckingHash(transactionHash);
   setError("");
   setMessage("");
   try {
-    const response = await fetch("/api/ton/testnet-observations/check", {
-      method: "POST",
+    const response = await banksterApiFetch("/api/ton/testnet-observations/check", {
+      method: "POST", signal,
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ organizationId, transactionHash })
     });
     const payload = await response.json();
-    if (payload.checkResult === "inconclusive") {
+    if (signal.aborted) return;
+    if (response.ok && payload.checkResult === "inconclusive" && payload.finalityStatus === "unverified") {
       setMessage(tr("inconclusive"));
     } else if (response.ok && payload.checkResult === "provider_seen" && payload.finalityStatus === "unverified") {
       setMessage(tr("providerSeen"));
@@ -179,9 +197,11 @@ async function recheck(transactionHash: string) {
       throw new Error(typeof payload.error === "string" ? payload.error : "check");
     }
   } catch (cause) {
+    if (signal.aborted) return;
+    setObservations([]);
     setError(cause instanceof Error && cause.message !== "check" ? cause.message : tr("error"));
   } finally {
-    setCheckingHash(null);
+    if (!signal.aborted) setCheckingHash(null);
   }
   }
 
@@ -196,10 +216,10 @@ async function recheck(transactionHash: string) {
         <label>{tr("address")}
           <input value={address} onChange={(event) => setAddress(event.target.value)} placeholder="EQ… / UQ…" autoComplete="off" maxLength={128} spellCheck={false} />
         </label>
-        <button type="button" disabled={!enabled || !organizationId || syncing || loading} onClick={() => void sync()}>
+        <button type="button" disabled={!enabled || !organizationId || syncing || loading || checkingHash !== null} onClick={() => void sync()}>
           {syncing ? tr("syncing") : tr("sync")}
         </button>
-        <button type="button" className="export-button" disabled={!enabled || !organizationId || loading || syncing} onClick={() => void loadHistory()}>
+        <button type="button" className="export-button" disabled={!enabled || !organizationId || loading || syncing || checkingHash !== null} onClick={() => { setMessage(""); void loadHistory(); }}>
           {tr("refresh")}
         </button>
       </div>
@@ -209,7 +229,7 @@ async function recheck(transactionHash: string) {
       <p className="demo-disclaimer">{tr("warning")}</p>
       <div className="demo-records">
         {loading ? <div className="empty-transactions"><b>{tr("loading")}</b></div> :
-          observations.length ? observations.map((item) => (
+          error ? null : observations.length ? observations.map((item) => (
             <div className="demo-record" key={item.transactionHash}>
               <span>
                 <b>{tr("amount")}: {formatTon(item.amountNano, locale)}</b>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isTonAddress, parseTonAmountToNano } from "../lib/ton-transfer.ts";
+import { isTonAddress, parseTonAmountToNano, tonConnectRecipient } from "../lib/ton-transfer.ts";
 
 test("TON address validation accepts raw addresses and checksum-valid friendly addresses", () => {
   assert.equal(isTonAddress("0:" + "a".repeat(64)), true);
@@ -44,4 +44,13 @@ test("TON amount validation rejects zero, negatives, excess precision, malformed
     assert.equal(parseTonAmountToNano(value), null, value);
   }
   assert.equal(parseTonAmountToNano("18446744073.709551615"), 18_446_744_073_709_551_615n);
+});
+
+
+test("converts raw destinations to TON Connect friendly form; keeps explicit bounceability", () => {
+  assert.equal(tonConnectRecipient("0:"+"0".repeat(64)),"EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c");
+  assert.equal(tonConnectRecipient("  UQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJKZ  "),"UQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJKZ");
+  assert.equal(tonConnectRecipient("-1:"+"f".repeat(64))?.slice(0,2),"Ef");
+  assert.equal(tonConnectRecipient(withTestnetOnlyFlag("UQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJKZ")),null);
+  assert.equal(tonConnectRecipient("0:"+"x".repeat(64)),null);
 });
