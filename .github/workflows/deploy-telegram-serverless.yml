@@ -1,9 +1,9 @@
 name: Deploy Telegram Serverless
 
 on:
+  # Production-facing Telegram snapshot publishing is deliberately manual.
+  # A push to the draft migration branch must never publish automatically.
   workflow_dispatch:
-  push:
-    branches: [migration/telegram-serverless]
 
 permissions:
   contents: read
