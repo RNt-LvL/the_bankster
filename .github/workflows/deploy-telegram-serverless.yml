@@ -4,6 +4,15 @@ on:
   # Production-facing Telegram snapshot publishing is deliberately manual.
   # A push to the draft migration branch must never publish automatically.
   workflow_dispatch:
+    inputs:
+      confirm_production_deploy:
+        description: "Explicitly authorize publishing the current migration snapshot"
+        required: true
+        type: choice
+        options:
+          - "no"
+          - "yes"
+        default: "no"
 
 permissions:
   contents: read
@@ -14,6 +23,9 @@ concurrency:
 
 jobs:
   deploy:
+    # Require both a dispatch from the migration branch and an affirmative
+    # per-run confirmation. Merely opening/rerunning the workflow is inert.
+    if: github.ref == 'refs/heads/migration/telegram-serverless' && inputs.confirm_production_deploy == 'yes'
     runs-on: ubuntu-latest
     steps:
       - name: Check out migration branch
