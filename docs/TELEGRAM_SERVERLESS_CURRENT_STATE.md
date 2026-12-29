@@ -1,9 +1,9 @@
 # Telegram Serverless — current migration state
 
-Last verified: 2026-12-27 11:38 Europe/Riga  
+Last verified: 2026-12-29 15:56 Europe/Tallinn  
 Repository: `RNt-LvL/the_bankster`  
 Migration branch: `migration/telegram-serverless`  
-Latest inspected migration branch head: `e530c6ad41d1ca2c9802422dfb5fc5a11419718e`  
+Latest inspected migration branch head: `9effa3d0753b3f1c242efc914a356f824a1ca1de`  
 Mainline sync merge commit: `d41b7a5f66a7274b4192c71121211d2781939682`  
 Deployment concurrency fix: `7dff57980494597af81861569dde23771948d24b`  
 PR: [#57](https://github.com/RNt-LvL/the_bankster/pull/57) — open, draft, not merged; GitHub currently reports mergeable=true. This does not constitute acceptance or authorization to merge.
@@ -93,3 +93,13 @@ Static workflow run `51308145967`:
 - After correcting the pre-verifier SQL test ordering, Build The Bankster run `52082377174` passed all three jobs: PostgreSQL migration/RLS checks, Node tests, TypeScript/Next build, and TON verifier tests.
 - Static Mini App workflow run `52082371816` passed all five jobs: Go/Node/TypeScript/build validation, Telegram CLI access, Neon isolated-branch smoke, deployment, hosted Mini App smoke, and production Neon health/auth smoke. Production health returned `ok=true`, `databaseConfigured=true`, `databaseReady=true`; invalid initData remains rejected by the workflow's HTTP 401 probe.
 - New deployment commit `e530c6ad41d1ca2c9802422dfb5fc5a11419718e` is live. PR #57 remains open/draft/unmerged and mergeable.
+
+
+## Verification refresh — 2026-12-29 15:56 Europe/Tallinn
+
+- Migration branch head is `9effa3d0753b3f1c242efc914a356f824a1ca1de`.
+- Build The Bankster workflow run `52517283860` completed successfully on this exact commit. All three jobs passed: `build` (PostgreSQL integration, Node tests, TypeScript/lint, Next.js build), `rls-migration-role` (non-superuser migration/role checks), and `ton-proof-verifier` (Go tests with race detector and `go vet`).
+- Telegram Serverless production publishing is now manual-only in `.github/workflows/deploy-telegram-serverless.yml`. It requires `workflow_dispatch`, an explicit `confirm_production_deploy=yes`, and the exact migration branch. Default confirmation is `no`; pushes and PR events cannot publish via this workflow. A Node test guards these conditions.
+- Public, unauthenticated fetch of `https://app8830868593.tgcloud.ai/` and the Render rollback origin both succeeded and returned the same personal-finance demo/empty-state shell. This confirms public static reachability only. It does not confirm Telegram initData, a signed-in profile, or Business Workspace reads.
+- PR #57 remains open, draft, unmerged, and mergeable. It must remain draft until real Telegram session acceptance, Russian-network reachability verification, and the separate TON verifier/payment gates are complete.
+- No production deployment was triggered by this verification refresh. No production database, user balance, or payment record was changed.
